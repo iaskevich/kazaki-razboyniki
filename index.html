@@ -282,7 +282,7 @@ function connect(code){
  const id='kr7-'+Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,'0')).join('');
  if(location.protocol==='file:')return say('Для игры с друзьями открой сайт игры.');
  const peer=new Peer(id,{
- host:location.hostname==='iaskevich.github.io'?'34-205-217-78.sslip.io':location.hostname,
+ host:location.hostname==='iaskevich.github.io'?'kazaki-razboiniki.com':location.hostname,
  port:Number(location.port)||(location.protocol==='https:'?443:80),
  secure:location.protocol==='https:',path:'/kazaki-signal',
  config:{iceServers:[{urls:'stun:stun.l.google.com:19302'}]}
@@ -298,7 +298,8 @@ function connect(code){
  if(net!==n)return;
  if(host){
  members.set(0,{id:0,energy:1});$('invite').hidden=false;$('copy').textContent='Скопировать ссылку';
- $('link').value=location.href.split('#')[0]+'#'+id;updateLobby()
+ const inviteBase=location.hostname==='iaskevich.github.io'?'https://kazaki-razboiniki.com/':location.href.split('#')[0];
+ $('link').value=inviteBase+'#'+id;updateLobby()
  }else{
  const conn=n.conn=peer.connect(code,{serialization:'json',reliable:true});
  conn.on('data',raw=>{

@@ -1,6 +1,6 @@
 # Казаки-разбойники
 
-[Играть в браузере](https://iaskevich.github.io/kazaki-razboyniki/)
+[Играть в браузере](https://kazaki-razboiniki.com/)
 
 ## Игра с друзьями
 
