@@ -1,0 +1,163 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Казаки-разбойники</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#fbf2d8;background-image:radial-gradient(#c8b88866 1px,transparent 1px);background-size:16px 16px;color:#213938;font:600 16px 'Segoe UI',sans-serif}main{width:min(96vw, 140vh, 1080px);margin:2vh auto}header,footer,#bar,#pick{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}h1{font:1000 clamp(21px,4vw,44px) 'Arial Black',sans-serif;letter-spacing:-.05em;margin:0;line-height:1.2;text-transform:uppercase}b{color:#2465af}i{color:#c1432f;font-style:normal}button{cursor:pointer;background:#fff9e8;border:2px solid #213938;border-radius:9px;box-shadow:0 3px #213938;color:inherit;padding:9px 14px;font:inherit;touch-action:none}button:hover{filter:brightness(1.08)}button:active{transform:translateY(3px);box-shadow:none}#pick,#bar{margin:14px 0 12px}#pick button{flex:1;color:white;font-size:18px}#pick button:first-of-type{background:#2465af}#pick button:last-of-type{background:#c1432f}#field{position:relative;border:4px solid;border-radius:14px;overflow:hidden;box-shadow:0 5px #213938}canvas{display:block;width:100%;image-rendering:pixelated;touch-action:none}#cover{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:#18363588}section{background:#fff9e8;border:3px solid;border-radius:14px;padding:18px 26px;max-width:510px;margin:10px}h2{margin:0;font-size:28px}footer{margin-top:18px;font-size:14px}#hint{margin-top:10px;font-size:15px}#bar{background:#213938;color:#fff9e8;padding:10px 16px;border-radius:9px;font-variant-numeric:tabular-nums}#key{letter-spacing:3px;color:#ffda65}#track{height:8px;background:#536969;width:90px;border-radius:5px;display:inline-block;overflow:hidden}#power{background:#ffda65;height:100%}[hidden]{display:none!important}#dash{display:none}#note{text-align:center;font-weight:800;color:#914124;min-height:22px;margin:6px 0} @media(pointer:coarse){#dash{display:block}}@media(max-width:700px){body,footer,#hint,#pick button{font-size:13px}button{padding:5px 8px}#pick span{width:100%}#bar{padding:6px}section{padding:8px}h2{font-size:19px}}
+</style>
+<main><header><h1><b>Казаки</b>-<i>разбойники</i></h1><div><button id="pause" hidden>Пауза</button> <button id="home" hidden>В меню</button></div></header>
+<div id="pick"><span>Выбери команду</span><button id="blue">Казаки · поймать всех</button><button id="red">Разбойники · убежать</button></div>
+<div id="bar" hidden><span id="team"></span><span id="timer"></span><span id="jail"></span><span>Пароль <strong id="key"></strong></span><span>Бег <span id="track"><div id="power"></div></span></span></div>
+<div id="field"><canvas id="c" width="912" height="528"></canvas>
+<div id="cover" hidden><section><h2 id="title"></h2><p id="summary"></p><button id="again"></button></section></div></div>
+<footer><span id="controls">WASD или стрелки — движение · Shift — ускорение · Esc — пауза</span><button id="dash">Ускорение</button><span>Двор № 7　•　90 секунд</span></footer>
+<div id="hint"></div><div id="note"></div></main>
+<script>
+const $=id=>document.getElementById(id),c=$('c'),g=c.getContext('2d'),W=19,H=11,S=48,base=104;
+const map=[
+'T..B..T.....T..B..T',
+'..HHH...ff....HHH..',
+'B.HHH.T....TB.HHH.B',
+'......T..B..T......',
+'.ff.B...f.f...B.ff.',
+'T.................T',
+'.ff.B...f.f...B.ff.',
+'......T..B..T......',
+'B.HHH.TB...T..HHH.B',
+'..HHH....ff...HHH..',
+'T..B..T.....T..B..T'].join('');
+const X=n=>n%W*S+24,Y=n=>Math.floor(n/W)*S+24,cell=p=>Math.floor(p.y/S)*W+Math.floor(p.x/S),walk=n=>'.B'.includes(map[n]||'!'),floor=[...map].map((_,n)=>n).filter(walk);
+let seed=100;function rnd(){seed=seed*16807%2147483647;return seed/2147483647}
+function box(x,y,w,h,col){g.fillStyle=col;g.fillRect(Math.floor(x),Math.floor(y),w,h)}
+function ball(x,y,r,col){for(let j=-r;j<=r;j+=2){let a=Math.round(Math.sqrt(r*r-j*j));box(x-a,y+j,a*2,2,col)}}
+function label(txt,x,y,size,col){g.fillStyle=col;g.font='bold '+size+'px Arial';g.textAlign='center';g.fillText(txt,x,y)}
+const ink='#203b39',cream='#fff5cf',light='#add76a';
+function tree(x,y,bush){
+ box(x-20,y+10,43,12,'#638c43');if(!bush){box(x-6,y,12,20,'#744732');box(x-4,y,5,17,'#bc8045')}
+ for(let [a,b,r] of [[-10,3,12],[10,3,12],[0,-6,bush?13:21]]){
+ let v=y+b+(bush?4:-4);ball(x+a,v,r,'#28604a');ball(x+a,v-3,r-2,bush?'#4c9546':'#41874a');ball(x+a-2,v-7,r-6,bush?'#86bd49':'#71b345');box(x+a-5,v-10,5,3,'#b9d953')}
+ if(bush)for(let a of [-13,1,12])box(x+a,y+5+(a%3),4,4,'#ffe298')
+}
+function house(x,y,k){
+ box(x+5,y+7,141,91,'#658745');box(x+3,y+4,136,92,ink);box(x+6,y+8,130,84,'#e9ab65');box(x+6,y+55,130,6,'#bb7248')
+ for(let a of [18,98]){box(x+a,y+64,24,24,cream);box(x+a+3,y+67,18,17,'#386475');box(x+a+10,y+67,3,18,cream);box(x+a+3,y+74,18,2,cream);box(x+a-2,y+87,28,3,'#995339')}
+ box(x+56,y+62,28,34,'#824033');box(x+60,y+65,20,30,'#ad5b34');box(x+74,y+78,4,4,'#ffda63');
+ for(let j=0;j<6;j++){let a=(5-j)*3;box(x+a,y+j*9,142-a*2,12,ink);box(x+a+3,y+j*9+2,136-a*2,7,k?'#427795':'#bd4734');box(x+a+3,y+j*9+2,136-a*2,4,k?'#77b3c1':'#f47b47');for(let u=a+10+j%2*6;u<135-a;u+=16)box(x+u,y+2+j*9,2,7,k?'#305871':'#a64635')}
+ box(x+101,y-6,16,24,'#773e32');box(x+101,y-6,10,22,'#e6a26a');box(x+98,y-9,22,6,ink)
+}
+function yard(){
+ box(0,0,912,528,light)
+ for(let n=0;n<map.length;n++){
+ let x=X(n)-24,y=Y(n)-24;
+ if(walk(n)&&map[n]!='B'&&([0,3,5,7,10].includes(n/W|0)||[1,5,9,13,17].includes(n%W))){
+ box(x+4,y+4,40,40,'#e8c380');for(let d of [-19,19]){if(walk(n+d))box(x+5,y+5+Math.sign(d)*12,38,38,'#e8c380')}
+ for(let d of [-1,1])if(walk(n+d))box(x+5+d*12,y+5,38,38,'#e8c380')
+ }}
+ for(let j=0;j<4600;j++){let x=rnd()*912,y=rnd()*528;box(x,y,2+rnd()*4,2,rnd()<.5?'#fffcac55':'#70552822')}
+ for(let n=0;n<map.length;n++){let x=X(n),y=Y(n),v=map[n];
+ if(v=='T'||v=='B')tree(x,y,v=='B')
+ if(v=='f'){box(x-24,y-6,48,6,'#854a33');box(x-24,y+7,48,6,'#854a33');for(let j=-21;j<23;j+=12){box(x+j,y-13,8,30,'#945030');box(x+j,y-13,6,27,'#db8a47');box(x+j,y-13,6,4,'#ffda84')}}
+ if(v=='H'&&map[n-1]!='H'&&map[n-W]!='H')house(x-23,y-24,(x>456)!=(y>264))
+ }
+ box(408,242,96,44,'#c09562');box(410,244,92,40,'#5f98c2');for(let x=412;x<500;x+=10){box(x,245,6,2,cream);box(x,280,6,2,cream)}
+ box(424,215,64,23,ink);label('ШТАБ',456,232,16,cream)
+}
+yard();let bg=document.createElement('canvas');bg.width=c.width;bg.height=c.height;bg.getContext('2d').drawImage(c,0,0);
+const graph={};for(let n of floor)graph[n]=[n-W,n+W,n-1,n+1].filter(m=>walk(m)&&Math.abs(X(n)-X(m))<=48);
+const paths={};for(let n of floor){let q=[n],d=paths[n]={};d[n]=0;for(let m of q)for(let u of graph[m])if(d[u]==null){d[u]=d[m]+1;q.push(u)}}
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),jpos={x:456,y:264};
+let mode,red,player,all,cops,gang,time,secret,reveal,energy,marks,keys={},pointer,notice,clock=0;
+function setup(side){
+ red=side;time=90;energy=1;reveal=0;marks=[];notice=0;pointer=null;keys={};secret=['ЛУНА','СОВА','ЛИСА','РОЗА','ЗИМА','ВОЛК','МОРЕ'][Math.floor(Math.random()*7)]
+ all=[103,105,20,188,153].map((n,i)=>({x:X(n),y:Y(n),r:i>1,id:i,next:n,old:n,aim:n,caught:false,safe:0,step:0,trail:n,dir:1}));
+ cops=all.slice(0,2);gang=all.slice(2);player=all[side?2:0];
+ mode=side==null?'menu':'run';$('pick').hidden=side!=null;for(let id of ['bar','pause','home'])$(id).hidden=side==null;
+ $('cover').hidden=true;$('note').textContent='';$('team').textContent=red?'Разбойники':'Казаки';
+ $('hint').textContent=side==null?'Казаки ловят касанием. Разбойники прячутся в кустах и спасают друзей у штаба. Каждые 6 секунд с пленником в штабе открывается буква пароля.':red?'Продержись 90 секунд. Подбеги к штабу, чтобы освободить друзей. В кустах тебя видно только вблизи.':'Ищи красных по белым стрелкам. Коснись всех троих или удерживай хотя бы одного в штабе, пока не откроется пароль.'
+ hud()
+}
+function hud(){
+ $('timer').textContent=Math.floor(Math.ceil(time)/60)+':'+String(Math.ceil(time)%60).padStart(2,'0');$('jail').textContent='В штабе '+gang.filter(p=>p.caught).length+' / 3';
+ $('key').textContent=secret.slice(0,Math.floor(reveal/6)).padEnd(4,'•');$('power').style.width=energy*100+'%'
+}
+function say(t){$('note').textContent=t;notice=3}
+function dialog(t,s,go){$('cover').hidden=false;$('title').textContent=t;$('summary').textContent=s;$('again').textContent=go;keys={};pointer=null}
+function pause(){if(mode=='run'){mode='pause';dialog('Пауза','Время остановлено.','Продолжить')}else if(mode=='pause'){mode='run';$('cover').hidden=true}}
+function finish(win,why){mode='done';dialog(win==red?'Победа!':'Поражение',why+' Пароль — '+secret+'.','Сыграть ещё')}
+function seen(p,a){return !p.caught&&p.safe<=0&&dist(p,a)<(map[cell(p)]=='B'?68:260)}
+function bot(p,dt){
+ let n=cell(p),dest=p.next;if(!p.r){let near=gang.find(a=>seen(a,p)&&dist(a,p)<48);if(near){move(p,near.x-p.x,near.y-p.y,dt*103);p.next=cell(p);return}}
+ if(dist(p,{x:X(dest),y:Y(dest)})<2){
+ p.x=X(dest);p.y=Y(dest);n=dest;
+ let opts=graph[n],target=p.aim;
+ if(p.r){
+ let risk=m=>Math.min(...cops.map(a=>paths[m][cell(a)])),rescue=gang.some(a=>a.caught);
+ if(rescue&&risk(n)>2)target=base;
+ else if(risk(n)<5||target==n||target==base)target=floor[Math.floor(Math.random()*floor.length)];
+ let score=m=>Math.min(5,risk(m))*2.1-paths[target][m]-(m==p.old?1.1:0)+Math.random()*.9;
+ dest=opts.map(m=>[m,score(m)]).sort((a,b)=>b[1]-a[1])[0][0]
+ }else{
+ let prey=gang.filter(a=>seen(a,p)).sort((a,b)=>dist(a,p)-dist(b,p))[0];
+ if(prey)target=cell(prey);
+ else if(target==n||Math.random()<.14){let clue=marks.slice().reverse().find(a=>paths[n][a.n]<4&&a.n!=n);target=clue?clue.n:floor[Math.floor(Math.random()*floor.length)]}
+ dest=opts.slice().sort((a,b)=>paths[target][a]-paths[target][b])[0];
+ if(prey&&dist(prey,p)<48){let dx=prey.x-p.x,dy=prey.y-p.y;move(p,dx,dy,dt*103);p.next=cell(p);return}
+ }
+ p.old=n;p.next=dest;p.aim=target
+ }
+ let dx=X(dest)-p.x,dy=Y(dest)-p.y;move(p,dx,dy,Math.min(Math.hypot(dx,dy),dt*(p.r?94:red?98:99)))
+ }
+function move(p,x,y,s){
+ let len=Math.hypot(x,y);if(!len)return;
+ function ok(x,y){return x>=12&&x<=900&&y>=14&&y<=516&&[-10,10].every(i=>[-10,10].every(j=>walk(cell({x:x+i,y:y+j}))))}
+ if(ok(p.x+x*s/len,p.y))p.x+=x*s/len;if(ok(p.x,p.y+y*s/len))p.y+=y*s/len;
+ if(x)p.dir=Math.sign(x);p.step+=s*.18
+}
+function tick(dt){
+ time=Math.max(0,time-dt);notice-=dt;if(notice<=0)$('note').textContent='';
+ let dx=+(keys.KeyD||keys.ArrowRight||0)-(keys.KeyA||keys.ArrowLeft||0),dy=+(keys.KeyS||keys.ArrowDown||0)-(keys.KeyW||keys.ArrowUp||0);
+ if(pointer&&dist(pointer,player)>6){dx=pointer.x-player.x;dy=pointer.y-player.y}
+ let fast=(keys.ShiftLeft||keys.ShiftRight)&&energy>0&&(dx||dy);
+ energy=Math.max(0,Math.min(1,energy+dt*(fast?-.42:.16)));move(player,dx,dy,dt*(fast?214:135));
+ for(let p of all){if(p.caught)continue;p.safe-=dt;
+ if(p!=player)bot(p,dt);
+ if(p.r&&Math.hypot(X(p.trail)-p.x,Y(p.trail)-p.y)>76){
+ marks.push({n:p.trail,angle:Math.atan2(p.y-Y(p.trail),p.x-X(p.trail)),t:time});p.trail=cell(p)}
+ }
+ marks=marks.filter(m=>m.t-time<7);
+ if(gang.some(a=>a.caught)&&gang.some(a=>!a.caught&&a.safe<=0&&dist(a,jpos)<46)){
+ for(let a of gang)if(a.caught){a.caught=false;a.next=cell(a);a.safe=2.5;a.trail=a.next}
+ say('Друзья на свободе!')
+ }
+ for(let a of gang)if(!a.caught&&a.safe<=0&&cops.some(p=>dist(a,p)<27)){
+ a.caught=true;a.x=428+(a.id-2)*28;a.y=268;say('Разбойник в штабе!')
+ if(a==player){player=gang.find(b=>!b.caught)||a;if(!player.caught){say('Тебя поймали. Теперь ты играешь за другого разбойника!');pointer=null}}
+ }
+ if(gang.some(a=>a.caught))reveal+=dt;hud();
+ if(gang.every(a=>a.caught))finish(false,'Все разбойники пойманы.')
+ else if(reveal>=24)finish(false,'Казаки узнали все четыре буквы.')
+ else if(!time)finish(true,'Разбойники продержались до конца.')
+}
+function sprite(p){
+ let x=Math.round(p.x),y=Math.round(p.y),color=p.r?'#d23b27':'#215ec6',hi=p.r?'#ff8050':'#60bfff',shoe=Math.round(Math.sin(p.step)*3);
+ if(p.safe>0&&Math.sin(clock*20)<0)g.globalAlpha=.55;
+ if(p==player&&mode!='menu'){g.save();if(y<37){g.translate(0,2*y);g.scale(1,-1)}box(x-9,y-36,18,4,ink);box(x-6,y-32,12,4,ink);box(x-3,y-28,6,4,ink);box(x-7,y-36,14,3,'#ffe054');box(x-4,y-33,8,3,'#ffe054');g.restore()}
+ box(x-12,y+9,24,5,'#45332555');
+ box(x-8,y+6+shoe,7,7,ink);box(x+2,y+6-shoe,7,7,ink);
+ box(x-11,y-6,22,15,ink);box(x-8,y-5,16,12,color);box(x-6,y-2,4,8,hi);box(x-13,y,5,6,'#ffa965');box(x+8,y,5,6,'#ffa965')
+ box(x-11,y-20,22,17,ink);box(x-8,y-15,16,10,'#ffc083');for(let a of [-5,2])box(x+a+p.dir*2,y-13,3,5,ink)
+ box(x-12,y-22,24,8,ink);box(x-9,y-24,18,9,color);box(x-7,y-23,12,3,hi);box(x-11,y-17,22,3,color)
+ if(p.r)box(x-16*p.dir-3,y-16,7,5,color);else box(x-2,y-20,5,5,'#ffda54')
+ g.globalAlpha=1
+}
+function draw(){
+ g.drawImage(bg,0,0);
+ for(let m of marks){g.save();g.translate(X(m.n),Y(m.n));g.rotate(m.angle);g.globalAlpha=1-(m.t-time)/7;g.beginPath();g.moveTo(-11,0);g.lineTo(10,0);g.moveTo(2,-8);g.lineTo(10,0);g.lineTo(2,8);g.lineWidth=5;g.strokeStyle='#997348';g.stroke();g.lineWidth=3;g.strokeStyle='#fff';g.stroke();g.restore()}
+ for(let p of all)if(mode=='menu'||!p.r||p.caught||red||cops.some(a=>seen(p,a)))sprite(p)
+}
+$('blue').onclick=()=>setup(false);$('red').onclick=()=>setup(true);$('pause').onclick=pause;$('home').onclick=()=>setup(null);$('again').onclick=()=>mode=='pause'?pause():setup(red);
+onkeydown=e=>{if(e.code.startsWith('Arrow'))e.preventDefault();if(e.code=='Escape'&&!e.repeat)pause();keys[e.code]=1};onkeyup=e=>keys[e.code]=0;onblur=()=>{if(mode=='run')pause()};
+function aim(e){let r=c.getBoundingClientRect();pointer={x:(e.clientX-r.left)*912/r.width,y:(e.clientY-r.top)*528/r.height}}
+c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);aim(e)};c.onpointermove=e=>{if(pointer)aim(e)};c.onlostpointercapture=()=>pointer=null;
+$('dash').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);keys.ShiftLeft=1};$('dash').onlostpointercapture=()=>keys.ShiftLeft=0;
+if(matchMedia('(pointer:coarse)').matches)$('controls').textContent='Веди пальцем по двору, чтобы бежать';
+setup(null);let last=performance.now();function frame(t){let dt=Math.min(.05,(t-last)/1000);last=t;clock+=dt;if(mode=='run')tick(dt);draw();requestAnimationFrame(frame)}requestAnimationFrame(frame)
+</script></html>
