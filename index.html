@@ -2,14 +2,23 @@
 <title>Казаки-разбойники</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#fbf2d8;background-image:radial-gradient(#c8b88866 1px,transparent 1px);background-size:16px 16px;color:#213938;font:600 16px 'Segoe UI',sans-serif}main{width:min(96vw, 140vh, 1080px);margin:2vh auto}header,footer,#bar,#pick{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}h1{font:1000 clamp(21px,4vw,44px) 'Arial Black',sans-serif;letter-spacing:-.05em;margin:0;line-height:1.2;text-transform:uppercase}b{color:#2465af}i{color:#c1432f;font-style:normal}button{cursor:pointer;background:#fff9e8;border:2px solid #213938;border-radius:9px;box-shadow:0 3px #213938;color:inherit;padding:9px 14px;font:inherit;touch-action:none}button:hover{filter:brightness(1.08)}button:active{transform:translateY(3px);box-shadow:none}#pick,#bar{margin:14px 0 12px}#pick button{flex:1;color:white;font-size:18px}#pick button:first-of-type{background:#2465af}#pick button:last-of-type{background:#c1432f}#field{position:relative;border:4px solid;border-radius:14px;overflow:hidden;box-shadow:0 5px #213938}canvas{display:block;width:100%;image-rendering:pixelated;touch-action:none}#cover{position:absolute;inset:0;display:grid;place-content:center;text-align:center;background:#18363588}section{background:#fff9e8;border:3px solid;border-radius:14px;padding:18px 26px;max-width:510px;margin:10px}h2{margin:0;font-size:28px}footer{margin-top:18px;font-size:14px}#hint{margin-top:10px;font-size:15px}#bar{background:#213938;color:#fff9e8;padding:10px 16px;border-radius:9px;font-variant-numeric:tabular-nums}#key{letter-spacing:3px;color:#ffda65}#track{height:8px;background:#536969;width:90px;border-radius:5px;display:inline-block;overflow:hidden}#power{background:#ffda65;height:100%}[hidden]{display:none!important}#dash{display:none}#note{text-align:center;font-weight:800;color:#914124;min-height:22px;margin:6px 0} @media(pointer:coarse){#dash{display:block}}@media(max-width:700px){body,footer,#hint,#pick button{font-size:13px}button{padding:5px 8px}#pick span{width:100%}#bar{padding:6px}section{padding:8px}h2{font-size:19px}}
+#friends{background:#ffdf76}#room{margin:12px 0;padding:12px;background:#fff9e8;border:2px solid;border-radius:10px}#room button{margin:4px;font-size:14px}#link{width:min(95%,360px);padding:8px;border:1px solid;border-radius:6px}#roster{margin:8px}#start{background:#ffdf76}#room small{display:block;margin:6px}button:disabled{opacity:.5;cursor:default}
 </style>
-<main><header><h1><b>Казаки</b>-<i>разбойники</i></h1><div><button id="pause" hidden>Пауза</button> <button id="home" hidden>В меню</button></div></header>
-<div id="pick"><span>Выбери команду</span><button id="blue">Казаки · поймать всех</button><button id="red">Разбойники · убежать</button></div>
+<main><header><h1><b>Казаки</b>-<i>разбойники</i></h1><div><button id="friends">Играть с друзьями</button> <button id="pause" hidden>Пауза</button> <button id="home" hidden>В меню</button></div></header>
+<div id="room" hidden>
+<strong id="status" role="status"></strong>
+<div id="invite" hidden><input readonly id="link" aria-label="Ссылка для друзей"> <button id="copy">Скопировать ссылку</button></div>
+<div id="roster"></div>
+<div id="sides" hidden><button id="cop"><b>За казаков</b></button><button id="rob"><i>За разбойников</i></button> <button id="start">Начать раунд</button></div>
+<small id="info">До пяти игроков. Свободные места займут боты. Ведущему нужно держать вкладку открытой.</small>
+<button id="leave">Выйти из комнаты</button></div>
+<div id="pick"><span>Одиночная игра</span><button id="blue">Казаки · поймать всех</button><button id="red">Разбойники · убежать</button></div>
 <div id="bar" hidden><span id="team"></span><span id="timer"></span><span id="jail"></span><span>Пароль <strong id="key"></strong></span><span>Бег <span id="track"><div id="power"></div></span></span></div>
 <div id="field"><canvas id="c" width="912" height="528"></canvas>
 <div id="cover" hidden><section><h2 id="title"></h2><p id="summary"></p><button id="again"></button></section></div></div>
 <footer><span id="controls">WASD или стрелки — движение · Shift — ускорение · Esc — пауза</span><button id="dash">Ускорение</button><span>Двор № 7　•　90 секунд</span></footer>
 <div id="hint"></div><div id="note"></div></main>
+<script src="peerjs.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),c=$('c'),g=c.getContext('2d'),W=19,H=11,S=48,base=104;
 const map=[
@@ -66,7 +75,7 @@ const paths={};for(let n of floor){let q=[n],d=paths[n]={};d[n]=0;for(let m of q
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),jpos={x:456,y:264};
 let mode,red,player,all,cops,gang,time,secret,reveal,energy,marks,keys={},pointer,notice,clock=0;
 function setup(side){
- red=side;time=90;energy=1;reveal=0;marks=[];notice=0;pointer=null;keys={};secret=['ЛУНА','СОВА','ЛИСА','РОЗА','ЗИМА','ВОЛК','МОРЕ'][Math.floor(Math.random()*7)]
+ $('friends').hidden=side!=null||!!net;red=side;time=90;energy=1;reveal=0;marks=[];notice=0;pointer=null;keys={};secret=['ЛУНА','СОВА','ЛИСА','РОЗА','ЗИМА','ВОЛК','МОРЕ'][Math.floor(Math.random()*7)]
  all=[103,105,20,188,153].map((n,i)=>({x:X(n),y:Y(n),r:i>1,id:i,next:n,old:n,aim:n,caught:false,safe:0,step:0,trail:n,dir:1}));
  cops=all.slice(0,2);gang=all.slice(2);player=all[side?2:0];
  mode=side==null?'menu':'run';$('pick').hidden=side!=null;for(let id of ['bar','pause','home'])$(id).hidden=side==null;
@@ -80,8 +89,8 @@ function hud(){
 }
 function say(t){$('note').textContent=t;notice=3}
 function dialog(t,s,go){$('cover').hidden=false;$('title').textContent=t;$('summary').textContent=s;$('again').textContent=go;keys={};pointer=null}
-function pause(){if(mode=='run'){mode='pause';dialog('Пауза','Время остановлено.','Продолжить')}else if(mode=='pause'){mode='run';$('cover').hidden=true}}
-function finish(win,why){mode='done';dialog(win==red?'Победа!':'Поражение',why+' Пароль — '+secret+'.','Сыграть ещё')}
+function pause(){if(net)return;if(mode=='run'){mode='pause';dialog('Пауза','Время остановлено.','Продолжить')}else if(mode=='pause'){mode='run';$('cover').hidden=true}}
+function finish(win,why){if(net){endRound(win,why);return}mode='done';dialog(win==red?'Победа!':'Поражение',why+' Пароль — '+secret+'.','Сыграть ещё')}
 function seen(p,a){return !p.caught&&p.safe<=0&&dist(p,a)<(map[cell(p)]=='B'?68:260)}
 function bot(p,dt){
  let n=cell(p),dest=p.next;if(!p.r){let near=gang.find(a=>seen(a,p)&&dist(a,p)<48);if(near){move(p,near.x-p.x,near.y-p.y,dt*103);p.next=cell(p);return}}
@@ -113,12 +122,12 @@ function move(p,x,y,s){
 }
 function tick(dt){
  time=Math.max(0,time-dt);notice-=dt;if(notice<=0)$('note').textContent='';
- let dx=+(keys.KeyD||keys.ArrowRight||0)-(keys.KeyA||keys.ArrowLeft||0),dy=+(keys.KeyS||keys.ArrowDown||0)-(keys.KeyW||keys.ArrowUp||0);
+ if(!net){let dx=+(keys.KeyD||keys.ArrowRight||0)-(keys.KeyA||keys.ArrowLeft||0),dy=+(keys.KeyS||keys.ArrowDown||0)-(keys.KeyW||keys.ArrowUp||0);
  if(pointer&&dist(pointer,player)>6){dx=pointer.x-player.x;dy=pointer.y-player.y}
  let fast=(keys.ShiftLeft||keys.ShiftRight)&&energy>0&&(dx||dy);
- energy=Math.max(0,Math.min(1,energy+dt*(fast?-.42:.16)));move(player,dx,dy,dt*(fast?214:135));
+ energy=Math.max(0,Math.min(1,energy+dt*(fast?-.42:.16)));move(player,dx,dy,dt*(fast?214:135));}
  for(let p of all){if(p.caught)continue;p.safe-=dt;
- if(p!=player)bot(p,dt);
+ if(net&&members.has(p.id))drive(p,dt);else if(p!=player)bot(p,dt);
  if(p.r&&Math.hypot(X(p.trail)-p.x,Y(p.trail)-p.y)>76){
  marks.push({n:p.trail,angle:Math.atan2(p.y-Y(p.trail),p.x-X(p.trail)),t:time});p.trail=cell(p)}
  }
@@ -129,7 +138,7 @@ function tick(dt){
  }
  for(let a of gang)if(!a.caught&&a.safe<=0&&cops.some(p=>dist(a,p)<27)){
  a.caught=true;a.x=428+(a.id-2)*28;a.y=268;say('Разбойник в штабе!')
- if(a==player){player=gang.find(b=>!b.caught)||a;if(!player.caught){say('Тебя поймали. Теперь ты играешь за другого разбойника!');pointer=null}}
+ if(!net&&a==player){player=gang.find(b=>!b.caught)||a;if(!player.caught){say('Тебя поймали. Теперь ты играешь за другого разбойника!');pointer=null}}
  }
  if(gang.some(a=>a.caught))reveal+=dt;hud();
  if(gang.every(a=>a.caught))finish(false,'Все разбойники пойманы.')
@@ -138,7 +147,7 @@ function tick(dt){
 }
 function sprite(p){
  let x=Math.round(p.x),y=Math.round(p.y),color=p.r?'#d23b27':'#215ec6',hi=p.r?'#ff8050':'#60bfff',shoe=Math.round(Math.sin(p.step)*3);
- if(p.safe>0&&Math.sin(clock*20)<0)g.globalAlpha=.55;
+ if(net&&p.id!=player?.id&&seats.includes(p.id))label("★",x,y-27,14,ink);if(p.safe>0&&Math.sin(clock*20)<0)g.globalAlpha=.55;
  if(p==player&&mode!='menu'){g.save();if(y<37){g.translate(0,2*y);g.scale(1,-1)}box(x-9,y-36,18,4,ink);box(x-6,y-32,12,4,ink);box(x-3,y-28,6,4,ink);box(x-7,y-36,14,3,'#ffe054');box(x-4,y-33,8,3,'#ffe054');g.restore()}
  box(x-12,y+9,24,5,'#45332555');
  box(x-8,y+6+shoe,7,7,ink);box(x+2,y+6-shoe,7,7,ink);
@@ -154,10 +163,160 @@ function draw(){
  for(let p of all)if(mode=='menu'||!p.r||p.caught||red||cops.some(a=>seen(p,a)))sprite(p)
 }
 $('blue').onclick=()=>setup(false);$('red').onclick=()=>setup(true);$('pause').onclick=pause;$('home').onclick=()=>setup(null);$('again').onclick=()=>mode=='pause'?pause():setup(red);
-onkeydown=e=>{if(e.code.startsWith('Arrow'))e.preventDefault();if(e.code=='Escape'&&!e.repeat)pause();keys[e.code]=1};onkeyup=e=>keys[e.code]=0;onblur=()=>{if(mode=='run')pause()};
+onkeydown=e=>{if(e.code.startsWith('Arrow'))e.preventDefault();if(e.code=='Escape'&&!e.repeat)pause();keys[e.code]=1};onkeyup=e=>keys[e.code]=0;onblur=()=>{if(net){keys={};pointer=null}else if(mode=='run')pause()};
 function aim(e){let r=c.getBoundingClientRect();pointer={x:(e.clientX-r.left)*912/r.width,y:(e.clientY-r.top)*528/r.height}}
 c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);aim(e)};c.onpointermove=e=>{if(pointer)aim(e)};c.onlostpointercapture=()=>pointer=null;
 $('dash').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);keys.ShiftLeft=1};$('dash').onlostpointercapture=()=>keys.ShiftLeft=0;
 if(matchMedia('(pointer:coarse)').matches)$('controls').textContent='Веди пальцем по двору, чтобы бежать';
-setup(null);let last=performance.now();function frame(t){let dt=Math.min(.05,(t-last)/1000);last=t;clock+=dt;if(mode=='run')tick(dt);draw();requestAnimationFrame(frame)}requestAnimationFrame(frame)
+// Ведущий считает физику. Гости передают только направление и ускорение.
+let net=null, seats=[], members=new Map(), sent=0;
+const roomId=/^kr7-[a-f0-9]{24}$/;
+const initial=location.hash.slice(1);
+function initInvite(){
+ if(roomId.test(initial))$('friends').textContent='Войти в комнату друга';
+}
+function leave(msg=''){
+ const old=net;net=null;
+ $('again').disabled=false;old?.peer.destroy();members.clear();seats=[];
+ $('room').hidden=true;$('friends').hidden=false;
+ $('friends').textContent='Играть с друзьями';
+ history.replaceState(null,'',location.pathname+location.search);
+ setup(null);$('note').textContent=msg;
+}
+function send(conn,data){if(conn?.open)conn.send(JSON.stringify(data))}
+function broadcast(data){for(const m of members.values())send(m.conn,data)}
+function lobby(id,list){
+ seats=list;net.id=id;mode='lobby';$('room').hidden=false;
+ $('pick').hidden=$('bar').hidden=$('home').hidden=$('pause').hidden=$('cover').hidden=true;
+ $('sides').hidden=false;$('start').hidden=!net.host;$('start').disabled=list.length<2;
+ $('status').textContent='В комнате '+list.length+' из 5 · Ты '+(id<2?'казак':'разбойник');
+ $('roster').textContent='Казаки '+list.filter(x=>x<2).length+'/2   ·   Разбойники '+list.filter(x=>x>=2).length+'/3';
+ $('cop').disabled=id<2||list.includes(0)&&list.includes(1);
+ $('rob').disabled=id>=2||[2,3,4].every(x=>list.includes(x));
+ $('info').textContent=net.host?'Отправь ссылку друзьям. Свободные места займут боты. Держи вкладку активной во время игры.':'Выбери команду. Ведущий запустит раунд.';
+ player=all[id];$('hint').textContent='Звёздочка отмечает других игроков. Жёлтая стрелка указывает на тебя.';
+}
+function updateLobby(){
+ const list=[...members.keys()];
+ for(const [id,m] of members)if(m.conn)send(m.conn,{type:'lobby',id,list});else lobby(id,list)
+}
+function change(id,r){
+ const slot=(r?[2,3,4]:[0,1]).find(x=>!members.has(x));
+ if(slot==null||!members.has(id)||mode!='lobby')return;
+ const m=members.get(id);members.delete(id);members.set(slot,m);m.id=slot;updateLobby()
+}
+function side(r){if(net.host)change(net.id,r);else send(net.conn,{type:'side',r})}
+function begin(){
+ setup(net.id>=2);player=all[net.id];mode=net.host?'run':'guest';
+ $('pause').hidden=$('room').hidden=true;$('home').onclick=()=>leave();
+ $('hint').textContent='Стрелки или WASD — движение · Shift — бег · ★ — друг. '+(red?'Спасай друзей у штаба.':'Лови разбойников касанием.');
+}
+function endRound(win,why){
+ mode='result';dialog(win==red?'Победа!':'Поражение',why+' Пароль — '+secret+'.',net.host?'Вернуться в комнату':'Ждём ведущего');
+ $('again').disabled=!net.host;
+ if(net.host)broadcast({type:'end',win,why,secret})
+}
+function input(){
+ let x=+(keys.KeyD||keys.ArrowRight||0)-(keys.KeyA||keys.ArrowLeft||0);
+ let y=+(keys.KeyS||keys.ArrowDown||0)-(keys.KeyW||keys.ArrowUp||0);
+ if(pointer&&dist(pointer,player)>6){x=pointer.x-player.x;y=pointer.y-player.y}
+ return {type:'input',x,y,sprint:!!(keys.ShiftLeft||keys.ShiftRight)}
+}
+function drive(p,dt){
+ const m=members.get(p.id);
+ const a=m.conn?m.input:input();
+ if(m.conn&&performance.now()-m.last>500)return;
+ const fast=a?.sprint&&m.energy>0&&(a.x||a.y);
+ m.energy=Math.min(1,Math.max(0,m.energy+dt*(fast?-.42:.16)));
+ if(!m.conn)energy=m.energy;
+ if(a)move(p,a.x,a.y,dt*(fast?214:135));
+ p.next=cell(p)
+}
+function networkFrame(t){
+ if(t-sent<40)return;sent=t;
+ if(mode=='guest')send(net.conn,input());
+ if(mode!='run')return;
+ for(const [id,m] of members)if(m.conn){
+ const actors=all.map(p=>id>=2||!p.r||p.caught||cops.some(a=>seen(p,a))?p:{id:p.id,r:true,x:-999,y:-999,safe:1,caught:false});
+ send(m.conn,{type:'frame',actors,marks,time,reveal,secret:secret.slice(0,Math.floor(reveal/6)),energy:m.energy,note:$('note').textContent,seats})
+ }
+ if(player.caught)$('note').textContent='Ты в штабе. Жди, пока друзья тебя освободят!'
+}
+function guestData(d){
+ if(d.type=='lobby'&&Array.isArray(d.list)&&Number.isInteger(d.id)&&d.id>=0&&d.id<5){
+ setup(null);lobby(d.id,d.list)
+ }else if(d.type=='begin'&&mode=='lobby')begin();
+ else if(d.type=='frame'&&mode=='guest'&&d.actors?.length===5&&Array.isArray(d.marks)){
+ all=d.actors;player=all[net.id];gang=all.slice(2);cops=all.slice(0,2);seats=d.seats;
+ time=d.time;reveal=d.reveal;secret=d.secret;energy=d.energy;marks=d.marks;
+ $('note').textContent=player.caught?'Ты в штабе. Жди, пока друзья тебя освободят!':d.note;hud()
+ }else if(d.type=='end'&&mode=='guest'){secret=d.secret;endRound(d.win,d.why)}
+}
+function accept(conn,n){
+ const m={conn,last:0,energy:1};
+ conn.on('open',()=>{
+ if(net!==n||conn.serialization!=='json')return conn.close();
+ const id=[2,0,3,1,4].find(x=>!members.has(x));
+ if(id==null||mode!='lobby'){send(conn,{type:'busy'});setTimeout(()=>conn.close(),500);return}
+ m.id=id;members.set(id,m);updateLobby()
+ });
+ conn.on('data',raw=>{
+ if(net!==n||members.get(m.id)!==m||typeof raw!='string'||raw.length>180)return;
+ try{
+ const a=JSON.parse(raw);
+ if(a.type=='side'&&typeof a.r=='boolean')change(m.id,a.r);
+ if(a.type=='input'&&Number.isFinite(a.x)&&Number.isFinite(a.y)&&Math.abs(a.x)<1000&&Math.abs(a.y)<1000){m.input=a;m.last=performance.now()}
+ }catch{}
+ });
+ const drop=()=>{
+ if(net!==n||members.get(m.id)!==m)return;
+ members.delete(m.id);seats=[...members.keys()];
+ if(mode=='lobby')updateLobby();else say('Друг вышел. Его заменил бот.')
+ };
+ conn.on('close',drop);conn.on('error',drop)
+}
+function connect(code){
+ if(net)return;
+ if(!window.Peer)return say('Не удалось загрузить сетевой модуль.');
+ const host=!code;
+ const id='kr7-'+Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,'0')).join('');
+ if(location.protocol==='file:')return say('Для игры с друзьями открой сайт игры.');
+ const peer=new Peer(id,{
+ host:location.hostname,port:Number(location.port)||(location.protocol==='https:'?443:80),
+ secure:location.protocol==='https:',path:'/kazaki-signal',
+ config:{iceServers:[{urls:'stun:stun.l.google.com:19302'}]}
+ });
+ const n=net={peer,host,id:0};mode='waiting';
+ $('friends').hidden=$('pick').hidden=$('invite').hidden=$('sides').hidden=true;
+ $('room').hidden=false;$('status').textContent='Подключаемся…';$('roster').textContent='';
+ const fail=()=>{if(net===n)leave('Не удалось подключиться. Проверь сеть и попроси у ведущего новую ссылку.')};
+ setTimeout(()=>{if(net===n&&mode=='waiting')fail()},18000);
+ peer.on('error',e=>{if(net===n&&(mode=='waiting'||e.type=='unavailable-id'))fail()});
+ peer.on('connection',conn=>{if(host&&net===n)accept(conn,n);else conn.close()});
+ peer.on('open',()=>{
+ if(net!==n)return;
+ if(host){
+ members.set(0,{id:0,energy:1});$('invite').hidden=false;$('copy').textContent='Скопировать ссылку';
+ $('link').value=location.href.split('#')[0]+'#'+id;updateLobby()
+ }else{
+ const conn=n.conn=peer.connect(code,{serialization:'json',reliable:true});
+ conn.on('data',raw=>{
+ if(net!==n)return;
+ try{const a=JSON.parse(raw);if(a.type=='busy')leave('Комната заполнена или раунд уже идёт.');else guestData(a)}catch{fail()}
+ });
+ conn.on('close',()=>{if(net===n)leave('Соединение с ведущим закрыто.')});conn.on('error',fail)
+ }
+ })
+}
+$('friends').onclick=()=>{const code=location.hash.slice(1);connect(roomId.test(code)?code:null)};
+$('leave').onclick=()=>leave();
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('link').value);$('copy').textContent='Ссылка скопирована'}catch{$('link').select()}};
+$('cop').onclick=()=>side(false);$('rob').onclick=()=>side(true);
+$('start').onclick=()=>{if(!net?.host||members.size<2||mode!='lobby')return;
+ for(const m of members.values()){m.energy=1;m.input=null}
+ broadcast({type:'begin'});begin()};
+$('again').onclick=()=>{if(net?.host){setup(null);updateLobby()}else if(!net){if(mode=='pause')pause();else setup(red)}};
+$('home').onclick=()=>leave();
+
+setup(null);initInvite();let last=performance.now();function frame(t){let dt=Math.min(.05,(t-last)/1000);last=t;clock+=dt;if(mode=='run')tick(dt);if(net)networkFrame(t);draw();requestAnimationFrame(frame)}requestAnimationFrame(frame)
 </script></html>
