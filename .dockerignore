@@ -8,3 +8,6 @@ server/*
 !server/package.json
 !server/package-lock.json
 !server/server.cjs
+
+!world.min.js
+!Three-LICENSE.txt
