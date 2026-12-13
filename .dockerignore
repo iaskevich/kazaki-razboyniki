@@ -1,0 +1,10 @@
+*
+!Dockerfile
+!index.html
+!PeerJS-LICENSE.txt
+!peerjs.min.js
+!server
+server/*
+!server/package.json
+!server/package-lock.json
+!server/server.cjs

@@ -10,5 +10,5 @@ for(const file of ['index.html','peerjs.min.js','PeerJS-LICENSE.txt']){
 }
 app.use('/kazaki-signal',signal);
 app.get('/health',(_,res)=>res.send('ok'));
-srv.listen(16742,'127.0.0.1');
+srv.listen(16742,process.env.KAZAKI_BIND||'127.0.0.1');
 module.exports=srv;
