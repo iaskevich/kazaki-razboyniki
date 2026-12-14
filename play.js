@@ -30,6 +30,49 @@ function buildCity(w,h,key){
  let z=(key^Math.imul(7919,p+1))>>>0;
  const rand=()=>((z=(Math.imul(z,1664525)+1013904223)>>>0)/4294967296);
  const a=Array(w*h).fill('.'),mx=w>>1,my=h>>1;
+ if(p===4){
+ // Classroom wings on both sides of the central hallway.
+ const depth=h===11?3:5;
+ for(const s of [-1,1])for(let front=my+2*s;front+depth*s>=0&&front+depth*s<h;front+=s*8){
+ for(let x=mx-3-8*Math.floor((mx-3)/8);x+6<w;x+=8){
+ const room=Math.floor(rand()*4),door=rand()<.5?2:4;
+ for(let j=0;j<=depth;j++)for(let i=0;i<7;i++){
+ const n=(front+j*s)*w+x+i;
+ if(!j)a[n]=i===door?String(room):'L';
+ else if(!i||i===6)a[n]='W';
+ else if(j===depth)a[n]=i===3?'K':'L';
+ else if((j===2||j===4)&&(i===1||i===5||i===3&&j===2))a[n]=room===3?'S':'D'
+ }
+ }}
+ return a.join('')
+ }
+ if(p===9){
+ // Independent shuttles share a timetable. Concourses at the ends cross the tracks.
+ for(let y=my-3-10*Math.floor((my-4)/10);y+3<h;y+=10){
+ const gap=w===19?6:8;
+ for(let x=mx-24*Math.floor((mx-gap-3)/24);x+gap+2<w-1;x+=24){
+ for(let i=-gap-2;i<=gap+2;i++){
+ a[y*w+x+i]='R';a[(y+1)*w+x+i]='r';
+ if(i%gap===0)a[(y+2)*w+x+i]='P';
+ }
+ for(let i of [-9,-6,-3,3,6,9])if(y+5<h&&Math.abs(i)<=gap+1)a[(y+5)*w+x+i]=rand()<.55?'T':'f';
+ }}
+ return a.join('')
+ }
+ if(p===7){
+ // The upper gallery is six metres above the atrium. Paired moving stairs link both landings.
+ for(let x=0;x<w;x++){
+ const lane=((x-mx+1)%12+12)%12;
+ for(let y=my-4;y<=my-2;y++)a[y*w+x]=lane===0?'U':lane===1?'V':'M'
+ }
+ for(const s of [-1,1])for(let y=s<0?my-8:my+3;y>=0&&y<h-2;y+=s*6){
+ for(let x=1;x<w-3;x+=5){
+ if(rand()<.12){a[y*w+x+1]='T';continue}
+ for(let j=0;j<2;j++)for(let i=0;i<3;i++)a[(y+j)*w+x+i]='H'
+ if(x+4<w&&rand()<.7)a[(y+1)*w+x+4]='T'
+ }}
+ return a.join('')
+ }
  const [sx,sy]=[[8,7],[9,8],[9,9],[6,7],[5,5],[7,8],[8,6],[6,7],[8,9],[5,8]][p];
  const put=(x,y,t)=>{
  if(x<1||y<1||x>=w-1||y>=h-1||Math.abs(x-mx)<3&&Math.abs(y-my)<2)return;
@@ -48,9 +91,6 @@ function buildCity(w,h,key){
  }else{
  for(const [dx,dy] of [[0,0],[2,1],[1,2],[4,0],[3,3]])put(x+dx,y+dy,rand()<.67?'T':'B')
  }
- if(p===9){put(x+3,y+4,'T');put(x,y+5,rand()<.5?'f':'B');continue}
- if(p===4){put(x+3,y+1,'T');put(x+3,y+3,rand()>.48?'B':'f');continue}
- if(p===7){put(x+4,y+1,'T');put(x+1,y+4,'B');put(x+4,y+4,rand()>.45?'f':'T');continue}
  if(p===6){put(x+5,y,'T');put(x+5,y+1,'T');put(x+5,y+3,'B');put(x,y+4,'f');put(x+1,y+4,'f');continue}
  if(p===3){put(x+4,y,'T');put(x+4,y+2,'B');put(x,y+4,'f');continue}
  for(let k=0;k<([2,8].includes(p)?12:4);k++)put(x+Math.floor(rand()*(sx-1)),y+3+Math.floor(rand()*(sy-4)),rand()<.6?'T':'B');
@@ -65,6 +105,50 @@ function buildCity(w,h,key){
  }
  }
  return a.join('')
+}
+let platforms=[];
+function railway(t,origin){
+ const leg=Math.floor(t/9),phase=t-leg*9,gap=W===19?6:8,stops=[0,gap,0,-gap],from=origin+stops[leg%4],to=origin+stops[(leg+1)%4];
+ const u=Math.max(0,(phase-5)/4),k=u*u*(3-2*u);
+ return {leg,from,to,x:from+(to-from)*k,open:phase<5,phase}
+}
+function platform(p){
+ if(rules.place!==9||p.trip)return;
+ const n=cell(p),x=n%W,y=Math.floor(n/W);
+ for(let i=-1;i<=1;i++){
+ const stop=x+i;
+ if(map[y*W+stop]!=='P'||Math.abs(p.x-X(y*W+stop))>54)continue;
+ const origin=(W>>1)+Math.round((stop-(W>>1))/24)*24;
+ const t=railway(round.transit,origin);
+ return {type:'train',stop,origin,y,...t,ready:t.open&&t.from===stop}
+ }
+}
+function board(p,o){
+ if(!o.ready||p.inside>=0)return;
+ p.charge=p.progress=p.jump=p.slide=0;p.trip={origin:o.origin,y:o.y,leg:o.leg,to:o.to};p.dashing=p.ride=p.prop=false;
+ passenger(p)
+}
+function passenger(p){
+ const r=p.trip,t=railway(round.transit,r.origin);
+ if(t.leg!==r.leg){
+ warp(p,point(r.y*W+r.to));p.trip=null;p.interact=.35;return
+ }
+ p.x=(t.x+.5)*48+(p.id%5-2)*19;p.y=(r.y-1)*48+(p.id<5?10:-10);
+ p.next=p.trail=r.y*W+r.to;p.moving=false
+}
+function stationName(x){return ['Парк','Центр','Речная'][1+Math.round((x-(W>>1)-24*Math.round((x-(W>>1))/24))/(W===19?6:8))]}
+function travelText(p){
+ if(p.caught)return '';
+ if(p.trip)return 'До «'+stationName(p.trip.to)+'» · '+Math.ceil((p.trip.leg+1)*9-round.transit)+' с';
+ const o=platform(p);
+ if(o){
+ if(o.ready)return 'F · Поезд до «'+stationName(o.to)+'» · '+Math.ceil(5-o.phase)+' с';
+ let leg=o.leg+1;
+ while(railway(leg*9,o.origin).from!==o.stop)leg++;
+ return '«'+stationName(o.stop)+'» · поезд через '+Math.ceil(leg*9-round.transit)+' с'
+ }
+ if(rules.place===7&&!rules.custom)return 'UV'.includes(map[cell(p)]||'!')?'Эскалатор':p.y<((H>>1)-4)*48?'2 этаж':'1 этаж';
+ return ''
 }
 function pathCache(){
  const cache=new Map();
@@ -157,7 +241,7 @@ function events(dt){
  }
  if(time<60&&rules.kind!=='hide'&&!objective()){
  round.zone=Math.max(170,Math.hypot(c.width,c.height)*.53*time/60);
- for(const p of all)if(!p.caught&&dist(p,jpos)>round.zone){if(p.inside>=0)exitPlace(p);const k=.84*round.zone/dist(p,jpos);warp(p,point(nearestFree(jpos.x+(p.x-jpos.x)*k,jpos.y+(p.y-jpos.y)*k)))}
+ for(const p of all)if(!p.caught&&!p.trip&&dist(p,jpos)>round.zone){if(p.inside>=0)exitPlace(p);const k=.84*round.zone/dist(p,jpos);warp(p,point(nearestFree(jpos.x+(p.x-jpos.x)*k,jpos.y+(p.y-jpos.y)*k)))}
  }
 }
 function vote(p,id){
@@ -177,15 +261,17 @@ function prep(plan){
 }
 function nearestFree(x,y,used=[]){
  let best=-1,score=Infinity;
- for(const n of floor){const d=(X(n)-x)**2+(Y(n)-y)**2;if(d<score&&!used.includes(n)){best=n;score=d}}
+ for(const n of floor){const d=(X(n)-x)**2+(Y(n)-y)**2;if(d<score&&!used.includes(n)&&!('UVP0123'.includes(map[n]))){best=n;score=d}}
  return best
 }
 function populate(side){
  const used=[base],slots=[];
+ platforms=[];
+ if(rules.place===9)for(let i=0;i<map.length;i++)if(map[i]==='P'&&(i%W-(W>>1))%24===0)platforms.push(i);
  const {kind,diff}=rules;
  const total=rules.public?110:W>=80?W*4:rules.size==='classic'?125:rules.size==='small'?150:rules.size==='large'?230:185;
  const wait=kind==='hide'?30:0;
- round={total:total+wait,wait,black:0,power:0,dark:kind==='night',sent:0,alarm:null,report:'',reportTime:0};
+ round={transit:0,total:total+wait,wait,black:0,power:0,dark:kind==='night',sent:0,alarm:null,report:'',reportTime:0};
  time=round.total;marks=[];const w=c.width,h=c.height;
  function put(type,x,y,group=0){
  const n=nearestFree(x*w,y*h,used);used.push(n);let obj={...point(n),type,group,id:objects.length};objects.push(obj);return obj
@@ -211,7 +297,7 @@ function populate(side){
  const door=[a,b].find(j=>walk(j)&&!used.includes(j));if(!door)continue;
  used.push(door);objects.push({...point(door),type:'door',id:objects.length,hx:X(i)+48,hy:Y(i)+24,top:i});
  const rail=[i-1,i+3,i+W-1,i+W+3].find(j=>walk(j)&&!used.includes(j));
- if(rail!=null){used.push(rail);objects.push({...point(rail),type:'roof',id:objects.length,hx:X(i)+48,hy:Y(i)+24,top:i})}
+ if(rail!=null&&rules.place!==7){used.push(rail);objects.push({...point(rail),type:'roof',id:objects.length,hx:X(i)+48,hy:Y(i)+24,top:i})}
  }
  const names=['Яша','Луч','Зоя','Макс','Тень','Тим','Саша','Яна','Ника','Лёва'];
  all=slots.map((n,i)=>{
@@ -222,7 +308,7 @@ function populate(side){
  });
  startExtra();regroup();player=all[net&&side!=null?net.id:side?2:0];red=player.r;spawns=slots;energy=1;
  yaw=player.y<jpos.y&&red?Math.PI:0;
- $('hint').textContent=modes[kind][1];
+ $('hint').textContent=({4:'Входи в классы через открытые двери. ',7:'Ступи на эскалатор для перехода между этажами. ',9:'Подойди к жёлтой метке на платформе и нажми F, когда поезд остановится. '}[rules.place]||'')+modes[kind][1];
  $('results').replaceChildren();$('again').disabled=false;$('endExit').hidden=true;
 }
 function regroup(){cops=all.filter(a=>!a.r);gang=all.filter(a=>a.r)}
@@ -238,6 +324,7 @@ function heard(p){
  return effects.some(e=>e.type==='smoke'&&dist(p,e)<e.r)
 }
 function canSee(p,a){
+ if(p.trip||a.trip)return false;
  if(p.caught||p.safe>0||p.x<0||round.wait>0)return false;
  const d=dist(p,a),fog=round.event==='Туман'||rules.weather===2?.67:1;
  if(p.inside>=0&&!p.roof)return false;if(p.prop)return d<36;
@@ -255,14 +342,16 @@ function spot(p){
  return player.r?dist(player,p)<(dark()?245:395)||p.flash>0||p.emote>0&&!p.privateCall:cops.some(a=>canSee(p,a))
 }
 function context(p){
+ if(p.trip)return null;
  if(p.inside>=0)return {type:'out'};
+ const train=platform(p);if(train?.ready)return train;
  const by=objects.filter(o=>dist(o,p)<48&&!['bank','exit','gem','key'].includes(o.type)).sort((a,b)=>dist(a,p)-dist(b,p))[0];
  if(by)return by;
  const n=cell(p);
  for(const step of [1,-1,W,-W])if(map[n+step]==='f'&&walk(n+2*step)&&dist(p,point(n+step))<66&&Math.abs(X(n+step)-p.x)<65&&Math.abs(X(n+2*step)-p.x)<130)return {...point(n+2*step),type:'vault'};
  return null
 }
-const verbs={out:'Выйти',door:'Войти',roof:'Наверх',power:'Щиток',bin:'В бак',closet:'В шкаф',vault:'Перелезть',tunnel:'В тоннель'};
+const verbs={train:'Сесть в поезд',out:'Выйти',door:'Войти',roof:'Наверх',power:'Щиток',bin:'В бак',closet:'В шкаф',vault:'Перелезть',tunnel:'В тоннель'};
 function warp(p,o){
  p.x=o.x;p.y=o.y;p.next=p.trail=cell(p);p.aim=p.next;p.cover=0;p.hidden=false;p.interact=.85
 }
@@ -272,6 +361,7 @@ function exitPlace(p){
 function use(p,o){
  if(!o||p.interact>0||p.caught)return;
  p.interact=.75;
+ if(o.type==='train')return board(p,o);
  if(o.type==='out')return exitPlace(p);
  if(o.type==='vault'){warp(p,o);p.jump=.45;p.noise=1;return}
  if(o.type==='power'){
@@ -290,7 +380,7 @@ function use(p,o){
 }
 const skills=[['Фонарик','Следы','Свисток','Бинокль'],['Дым','Ложный след','Камешек','Камуфляж']];
 function action(p,key){
- if(!p||p.caught||round.wait>0&&!p.r)return;
+ if(!p||p.trip||p.caught||round.wait>0&&!p.r)return;
  if(['jump','slide','ride','dance','class'].includes(key))return stunt(p,key);
  if(key==='use')return use(p,context(p));
  if(p.inside>=0&&!p.roof)return;
@@ -331,6 +421,15 @@ function shiftRoom(p,a,dt){
 }
 function driveHuman(p,a,dt){
  p.face=Number.isFinite(a.face)?a.face:p.face;
+ const lane=map[cell(p)];
+ if(lane==='U'||lane==='V'){
+ const dir=lane==='U'?-1:1;
+ if(!p.stairs)p.stairs=p.y<((H>>1)-2.5)*48?1:-1;
+ const speed=p.stairs===dir?96:72;
+ p.x+=(X(cell(p))-p.x)*Math.min(1,dt*9);
+ move(p,0,p.stairs,dt*speed);p.next=cell(p);return
+ }
+ p.stairs=0;
  if(p.inside>=0){shiftRoom(p,a,dt);return}
  p.sneak=a.sneak&&!a.sprint;
  p.dashing=!!(a.sprint&&p.energy>.025&&(a.x||a.y));p.energy=Math.max(0,Math.min(1,p.energy+dt*(p.dashing?-.31:.115)));
@@ -339,7 +438,7 @@ function driveHuman(p,a,dt){
  move(p,a.x,a.y,dt*pace*(p.dashing?(p.carry>=0?175:212):p.sneak?68:133));p.next=cell(p)
 }
 
-function targetCell(p){return p.inside>=0?objects[p.inside].n:cell(p)}
+function targetCell(p){if(p.trip)return p.next;return p.inside>=0?objects[p.inside].n:cell(p)}
 function hunt(p,dt){
  const n=cell(p),d=rules.diff,pro=d===2;
  if(!walk(n)){exitPlace(p);return}
@@ -396,6 +495,8 @@ function hunt(p,dt){
  if(!walk(aim))aim=base;
  if(aim===n&&!near&&objective()&&p.r&&objects.some(o=>o.n===n&&(!o.taken&&['gem','key'].includes(o.type)||o.type==='bank'&&p.carry>=0||o.type==='exit'&&round.sent===3)))return;
  const weight=m=>-paths[aim][m]+(p.r&&foes.length?Math.min(5,risk(m))*(objective()?1.2:2.3):0)+(m===p.old?-.82:0)+Math.random()*(d===0?1.55:.32);
+ const train=platform(p);
+ if(train?.ready&&paths[aim][train.y*W+train.to]+5<paths[aim][n]&&!near){board(p,train);return}
  const sorted=opts.map(m=>[m,weight(m)]).sort((a,b)=>b[1]-a[1]);
  p.old=n;p.next=sorted[0][0];p.aim=aim;
  move(p,X(p.next)-p.x,Y(p.next)-p.y,Math.min(dt*speed,44))
@@ -414,7 +515,7 @@ function capture(a,p){
  }
 }
 function tick(dt){
- elapsed+=dt;events(dt);time=Math.max(0,time-dt);
+ elapsed+=dt;round.transit+=dt;events(dt);time=Math.max(0,time-dt);
  for(let k of ['power','black','wait','reportTime'])round[k]=Math.max(0,round[k]-dt);
  round.dark=round.event==='Лунная ночь'||rules.kind==='night'||Math.floor(elapsed/55)%2===1;
  for(let e of effects)e.life-=dt;
@@ -428,6 +529,7 @@ function tick(dt){
  for(const k of ['scan','safe','scope','flash','camo','noise','interact','jump','emote','memory','locked'])p[k]=Math.max(0,(p[k]||0)-dt);
  p.cd=p.cd.map(t=>Math.max(0,t-dt));
  if(p.caught||(!p.r&&round.wait>0))continue;
+ if(p.trip){passenger(p);continue}
  if(p.inside>=0&&p.locked<=0)exitPlace(p);
  let x=p.x,y=p.y;
  const member=net&&members.get(p.id);
@@ -479,8 +581,8 @@ function tick(dt){
  }
  }
  for(const a of [...gang]){
- if(a.caught||a.safe>0||a.inside>=0)continue;
- const p=cops.find(b=>b.inside<0&&dist(a,b)<27&&clearView(a,b));
+ if(a.trip||a.caught||a.safe>0||a.inside>=0)continue;
+ const p=cops.find(b=>!b.trip&&b.inside<0&&dist(a,b)<27&&clearView(a,b));
  if(p)capture(a,p)
  }
  if(gang.some(a=>a.caught)&&!objective()&&!['hide','prop','solo9'].includes(rules.kind))reveal+=dt;
@@ -832,7 +934,7 @@ function liveUI(){
  $('radio').hidden=!net;$('comms').hidden=$('compass').hidden=!on;
  $('ticker').hidden=!on;if(!on)$('calls').hidden=true;
  if(!playing)return;
- $('state').textContent=statusText(player);$('state').style.color=player.hidden?'#84ffd4':'#fff2c5';
+ $('state').textContent=travelText(player)||statusText(player);$('state').style.color=player.hidden?'#84ffd4':'#fff2c5';
  if(!on)return;
  const lines=radioLines.filter(l=>l.until>performance.now()).map(l=>l.text).join('\n');
  if($('comms').textContent!==lines)$('comms').textContent=lines;
@@ -864,7 +966,7 @@ function render(dt){
  liveUI();if(mode==='city')window.townHUD?.();else for(const k of 'abcd')$('act'+k).hidden=false;
  if(active())yaw+=((keys.KeyQ||0)-(keys.KeyE||0))*dt*2.35;
  if(!renderWorld)return;
- renderWorld({all,player,marks,clock,dt,yaw,active:activeGame(),visible:spot,seats,wide,inShade,menu:mode==='menu',time,tilt,lean:(keys.KeyB||0)-(keys.KeyZ||0),round,rules,objects,effects,tints});
+ renderWorld({railway,all,player,marks,clock,dt,yaw,active:activeGame(),visible:spot,seats,wide,inShade,menu:mode==='menu',time,tilt,lean:(keys.KeyB||0)-(keys.KeyZ||0),round,rules,objects,effects,tints});
  if(!activeGame())return;
  mg.save();
  const local=W>=80&&!overview;
@@ -875,6 +977,11 @@ function render(dt){
  }else if(W>=80)mg.scale(mini.width/(W*16),mini.height/(H*16));
  mg.drawImage(bg,0,0,W*16,H*16);
  if(W<80){mg.save();mg.globalAlpha=.48;mg.drawImage(shade,0,0,mini.width,mini.height);mg.restore()}
+ for(const n of platforms){
+ const t=railway(round.transit,n%W),x=(t.x+.5)*16,y=(Math.floor(n/W)-1)*16;
+ mg.fillStyle=t.open?'#32f2c7':'#fc6736';mg.fillRect(x-22,y-8,44,16);
+ mg.fillStyle='#15233d';for(let k=-1;k<=1;k++)mg.fillRect(x+k*12-3,y-4,6,8)
+ }
  overlay(mg,1/3);
  mg.save();mg.translate(player.x/3,player.y/3);mg.rotate(yaw);mg.beginPath();mg.moveTo(0,0);mg.lineTo(-28,-38);mg.lineTo(28,-38);mg.closePath();mg.fillStyle='#fff9c997';mg.fill();mg.restore();
  for(const p of all)if(spot(p)&&p.x>=0&&(!p.prop||p.r===player.r)){

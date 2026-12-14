@@ -1,8 +1,8 @@
 const fs=require('fs'),assert=require('assert'),s=fs.readFileSync(require('node:path').join(__dirname,'..','play.js'),'utf8');
 const build=Function('rules',s.slice(s.indexOf('function buildCity'),s.indexOf('function pathCache'))+';return buildCity');
 let count=0,broken=0,error=0,missing=0;
-for(let place=0;place<10;place++)for(const [w,h] of [[27,17],[35,23],[45,29],[80,80],[120,120],[200,200]])for(let key=0;key<20;key++){
-let a=build({place})(w,h,key),n=(h>>1)*w+(w>>1),free=k=>a[k]==='.'||a[k]==='B';
+for(let place=0;place<10;place++)for(const [w,h] of [[19,11],[27,17],[35,23],[45,29],[80,80],[120,120],[200,200]])for(let key=0;key<20;key++){
+if(w===19&&![4,7,9].includes(place))continue;let a=build({place})(w,h,key),n=(h>>1)*w+(w>>1),free=k=>'.B0123UVP'.includes(a[k]||'!');
 const q=new Set([n]);for(const i of q)for(const j of [i-w,i+w,i-1,i+1])if(free(j)&&Math.abs(i%w-j%w)<2)q.add(j);
 if(q.size!==[...a].filter((_,n)=>free(n)).length){if(broken<4)console.log('broken',place,w,key);broken++}
 for(let i=0;i<a.length;i++)if(a[i]==='H'&&a[i-1]!=='H'&&a[i-w]!=='H'){

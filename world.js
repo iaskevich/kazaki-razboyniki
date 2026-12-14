@@ -110,6 +110,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const groundTex=new T.CanvasTexture(terrain);groundTex.colorSpace=T.SRGBColorSpace;groundTex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
  const ground=new T.Mesh(new T.PlaneGeometry(width,depth),new T.MeshLambertMaterial({map:groundTex,color:0xe1e1e1}));
  ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;ground.position.set(cx,0,cz);scene.add(ground);
+ const split=settings.place===7&&layout.includes('U');
+ const level=z=>split?Math.min(6,Math.max(0,(((H>>1)-1)*3-z)*2/3)):0;
  const large=W>=80;
  const drawPlace=themed?makePlace({scene,cam,layout,W,H,settings,box,ball,shape,flush,cylinder,cone,orb,lit,ground,sun,renderer,rim}):null;
  if(!themed)for(let n=0;n<layout.length;n++){
@@ -342,7 +344,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const a=i*Math.PI/6;box(0,0,0,.1,12,.1,'#ffdd85',0,0,a);
  box(Math.sin(a)*6,Math.cos(a)*6,0,1.4,1,.95,i%2?'#ff5863':'#3ee8ef')
  }flush(landmark);for(let s of [-1,1])box(cx+5+s*1.45,hub?4:5,wz,.35,hub?9:11,.35,'#654567',0,0,s*.34);flush()
- }else if(settings.place===9){
+ }else if(settings.place===9&&!layout.includes('R')){
  for(let j=0;j<5;j++){
  box(j*7,1.35,0,6.8,2.6,2.4,'#388ab9');box(j*7,1.6,1.22,6.3,.79,.04,'#ffe69b',0,0,0,true);
  for(let k=-2;k<=2;k++)box(j*7+k,1.6,1.26,.12,.8,.06,dark)
@@ -457,7 +459,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  }drops.attributes.position.needsUpdate=true
  }
  const room=objects[player.inside];interior.visible=room?.type==='door';
- if(interior.visible)interior.position.set(room.hx/16,0,room.hy/16);
+ if(interior.visible)interior.position.set(room.hx/16,level(room.hy/16),room.hy/16);
  for(const v of props)if(v)v.obj.visible=false;
  for(const o of objects){
  if(o.taken||hub||themed&&o.type==='roof'&&Math.hypot(o.x-player.x,o.y-player.y)>148)continue;
@@ -465,7 +467,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const slot=large?(o.n%W%42+42*(Math.floor(o.n/W)%42)):o.id;
  const {obj,label}=props[slot*16+Object.keys(names).indexOf(o.type)]??=makeProp(o);
  const loot=o.type==='key'||o.type==='gem';
- obj.visible=true;obj.position.set(o.x/16,loot?1.45+Math.sin(clock*3)*.22:0,o.y/16);
+ obj.visible=true;obj.position.set(o.x/16,level(o.y/16)+(loot?1.45+Math.sin(clock*3)*.22:0),o.y/16);
  if(loot)obj.rotation.y=clock*2;
  if(o.type==='roof'){
  obj.position.x+=Math.sign(o.hx-o.x)*1.33;obj.rotation.y=Math.PI/2
@@ -483,7 +485,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  ring.rotation.x=-Math.PI/2;box(0,1,0,.72,1.4,.6,'#fa5340');ball(0,1.84,0,.43,.42,.43,'#ffbf86');const clone=flush(group);
  group.add(cloud,ring);puffs[i]={group,cloud,ring,label,clone}
  }
- const {group,cloud,ring,label}=puffs[i];group.visible=e.team==null||e.team===player.r;group.position.set(e.x/16,.18,e.y/16);
+ const {group,cloud,ring,label}=puffs[i];group.visible=e.team==null||e.team===player.r;group.position.set(e.x/16,.18+level(e.y/16),e.y/16);
  label.print(e.txt,'#ffed9f');label.visible=!!e.txt;puffs[i].clone.visible=e.type==='clone';cloud.visible=e.type==='smoke';ring.visible=!cloud.visible&&!puffs[i].clone.visible;
  ring.scale.setScalar(e.r/16*(.3+(clock*1.6)%1));cloud.material.opacity=Math.min(.81,e.life*.7);
  cloud.scale.set(e.r/16,3,e.r/16);cloud.rotation.y=clock*.6
@@ -521,7 +523,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const motes=new T.Points(dust,new T.PointsMaterial({color:'#ffed9a',size:.065,transparent:true,opacity:.83,depthWrite:false}));scene.add(motes);
  const ray=new T.Ray(),hit=new T.Vector3(),focus=new T.Vector3();let prevId=-1,ratio=0,pitch=.53,zoom=1;
  let quality=1,slowFrames=0,fastFrames=0,wasMenu;
- function draw({all,player,marks,clock,dt,yaw,active,visible,seats,wide,inShade,menu,time,tilt,lean=0,round,rules,objects,effects,tints}){
+ function draw({railway,all,player,marks,clock,dt,yaw,active,visible,seats,wide,inShade,menu,time,tilt,lean=0,round,rules,objects,effects,tints}){
  const w=canvas.clientWidth,h=canvas.clientHeight;
  if(!h||!w)return;
  if(active&&dt>.045){slowFrames++;fastFrames=0}
@@ -552,14 +554,14 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(!q.visible){r.cast.visible=false;continue}
 
  const dx=x-q.position.x,dz=z-q.position.z,len=Math.hypot(dx,dz);
- const snap=len>3||!active;q.visible=true;
+ const snap=p.trip||len>3||!active;q.visible=true;
  if(snap){q.position.set(x,0,z);q.rotation.y=hero?(p.r?-.69:.25)+Math.sin(clock*1.5+p.id)*.09:p.r?-.48:.56;r.walking=0}
  else{
  q.position.lerp(vec(x,0,z),k);
  if(len>.038){let da=Math.atan2(dx,dz)-q.rotation.y;q.rotation.y+=Math.atan2(Math.sin(da),Math.cos(da))*k}
  r.walking+=(Math.min(1,len*3)-r.walking)*k;r.phase+=len*k*2.23
  }
- q.position.y=p.roof?6.02-Math.abs(p.y/16-objects[p.inside].hy/16)*.54:p.jump?1.5*Math.sin(p.jump/.55*Math.PI):0;
+ q.position.y=level(q.position.z)+(p.trip?.52:0)+(p.roof?6.02-Math.abs(p.y/16-objects[p.inside].hy/16)*.54:p.jump?1.5*Math.sin(p.jump/.55*Math.PI):0);
  if(p.startRed&&r.converted!==!p.r){
  r.converted=!p.r;
  r.root.traverse(m=>{
@@ -594,7 +596,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  hand.rotation.x=-.14-.86*run-(hero?.66:0)
  }
 
- r.cast.position.set(q.position.x+.63,.024,q.position.z+.56);
+ r.cast.position.set(q.position.x+.63,.024+level(q.position.z),q.position.z+.56);
  r.cast.material.opacity=inShade(p)?.16:.65;
  r.ring.material.color.set(p.hidden?'#64ffc0':'#fff373');
  r.torso.position.y=Math.abs(Math.sin(r.phase))*.064*r.walking+Math.sin(clock*3+p.id)*.015-(p.sneak?.19:0);
@@ -610,7 +612,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(active){
  const pos=runners[player.id].root.position;
  if(player.id!==prevId||focus.distanceTo(pos)>5)focus.copy(pos);
- focus.lerp(pos,1-Math.exp(-dt*12));prevId=player.id;
+ if(player.trip)focus.copy(pos);else focus.lerp(pos,1-Math.exp(-dt*12));prevId=player.id;
  zoom+=((wide?1.75:1)-zoom)*(1-Math.exp(-7*dt));pitch+=((themed?Math.max(.14,tilt-.13):tilt)-pitch)*k;
  const distance=6.85*zoom+(time>round.total-1.4?(time-round.total+1.4)*3:0);
  const back=Math.cos(pitch)*distance;
@@ -638,14 +640,14 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  }
  for(let j=0;j<arrows.length;j++){
  let a=arrows[j],m=marks[j];a.visible=!!m&&(player.scan||m.t-time<6);
- if(m){a.position.set((m.n%W+.5)*3,.045,(Math.floor(m.n/W)+.5)*3);a.rotation.y=-m.angle;a.scale.setScalar(player.scan?1.4:Math.min(1,7-m.t+time))}
+ if(m){a.position.set((m.n%W+.5)*3,.045+level((Math.floor(m.n/W)+.5)*3),(Math.floor(m.n/W)+.5)*3);a.rotation.y=-m.angle;a.scale.setScalar(player.scan?1.4:Math.min(1,7-m.t+time))}
  }
  if(drawPlace){
- drawPlace(active?focus:vec(cx,0,cz),round,clock,objects[player.inside]);
+ drawPlace(active?focus:vec(cx,0,cz),round,clock,objects[player.inside],railway,player);
  if(insideVenue&&active)cam.lookAt(focus.x-Math.sin(yaw)*2.4,focus.y+1.14,focus.z-Math.cos(yaw)*2.4);
  motes.visible=!insideVenue;
  }
- sky.position.copy(cam.position);motes.position.y=.19*Math.sin(clock);motes.position.x=.58*Math.cos(clock*.67);
+ sky.visible=!insideVenue;if(insideVenue)scene.background=scene.fog.color;sky.position.copy(cam.position);motes.position.y=.19*Math.sin(clock);motes.position.x=.58*Math.cos(clock*.67);
  if(active&&themed){
  cam.updateMatrixWorld();
  const center=runners[player.id].root.position.clone();center.y+=1.2;
