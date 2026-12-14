@@ -456,7 +456,7 @@ function outdoor(v){
  ][p];
  const mood=()=>{sun.color.setHex(moods[0]);hemi.color.setHex(moods[2]);hemi.groundColor.setHex(indoor?0xe1cad3:0xbd879c)};
  Object.assign(sun.shadow.camera,{left:-38,right:38,top:38,bottom:-38,far:160});sun.shadow.camera.updateProjectionMatrix();
- sun.shadow.normalBias=.055;sun.shadow.bias=-.00034;
+ sun.shadow.normalBias=.03;sun.shadow.bias=-.00014;
  const aabb=new T.Box3(),ray=new T.Ray(),hit=new T.Vector3(),eye=new T.Vector3();
  let lastX=-1e3,lastZ=-1e3;
  return (pos,round,clock,room,railway,player)=>{
@@ -464,18 +464,18 @@ function outdoor(v){
  const main=!settings.sector||scene.main;
  const outside=settings.sector&&!metro&&(pos.x<0||pos.z<0||pos.x>w||pos.z>h);
  if(main&&outside){
- scene.fog.color.setHex(night?0x202e4c:0xe6bdac);
- scene.fog.density=round.event==='Туман'||settings.weather===2?.066:night?.037:.024;
- hemi.color.setHex(0xfff5e5);hemi.groundColor.setHex(0x918191);sun.color.setHex(0xffddb5);
- sun.intensity=night?.45:2.1;hemi.intensity=night?.72:1.44;rim.intensity=.68
+ scene.fog.color.setHex(night?0x282d62:0xc58f93);
+ scene.fog.density=round.event==='Туман'||settings.weather===2?.066:night?.029:.0205;
+ hemi.color.setHex(night?0x9bb8ff:0xb9daff);hemi.groundColor.setHex(night?0x8b669f:0xcea1aa);sun.color.setHex(night?0x829fff:0xffcc91);
+ sun.intensity=night?.93:2.83;hemi.intensity=round.black?.34:night?.88:1.53;rim.intensity=night?.45:.59
  }else if(main){mood();
- scene.fog.color.setHex(night?0x1b2b47:moods[1]);scene.fog.density=round.event==='Туман'||settings.weather===2?.07:night?.046:p===9?.042:indoor?.033:.029;
+ scene.fog.color.setHex(night?0x1b2b47:moods[1]);scene.fog.density=round.event==='Туман'||settings.weather===2?.07:night?.046:p===9?.042:indoor?.024:.025;
  sun.intensity=night?.32:indoor?1.27:p===3?1.43:2.42;
  hemi.intensity=round.black?.27:night?.61:indoor?1.46:1.34;
  rim.intensity=night?.39:indoor?.56:.89;}
  for(let j=0;j<2;j++){
  const l=lights[j];l.visible=main&&!outside;l.color.setHex(p===7?(j?0xff9070:0x77ddff):p===6?0xff9e45:p===9?0x95eaff:0xffdfad);
- l.intensity=round.black?0:indoor?43:night?15:0;
+ l.intensity=round.black?0:indoor?31:night?17:0;
  l.position.set(Math.round(pos.x/9)*9+(j?4:-4),4.3+pos.y,Math.round(pos.z/9)*9-3)
  }
  if(indoor&&!outside)cam.position.y=Math.min(cam.position.y,p===9?7.06:p===4?8.45:split?player.deck||player.lift?15.5:5.55:9.66);
@@ -586,7 +586,7 @@ function outdoor(v){
  }
  for(const group of templates.values())for(const {mesh} of group)mesh.instanceMatrix.needsUpdate=true;
  if(main&&(Math.abs(lastX-ax)+Math.abs(lastZ-az)>=3||!scene.wasMain)){
- lastX=ax;lastZ=az;sun.position.set(pos.x+scene.position.x-34,55,pos.z+scene.position.z-24);sun.target.position.set(pos.x+scene.position.x,0,pos.z+scene.position.z);renderer.shadowMap.needsUpdate=true
+ lastX=ax;lastZ=az;sun.position.set(pos.x+scene.position.x-32,37,pos.z+scene.position.z-47);sun.target.position.set(pos.x+scene.position.x,0,pos.z+scene.position.z);renderer.shadowMap.needsUpdate=true
  }
  scene.wasMain=main
  };

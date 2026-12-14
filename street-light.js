@@ -1,0 +1,94 @@
+import * as T from 'three';
+
+function paving(material){
+ // World scale keeps grain independent of the resolution of the road atlas.
+ const data=new Uint8Array(256*256);
+ let seed=713;
+ for(let i=0;i<data.length;i++){seed=Math.imul(seed,1664525)+1013904223|0;data[i]=seed>>>24}
+ const grit=new T.DataTexture(data,256,256,T.RedFormat);
+ grit.generateMipmaps=true;grit.minFilter=T.LinearMipmapLinearFilter;grit.magFilter=T.LinearFilter;
+ grit.wrapS=grit.wrapT=T.RepeatWrapping;grit.needsUpdate=true;
+ material.addEventListener('dispose',()=>grit.dispose());
+ material.onBeforeCompile=shader=>{
+ shader.uniforms.grit={value:grit};
+ shader.vertexShader='varying vec3 street;\n'+shader.vertexShader.replace('#include <worldpos_vertex>',
+ '#include <worldpos_vertex>\n street=(modelMatrix*vec4(transformed,1.)).xyz;');
+ shader.fragmentShader='varying vec3 street;uniform sampler2D grit;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+ vec2 blocks=abs(mod(street.xz-9.+vec2(61.5,43.5),vec2(123.,87.))-vec2(61.5,43.5));
+ float road=1.-smoothstep(4.14,4.32,min(blocks.x,blocks.y));
+ vec2 tile=abs(fract(street.xz/1.5+.5)-.5)*1.5;
+ vec2 aa=max(fwidth(street.xz),vec2(.012));
+ vec2 seam=(1.-smoothstep(vec2(0.),aa,tile))*min(vec2(1.),.018/aa);
+ float grain=texture2D(grit,street.xz*.123).r-.5;
+ float wear=texture2D(grit,street.xz*.008).r-.5;
+ outgoingLight*=1.+grain*.29+wear*.13-.29*(1.-road)*max(seam.x,seam.y);
+ float gloss=pow(1.-abs(normalize(cameraPosition-street).y),4.);
+ outgoingLight+=vec3(.055,.07,.115)*gloss*road*(1.+wear*.66);
+ #include <opaque_fragment>`);
+ };
+}
+
+// Two batches for all nearby lights and contact shadows, including traffic.
+export function streetLighting(root,ground,cam){
+ paving(ground.material);
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
+ const g=canvas.getContext('2d'),grad=g.createRadialGradient(64,64,0,64,64,64);
+ for(const [r,a] of [[0,1],[.25,.74],[.55,.32],[.82,.06],[1,0]])grad.addColorStop(r,'rgba(255,255,255,'+a+')');
+ g.fillStyle=grad;g.fillRect(0,0,128,128);
+ const map=new T.CanvasTexture(canvas),plane=new T.PlaneGeometry(),m=new T.Matrix4();
+ const flat=new T.Matrix4().makeRotationX(-Math.PI/2),size=new T.Vector3(),color=new T.Color();
+ function batch(glow){
+ const mesh=new T.InstancedMesh(plane,new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,fog:false,
+ color:glow?0xffffff:0x08091a,opacity:glow?1:.76,blending:glow?T.AdditiveBlending:T.NormalBlending}),glow?650:256);
+ mesh.frustumCulled=false;mesh.count=0;mesh.renderOrder=glow?-1:-2;
+ mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);root.add(mesh);return mesh
+ }
+ const lights=batch(true),shade=batch(false);
+ let night,power;
+ function mark(x,z,w,l,yaw,col,gain,y=0){
+ const mesh=col?lights:shade,i=mesh.count;
+ if(i>=mesh.instanceMatrix.count)return;
+ if(col)gain*=1-T.MathUtils.smoothstep(Math.hypot(cam.position.x-x,cam.position.z-z),21,60);
+ if(y)m.makeRotationFromQuaternion(cam.quaternion);
+ else m.makeRotationY(yaw).multiply(flat);
+ m.scale(size.set(w,l,1));m.setPosition(x,y||.022,z);
+ mesh.setMatrixAt(i,m);mesh.count++;
+ if(col)mesh.setColorAt(i,color.set(col).multiplyScalar(gain))
+ }
+ function gleam(x,z,col,k){
+ const a=Math.atan2(cam.position.x-x,cam.position.z-z);
+ mark(x+Math.sin(a)*1.75,z+Math.cos(a)*1.75,1.32,8,a,col,k)
+ }
+ return {
+ begin(match){
+ night=match.dark||match.black>0;power=night&&!match.black;
+ lights.count=shade.count=0
+ },
+ shadow(x,z,yaw){mark(x,z,1.56,1.2,yaw)},
+ lamp(x,z){
+ if(!power)return;
+ mark(x,z,13,13,0,0xffaa59,.25);
+ mark(x,z,3.4,3.4,0,0xffc46b,.43,5.04);
+ gleam(x,z,0xffb762,.14)
+ },
+ shop(x,z){if(power)mark(x,z,10,10,0,0x34ffe7,.21)},
+ car({x,z,yaw,hp}){
+ mark(x,z,3.9,7,yaw);
+ if(!night||hp===0)return;
+ const f=Math.sin(yaw),d=Math.cos(yaw);
+ for(const s of [-.74,.74]){
+ const a=x+s*d,b=z-s*f;
+ mark(a+5*f,b+5*d,3.9,8.6,yaw,0xffe6b6,.24);
+ mark(a+2.4*f,b+2.4*d,1.6,1.3,0,0xffe7b2,.42,.91);
+ mark(a-2.4*f,b-2.4*d,1.6,1.3,0,0xff3228,.65,.94);
+ gleam(a-2.4*f,b-2.4*d,0xff2417,.19)
+ }
+ },
+ end(){
+ for(const mesh of [shade,lights])if(mesh.count){
+ mesh.instanceMatrix.needsUpdate=true;
+ if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true
+ }
+ }
+ }
+}

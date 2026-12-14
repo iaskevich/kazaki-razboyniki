@@ -1,3 +1,5 @@
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {streetLighting} from './street-light.js';
 import * as T from 'three';
 
 // Road centres in metres. Each block has an 8 m carriageway and two 5 m sidewalks.
@@ -43,6 +45,7 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  for(let i=0;i<85000;i++)rect(rand()*w,rand()*h,.13,.11,i%2?'#04091b1f':'#ffebd225');
  const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
  ground.material.map.dispose();ground.material.dispose();ground.material=new T.MeshStandardMaterial({map:tex,roughness:.9});
+ const lights=streetLighting(root,ground,cam);
  const templates=new Map(),mat=new T.Matrix4(),axis=new T.Matrix4(),size=new T.Vector3();
  function save(id,count=100){
  const group=flush(library);
@@ -149,8 +152,10 @@ const sheet=new T.BoxGeometry(1,1,1,9,3,15);
  entry.group.visible=true;
  entry.group.position.set(c.x,y,c.z);entry.group.rotation.set(pitch,c.yaw,0,'YXZ')
  }
+ const bevel=new RoundedBoxGeometry(1,1,1,1,.125),head=new T.SphereGeometry(1,12,9);
+ const smooth=(...args)=>shape(bevel,...args);
  function buildCar(i,panels){
- const metal=panels?(...args)=>shape(sheet,...args):box;
+ const metal=panels?(...args)=>shape(sheet,...args):smooth;
  const col=paint[i],van=i===6,wagon=i===4||i===2,roof=van?2.19:wagon?1.79:1.61;
  box(0,.46,0,2.02,.32,4.51,rubber);
  metal(0,.82,0,2.12,.67,4.64,col);
@@ -168,17 +173,23 @@ const sheet=new T.BoxGeometry(1,1,1,9,3,15);
  metal(0,.52,2.34*s,2.04,.21,.14,ink);
  box(0,.65,2.42*s,.61,.17,.035,white);
  for(const z of [rear+.08,-.26,1.04])box(.96*s,(roof+1.1)/2,z,.08,roof-1.05,.13,col);
- box(1.12*s,1.23,.89,.3,.15,.24,col);
+ smooth(1.12*s,1.23,.89,.3,.15,.24,col);
  box(1.07*s,.92,.06,.05,.07,.32,steel);
  box(1.07*s,.92,-1.14,.05,.07,.32,steel);
+ box(1.064*s,.735,-.26,.014,.43,.024,ink);
+ box(1.068*s,.57,0,.03,.06,2.1,steel);
+ lit(.98*s,.91,2.354,.07,.17,.08,'#ff9c1a');
  lit(.73*s,.91,2.345,.5,.22,.08,'#fff6c9');
  lit(.78*s,.94,-2.345,.41,.25,.09,'#ff4632');
  for(const k of [-1,1]){
  shape(cylinder,1.01*s,.44,k*1.44,.44,.28,.44,rubber,0,0,pi/2);
- shape(cylinder,1.16*s,.44,k*1.44,.265,.045,.265,'#a5b2b6',0,0,pi/2);
- shape(cylinder,1.19*s,.44,k*1.44,.12,.05,.12,ink,0,0,pi/2)
+ shape(cylinder,1.16*s,.44,k*1.44,.293,.045,.293,'#263248',0,0,pi/2);
+ shape(cylinder,1.19*s,.44,k*1.44,.105,.05,.105,steel,0,0,pi/2);
+ for(let j=0;j<5;j++)box(1.19*s,.44,k*1.44,.03,.059,.535,'#c6d3e2',j*pi/5)
  }}
- box(0,.86,2.34,.78,.23,.07,ink);
+ box(0,.86,2.34,.87,.26,.07,ink);
+ for(const y of [.8,.88,.96])box(0,y,2.38,.8,.018,.025,steel);
+ lit(0,.97,-2.337,1.21,.042,.04,'#ca2439');
  }
  for(let i=0;i<paint.length;i++){buildCar(i);save('car'+i,64)
  }
@@ -186,19 +197,20 @@ const sheet=new T.BoxGeometry(1,1,1,9,3,15);
  const skin=['#d99b70','#a1644b','#f5c197','#854d38'],coat=['#e2733c','#459b8a','#e7bc42','#a969a5','#6174a3','#dd807b','#448198','#78864d'];
  for(let i=0;i<8;i++){
  const c=coat[i],face=skin[i%4],hair=['#392733','#643b29','#c88243','#23283c'][i%4];
- box(0,1.1,0,.58,.73,.39,c);
- box(0,1.47,0,.48,.09,.41,i%2?white:ink);
- ball(0,1.76,0,.33,.36,.33,face);
- ball(0,1.94,-.05,.36,.23,.36,hair);
- for(const s of [-1,1])box(.13*s,1.78,.297,.052,.075,.031,ink);
- if(i%3===0){ball(0,2,0,.36,.24,.38,c);box(0,1.96,.29,.51,.055,.34,c)}
- if(i%2)box(0,1.15,-.29,.49,.58,.24,'#6e4335');
+ smooth(0,1.1,0,.58,.73,.39,c);
+ smooth(0,1.47,0,.48,.09,.41,i%2?white:ink);
+ for(const side of [-1,1])ball(.31*side,1.73,0,.065,.089,.08,face);
+ shape(head,0,1.76,0,.33,.36,.33,face);
+ shape(head,0,1.94,-.05,.36,.23,.36,hair);
+ for(const s of [-1,1])smooth(.13*s,1.78,.297,.052,.075,.031,ink);
+ if(i%3===0){shape(head,0,2,-.03,.383,.248,.409,c);smooth(0,1.96,.29,.51,.055,.34,c)}
+ if(i%2)smooth(0,1.15,-.29,.49,.58,.24,'#6e4335');
  if(i===2||i===6)ball(0,1.67,-.31,.17,.31,.17,hair);
  save('person'+i);
- box(0,-.24,0,.168,.5,.195,c);ball(0,-.55,0,.108,.15,.121,face);
+ smooth(0,-.24,0,.168,.5,.195,c);ball(0,-.55,0,.108,.15,.121,face);
  save('arm'+i)
  }
- box(0,-.34,0,.202,.67,.24,ink);box(0,-.693,.05,.234,.16,.36,'#382e35');box(0,-.759,.056,.24,.047,.373,white);save('leg',320);
+ smooth(0,-.34,0,.202,.67,.24,ink);smooth(0,-.693,.05,.234,.16,.36,'#382e35');smooth(0,-.759,.056,.24,.047,.373,white);save('leg',320);
  // Furniture, planted verges, crossing lights.
  post(0,2.63,0,.085,5.26,ink);post(0,.42,0,.17,.84,steel);
  box(0,5.25,.66,.12,.13,1.41,ink);box(0,5.16,1.45,.58,.18,1.19,steel);
@@ -259,6 +271,7 @@ const sheet=new T.BoxGeometry(1,1,1,9,3,15);
  let refresh=-1;
  const near=(x,z,pos,r=57)=>(x-pos.x)**2+(z-pos.z)**2<r*r;
  function pedestrian(x,z,yaw,i,s,phase,motion){
+ lights.shadow(x,z,yaw);
  const swing=.56*Math.sin(phase)*motion,y=.79*s+.043*Math.abs(Math.sin(phase))*motion;
  stamp('person'+i,x,y-.79*s,z,yaw,s);
  for(const dir of [-1,1]){
@@ -374,6 +387,7 @@ const sheet=new T.BoxGeometry(1,1,1,9,3,15);
  for(const {group,signs,g} of shops){
  group.visible=near(g.x,g.z,pos,69);
  if(!group.visible)continue;
+ lights.shop(g.x,g.z);
  const dx=cam.position.x-pos.x,dz=cam.position.z-pos.z;
  const t=Math.max(0,Math.min(1,((g.x-pos.x)*dx+(g.z-pos.z)*dz)/(dx*dx+dz*dz||1)));
  const lateral=(g.axis?cam.position.x-g.x:cam.position.z-g.z)*g.side;
@@ -397,6 +411,7 @@ const sheet=new T.BoxGeometry(1,1,1,9,3,15);
  }
  }
  function vehicle(c,time){
+ lights.car(c);
  const {x,z,yaw,model,hp=100}=c;
  const age=time-(c.hit??-3),jolt=Math.max(0,1-age*3);
  const drop=hp===0?-.17:0,pitch=hp===0?.082:.069*jolt*Math.sin(age*31);
@@ -426,6 +441,7 @@ const sheet=new T.BoxGeometry(1,1,1,9,3,15);
  const time=match.transit,hazards=[];
  root.visible=!below;
  if(below)return;
+ lights.begin(match);
  if(time<refresh||time-refresh>.12){refresh=time;renderer.shadowMap.needsUpdate=true}
  for(const group of templates.values())for(const mesh of group)mesh.count=0;
  for(const d of damaged.values())d.group.visible=false;
@@ -476,6 +492,7 @@ const sheet=new T.BoxGeometry(1,1,1,9,3,15);
  const t=Math.max(0,Math.min(1,((item.x-pos.x)*dx+(item.z-pos.z)*dz)/(dx*dx+dz*dz||1)));
  if(Math.hypot(item.x-pos.x-t*dx,item.z-pos.z-t*dz)<3.4)continue
  }
+ if(item.id==='lamp')lights.lamp(item.x+Math.sin(item.yaw)*1.45,item.z+Math.cos(item.yaw)*1.45);
  stamp(item.id,item.x,0,item.z,item.yaw)
  }
  for(const m of labels){
@@ -503,6 +520,7 @@ const sheet=new T.BoxGeometry(1,1,1,9,3,15);
  if(near(x,z,pos,38))
  react(p,x,z,p.axis?(dir>0?0:pi):dir*pi/2,p.model,p.size,(time*p.speed+p.phase)*4,1,p.axis,p.origin,p.origin+p.length,p.refuge,false,time,hazards)
  }
+ lights.end();
  for(const [id,d] of damaged)if(!d.group.visible)discard(id,d);
  for(const group of templates.values())for(const mesh of group)if(mesh.count)mesh.instanceMatrix.needsUpdate=true;
  }
