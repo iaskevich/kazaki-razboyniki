@@ -1,4 +1,4 @@
-import {sculpt} from './models.js';
+import {walker} from './models.js';
 import {streets} from './streets.js';
 import {makePlace} from './places.js';
 import * as T from 'three';
@@ -253,64 +253,14 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const signMap=new T.CanvasTexture(sign);signMap.colorSpace=T.SRGBColorSpace;
  const banner=new T.Sprite(new T.SpriteMaterial({map:signMap,depthWrite:false}));banner.scale.set(themed?1.42:2.65,themed?.42:.79,1);banner.position.set(cx,2.85,cz-1.17);scene.add(banner);
  function runner(i){
- const root=new T.Group(),torso=new T.Group();scene.add(root);root.add(torso);
- const red=[2,3,4,8,9].includes(i),shirt=red?'#e7342c':'#1961dc',cap=red?'#ff5038':'#327efe',pants='#212842',skin='#ffbc88',shoe='#15223d',hair=red?'#4e2529':'#342235',accent=red?'#ffcc52':'#65eeff';
- const soft=(...a)=>shape(softBox,...a);
- const {form,oval,jacket,face}=sculpt(shape);
- jacket(shirt,pants);
- face(skin,hair,red?null:cap,true);
- // Hood, backpack and webbing
- oval(0,1.373,-.143,.239,.129,.133,cap);
- soft(0,1.156,-.207,.392,.496,.211,red?'#841f2f':'#192b51');
- soft(0,1.086,-.313,.326,.22,.087,cap);
- soft(0,1.141,-.359,.269,.015,.011,'#ffecbf');
- for(const s of [-1,1]){
- oval(.179*s,1.252,.117,.032,.222,.031,pants,.035,0,-s*.116);
- soft(.178*s,1.197,.147,.054,.042,.025,accent);
- soft(.123*s,1.008,.128,.118,.022,.026,pants,0,0,s*.43)
- }
- soft(0,1.159,.167,.014,.52,.013,'#e4edf4',.05);
- if(red){
- oval(0,1.878,-.017,.202,.178,.214,shirt);
- form(cap,[[1.793,.189,.209],[1.806,.216,.229],[1.883,.214,.232],[1.894,.196,.216]],0,-.016,20);
- soft(0,1.844,.217,.079,.052,.013,accent);
- oval(0,2.05,-.025,.063,.062,.06,accent)
- }else soft(0,1.905,.187,.068,.068,.016,'#fff5bd',-.31,0,.785);
- flush(torso);
- const limbs=[];
- for(const s of [-1,1]){
- form(pants,[[-.46,0,0],[-.435,.081,.081],[-.36,.087,.096],[-.2,.106,.123],[-.065,.117,.151],[.062,.1,.114],[.084,0,0]]);
- const leg=flush(root);leg.position.set(s*.113,.906,0);
- form('#252e46',[[-.397,0,0],[-.352,.066,.072],[-.24,.072,.081],[-.139,.09,.102,-.017],[-.042,.083,.087],[.031,.073,.08],[.062,0,0]]);
- oval(0,-.31,0,.079,.062,.085,cap);
- oval(0,-.384,.047,.099,.081,.176,shoe);
- soft(0,-.443,.046,.205,.054,.351,'#e2e6ef');
- for(const z of [.065,.095,.125])oval(0,-.319-z*.145,z,.07,.009,.009,accent);
- const boot=flush(leg);boot.position.y=-.436;
- form(shirt,[[-.361,0,0],[-.337,.079,.081],[-.269,.087,.091],[-.131,.098,.113],[-.011,.105,.116],[.063,.069,.086],[.087,0,0]]);
- oval(0,-.172,0,.103,.031,.114,accent);
- const arm=flush(torso);arm.position.set(s*.285,1.359,0);arm.rotation.z=s*.095;
- form(cap,[[-.301,0,0],[-.267,.064,.07],[-.135,.077,.088],[-.043,.087,.091],[.023,.077,.078],[.044,0,0]]);
- oval(0,-.253,0,.071,.041,.082,pants);
- oval(0,-.356,.011,.056,.103,.069,skin);
- oval(-s*.041,-.334,.058,.028,.052,.031,skin,-.27);
- const hand=flush(arm);hand.position.y=-.326;
- limbs.push({leg,boot,arm,hand,s})
- }
+ const root=new T.Group();scene.add(root);
+ const actor=walker(root);
  const ring=new T.Mesh(new T.RingGeometry(.56,.64,36),new T.MeshBasicMaterial({color:'#fff574',side:T.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.033;root.add(ring);
  const shadow=new T.Mesh(new T.PlaneGeometry(1.96,1.58),new T.MeshBasicMaterial({map:glowMap,color:'#1c102b',transparent:true,opacity:.89,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.022;root.add(shadow);
  const marker=new T.Mesh(new T.OctahedronGeometry(.155),new T.MeshBasicMaterial({color:'#ffffc1'}));root.add(marker);
  const cast=new T.Mesh(new T.PlaneGeometry(1.25,3.4),new T.MeshBasicMaterial({map:glowMap,color:'#21163c',transparent:true,opacity:.66,depthWrite:false}));
  cast.rotation.order='YXZ';cast.rotation.x=-Math.PI/2;cast.rotation.y=.84;scene.add(cast);
- const cloth=material.clone();cloth.roughness=.52;cloth.metalness=.025;
- cloth.onBeforeCompile=shader=>{
- shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
- float edging=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
- outgoingLight+=edging*mix(vec3(.047,.123,.255),vec3(.46,.245,.09),smoothstep(-.7,.9,normal.y));
- #include <opaque_fragment>`)
- };
- for(const part of [torso,...limbs.flatMap(t=>[t.leg,t.arm,t.hand,t.boot])])for(const m of part.children)if(m.material===material)m.material=cloth;
- return {root,limbs,torso,marker,ring,cast,cloth,phase:0,walking:0}
+ return {...actor,marker,ring,cast,phase:0,walking:0}
  }
 
  function tag(parent,w=3){
@@ -499,7 +449,15 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
 
  const runners=Array.from({length:10},(_,i)=>{
  const r=runner(i);r.label=tag(r.root,3.25);r.label.position.y=2.78;
- r.band=new T.Mesh(sphere,new T.MeshStandardMaterial());r.band.position.set(0,1.45,0);r.band.scale.set(.194,.07,.185);r.torso.add(r.band);
+ // Keep the personalised colour on a fitted wrist cuff.
+ r.band=new T.Mesh(cylinder,new T.MeshStandardMaterial());
+ r.band.position.set(.152,-.155,.053);r.band.scale.set(.062,.058,.062);r.band.rotation.z=.785;
+ r.limbs[1].hand.add(r.band);
+ const hat=new T.MeshStandardMaterial({roughness:.86});
+ const dome=new T.Mesh(sphere,hat),visor=new T.Mesh(sphere,hat);
+ dome.scale.set(.117,.098,.145);dome.position.set(0,1.937,-.051);
+ visor.scale.set(.112,.011,.103);visor.position.set(0,1.935,.086);visor.rotation.x=.117;
+ r.torso.add(dome,visor);r.hat=hat;
  r.body=[...r.root.children];r.extras=[null];
  box(0,.72,0,1.3,1.4,1.3,'#916045');for(let j of [.12,1.31])box(0,j,0,1.42,.15,1.42,'#cf935d');
  r.crate=flush(r.root);r.rides=[null];
@@ -511,9 +469,9 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(j===1){box(0,.45,-.32,.07,.67,.07,dark);box(0,.8,-.32,.37,.1,.37,'#152239')}
  r.rides.push(flush(r.root))
  }
- box(0,1.717,.183,.34,.063,.042,'#1c2645');r.extras.push(flush(r.torso));
- for(const s of [-1,1])shape(cone,s*.14,1.982,0,.08,.23,.085,'#ed8130',0,0,-s*.27);r.extras.push(flush(r.torso));
- for(const s of [-1,1])ball(s*.194,1.715,0,.072,.103,.086,'#91fffa');r.extras.push(flush(r.torso));
+ box(0,1.845,.072,.207,.048,.034,'#1c2645');r.extras.push(flush(r.torso));
+ for(const s of [-1,1])shape(cone,s*.087,2.046,0,.08,.23,.085,'#ed8130',0,0,-s*.27);r.extras.push(flush(r.torso));
+ for(const s of [-1,1])ball(s*.108,1.815,-.041,.047,.081,.063,'#91fffa');r.extras.push(flush(r.torso));
  r.light=new T.Mesh(cone,new T.MeshBasicMaterial({color:0xffe59d,transparent:true,opacity:.115,depthWrite:false}));
  scene.add(r.light);return r
  });
@@ -574,21 +532,10 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  r.walking+=(Math.min(1,len*3)-r.walking)*k;r.phase+=len*k*2.23
  }
  q.position.y=level(p)+(p.trip?.52:0)+(p.roof?6.02-Math.abs(p.y/16-objects[p.inside].hy/16)*.54:p.jump?1.5*Math.sin(p.jump/.55*Math.PI):0);
- if(p.startRed&&r.converted!==!p.r){
- r.converted=!p.r;
- r.root.traverse(m=>{
- if(!m.geometry?.attributes.color||m.material!==material&&m.material!==r.cloth)return;
- const a=m.geometry.attributes.color;
- if(!m.original)m.original=a.array.slice();
- a.array.set(m.original);
- if(!p.r)for(let j=0;j<a.count;j++)if(a.getX(j)>.65&&a.getY(j)<.1&&a.getZ(j)<.05)a.setXYZ(j,.02,.17,.94);
- a.needsUpdate=true
- })
- }
- r.band.material.color.set(tints[p.tint]);r.extras.forEach((e,i)=>{if(e)e.visible=i===p.look});
+ r.dye.set(p.camo?'#468c67':p.r?'#ea3120':'#1266f7');
+ r.hat.color.copy(r.dye).multiplyScalar(.56);r.band.material.color.set(tints[p.tint]);r.extras.forEach((e,i)=>{if(e)e.visible=i===p.look});
  r.label.visible=active&&(p!==player||p.emote||p.carry>=0);
  if(r.label.visible)r.label.print((p.carry>=0?'◆ ':p.badge?'✦ ':'')+(p.emote&&(!p.privateCall||p.r===player.r)?p.emotion:p.name),p.r?'#ffada7':'#95e8ff');
- if(p.r&&!p.startRed)r.cloth.color.set('#ff6354');else if(p.camo)r.cloth.color.set('#5ba379');else if(!p.r&&p.startRed)r.cloth.color.set('#59abff');
  r.crate.visible=!!p.prop;r.rides.forEach((m,i)=>{if(m)m.visible=i===p.ride&&!p.prop});
  for(const m of r.body)if(m!==r.label)m.visible=!p.prop;
  if(p.prop&&p.r!==player.r)r.label.visible=false;
@@ -617,8 +564,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(p.dance){r.torso.rotation.z=Math.sin(clock*9)*.34;r.torso.position.y+=.14*Math.abs(Math.sin(clock*7));for(const a of r.limbs)a.arm.rotation.x=-2.6+Math.sin(clock*6)*.4}
  else r.torso.rotation.z=0;
  if(p.slide)r.torso.rotation.x=-.89;
- if(p.jump)for(const a of r.limbs){a.leg.rotation.x=a.s*.56;a.arm.rotation.z=a.s*1.13}
- else for(const a of r.limbs)a.arm.rotation.z=a.s*.09;
+ if(p.jump)for(const a of r.limbs){a.leg.rotation.x=a.s*.56;a.arm.rotation.z=a.s*.52}
+ else for(const a of r.limbs)a.arm.rotation.z=-a.s*.64;
  r.marker.visible=!p.prop&&active&&(p===player||seats.includes(p.id));r.marker.material.color.set(p===player?'#fff052':'#faffff');r.marker.position.y=2.29+.07*Math.sin(clock*4);r.marker.rotation.y=clock*2;
  }
  if(active){
@@ -680,8 +627,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  draw.dispose=()=>{
  const resources=new Set();
  scene.traverse(part=>{
- if(part.isInstancedMesh)part.dispose();if(part.geometry)resources.add(part.geometry);
- if(part.material){resources.add(part.material);if(part.material.map)resources.add(part.material.map)}
+ if(part.isSkinnedMesh)part.skeleton.dispose();if(part.isInstancedMesh)part.dispose();if(part.geometry)resources.add(part.geometry);
+ if(part.material){resources.add(part.material);if(part.material.map)resources.add(part.material.map);if(part.material.normalMap)resources.add(part.material.normalMap)}
  });
  for(const object of resources)object.dispose();
  sky.material.uniforms.city.value.dispose();finish.dispose();sun.shadow.dispose();renderer.renderLists.dispose()

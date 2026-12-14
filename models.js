@@ -1,91 +1,143 @@
 import * as T from 'three';
+import models from './meshes.js';
 
-// Elliptical sections, from the bottom up. Each ring shares its normals
-// with the next one. Keep limbs separate so the existing rig can bend.
-export function sculpt(shape){
- const unit=new T.SphereGeometry(1,12,8);
- const oval=(...args)=>shape(unit,...args);
- function form(color,rows,x=0,z=0,n=12){
- const pos=[],indices=[];
- for(const [y,w,d,offset=0] of rows){
- const base=pos.length/3;
- for(let i=0;i<n;i++){
- const a=i*2*Math.PI/n;
- pos.push(x+w*Math.sin(a),y,z+offset+d*Math.cos(a));
- const j=base+i,k=base+(i+1)%n;
- if(base)indices.push(j-n,k-n,j,k-n,k,j)
+// Bundled models work offline too. Decode each shared mesh only once.
+const maps=new Map(),geometries=new Map();
+export function texture(id){
+ if(!maps.has(id)){
+ const t=new T.TextureLoader().load((id==='leaves'?'data:image/webp;base64,':'data:image/jpeg;base64,')+(models[id].tex||models[id]));
+ t.flipY=false;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;
+ if(models[id].tex||id==='env')t.colorSpace=T.SRGBColorSpace;
+ maps.set(id,t)
  }
+ return maps.get(id)
+}
+function bytes(str,type=Uint8Array){
+ return new type(Uint8Array.from(atob(str),c=>c.charCodeAt(0)).buffer)
+}
+function geometry(id){
+ if(geometries.has(id))return geometries.get(id);
+ const a=models[id],g=new T.BufferGeometry();
+ const put=(name,data,n,normalized=false)=>g.setAttribute(name,new T.BufferAttribute(data,n,normalized));
+ put('position',Float32Array.from(bytes(a.pos,Int16Array),x=>x/4000),3);
+ put('normal',bytes(a.norm,Int8Array),3,true);
+ g.setIndex(new T.BufferAttribute(bytes(a.idx,Uint16Array),1));
+ if(a.uv)put('uv',Float32Array.from(bytes(a.uv,Int16Array),x=>x/4096),2);
+ if(a.kind){
+ put('surface',bytes(a.kind),1);
+ put('color',Float32Array.from(bytes(a.color),x=>(x/255)**2),3)
  }
- const geo=new T.BufferGeometry();
- geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setIndex(indices);geo.computeVertexNormals();
- shape(geo,0,0,0,1,1,1,color)
+ if(a.bones){
+ put('skinIndex',bytes(a.bones),4);
+ put('skinWeight',Float32Array.from(bytes(a.weights),x=>x/255),4)
  }
- function jacket(c,trim){
- form(c,[[.824,0,0],[.84,.225,.15],[.92,.232,.159],[1.05,.208,.146],[1.27,.255,.174],[1.39,.282,.156],[1.45,.213,.128],[1.49,.08,.097],[1.49,0,0]]);
- form(trim,[[.84,.215,.141],[.85,.229,.156],[.907,.234,.161],[.92,.22,.155]]);
- }
- function face(skin,hair,cap,detailed){
- oval(0,1.503,0,.098,.136,.093,skin);
- form(skin,[[1.533,0,0,.071],[1.558,.082,.097,.058],[1.61,.133,.144,.032],[1.724,.166,.169,.018],[1.83,.161,.167],[1.907,.116,.129],[1.94,0,0]],0,0,16);
- oval(0,1.796,-.044,.182,.183,.181,hair);
- for(const s of [-1,1]){
- oval(.164*s,1.694,.005,.032,.054,.035,skin);
- oval(.154*s,1.78,.056,.026,.083,.048,hair);
- oval(.068*s,1.716,.174,.029,.018,.009,'#f6eadb');
- oval(.067*s,1.716,.182,.014,.017,.008,'#211a26');
- oval(.069*s,1.757,.171,.044,.009,.01,hair,0,0,s*.11);
- if(detailed)oval(.063*s,1.721,.19,.004,.004,.003,'#fff')
- }
- oval(0,1.678,.189,.023,.037,.023,skin,-.21);
- oval(0,1.615,.176,.042,.006,.006,'#874641');
- for(let j=-2;j<=2;j++)oval(j*.057,1.846,.126-.014*j*j,.056,.071,.046,hair,.05,0,-.49);
- if(cap){
- form(cap,[[1.808,.188,.208],[1.842,.195,.216],[1.931,.165,.187],[1.99,.089,.113],[2.005,0,0]],0,-.015,20);
- oval(0,1.823,.176,.193,.018,.151,cap,.095);
- oval(0,2.003,-.015,.023,.013,.023,cap)
- }
- }
- return {oval,form,jacket,face}
+ geometries.set(id,g);
+ return g
 }
 
-// Deform body, glass, seals and trim in the same coordinate space before
-// applying impact damage. Preserve all original wheel and axle positions.
-export function coachwork(group,model,paint){
- const van=model===6,wagon=model===2||model===4;
- const height=van?2.19:wagon?1.79:1.61;
- const rear=van?-2.32:wagon?-2.14:-1.63;
- const sat=a=>Math.max(0,Math.min(1,a));
- for(const mesh of group.children){
- const geo=mesh.geometry,p=geo.attributes.position;
- if(!mesh.material.isMeshBasicMaterial)mesh.material=paint;
- for(let i=0;i<p.count;i++){
- const x=p.getX(i),y=p.getY(i),z=p.getZ(i),ax=Math.abs(x),az=Math.abs(z);
- const upper=sat((y-1.13)/(height-1.13));
- const slope=z>0?-(van?.34:.63)*sat(z/1.09):(van?.04:wagon?.22:.58)*sat(z/rear);
- const tip=sat((az-1.78)/.65);
- const shoulder=1-(van?.068:.158)*upper-.093*tip*tip;
- const nose=sat((z-1.1)/1.27);
- const edge=sat((ax-.62)/.45);
- p.setXYZ(i,x*shoulder,y-(.12*nose*nose+.043*edge*edge)*sat((y-.53)/.58)+.039*upper*(1-x*x),
- z+slope*upper-Math.sign(z)*.12*edge*edge*tip)
+const branches=new Map();
+export function sycamore(variant){
+ const tree=new T.Group();
+ for(const id of ['bark','leaves']){
+ const leaf=id==='leaves';
+ const m=new T.MeshLambertMaterial({map:texture(id),side:T.DoubleSide,
+ alphaTest:leaf?.45:0,color:leaf?[0xffffff,0xffc981,0xc3edab][variant]:0xffffff});
+ const key=id+variant;
+ if(!branches.has(key)){
+ const geo=geometry(id).clone();
+ geo.rotateY(variant*2.17);geo.scale(.95,1-.064*variant,.95);geo.translate(0,-.02,0);
+ branches.set(key,geo)
  }
- geo.computeVertexNormals()
+ tree.add(new T.Mesh(branches.get(key),m))
  }
+ return tree
+}
+
+export function building(id){
+ const m=new T.MeshStandardMaterial({map:texture(id),normalMap:texture(id+"Normal"),roughness:.71,side:T.DoubleSide});
+ return new T.Mesh(geometry(id),m)
+}
+
+export function walker(root,crowd=false){
+ const id=crowd?'crowd':'hero';
+ const cloth=new T.MeshStandardMaterial({map:texture(id),normalMap:crowd?null:texture("heroNormal"),roughness:.78});
+ const dye={value:new T.Color(0x145adc)};
+ cloth.onBeforeCompile=s=>{
+ s.uniforms.dye=dye;s.uniforms.weave={value:texture('denim_fabric')};
+ s.vertexShader='varying vec3 rest;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrest=position;');
+ s.fragmentShader='varying vec3 rest;uniform vec3 dye;uniform sampler2D weave;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+ #include <map_fragment>
+ vec3 c=diffuseColor.rgb;
+ float clothMask=1.-smoothstep(.026,.085,max(abs(c.r-c.g),abs(c.b-c.g)));
+ clothMask*=(1.-smoothstep(.34,.57,c.r))*smoothstep(.77,.89,rest.y)*(1.-smoothstep(1.67,1.74,rest.y));
+ clothMask*=1.-smoothstep(.531,.572,abs(rest.x));
+ vec3 fabric=texture2D(weave,vMapUv*9.).rgb;
+ diffuseColor.rgb=mix(c,c*(.13+3.45*dye),clothMask)*(.83+.37*fabric.g);
+ `)
+ };
+ const bone=(parent,x,y,z)=>{
+ const o=new T.Bone();parent.add(o);o.position.set(x,y,z);return o
+ };
+ const torso=bone(root,0,0,0),bones=[torso],limbs=[];
+ for(const s of [-1,1]){
+ const leg=bone(root,s*.098,1,-.008),boot=bone(leg,s*.005,-.436,.016);
+ const arm=bone(torso,s*.204,1.608,-.012),hand=bone(arm,s*.241,-.241,.021);
+ arm.rotation.order='XZY';
+ limbs.push({s,leg,boot,arm,hand});bones.push(leg,boot,arm,hand)
+ }
+ const mesh=new T.SkinnedMesh(geometry(id),cloth);
+ mesh.normalizeSkinWeights();root.add(mesh);root.updateMatrixWorld(true);
+ mesh.bind(new T.Skeleton(bones));mesh.frustumCulled=false;
+ mesh.castShadow=mesh.receiveShadow=true;
+ return {root,torso,cloth,limbs,dye:dye.value}
+}
+
+export function vehicleShape(model,paint){
+ const id=['sedan','taxi','wagon','sedan','wagon','sedan','van'][model];
+ const g=geometry(id).clone(),body=new T.Color(paint);
+ const {surface,color}=g.attributes;
+ for(let i=0;i<surface.count;i++)if(surface.getX(i)===1)color.setXYZ(i,body.r,body.g,body.b);
+ return g
 }
 export function enamel(){
- const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.29,metalness:.23});
- mat.onBeforeCompile=s=>{
- s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
- vec3 refl=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
- float fres=pow(1.-max(dot(normal,normalize(vViewPosition)),0.),3.);
- float line=exp(-abs(refl.y-.13)*19.);
- vec3 lacquer=mix(vec3(.03,.053,.092),vec3(.52,.73,.98),smoothstep(.03,.29,refl.y));
- float glazing=1.-smoothstep(.001,.009,distance(diffuseColor.rgb,vec3(.01938,.05781,.11697)));
- float skyline=sin(28.*refl.x+18.*refl.z)*.082+.019*cos(67.*refl.z);
- vec3 glass=mix(vec3(.014,.033,.064),vec3(.164,.269,.375),smoothstep(.12,.16,refl.y+skyline));
- outgoingLight=mix(outgoingLight,glass*(.43+fres)+.084*line,glazing);
- outgoingLight+=lacquer*(.055+.21*fres)+vec3(.115,.15,.19)*line;
+ const m=new T.MeshStandardMaterial({vertexColors:true,metalness:.18,roughness:.29,side:T.DoubleSide});
+ m.onBeforeCompile=s=>{
+ s.uniforms.rubber={value:texture('asphalt_02')};s.uniforms.streetView={value:texture('env')};
+ s.vertexShader='attribute float surface; varying float finish; varying vec3 local;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfinish=surface;local=position;');
+ s.fragmentShader='uniform sampler2D streetView,rubber;varying float finish;varying vec3 local;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+ if(finish>.5&&finish<2.5){
+ vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+ vec2 st=equirectUv(ray);st.y=1.-st.y;
+ vec3 env=texture2D(streetView,st).rgb;
+ float fres=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+ if(finish>1.5)outgoingLight=vec3(.012,.03,.053)+env*(.31+.47*fres)+smoothstep(.35,.37,vColor.g)*vec3(.17,.29,.31);
+ else outgoingLight+=env*(.082+.32*fres);
+ }else if(finish>2.5&&finish<3.5)outgoingLight=vec3(1.,.91,.69);
+ else if(finish>3.5&&finish<4.5)outgoingLight=vec3(.94,.017,.009);
+ else if(finish>4.5)outgoingLight+=.019*texture2D(rubber,local.zy*4.).rgb;
  #include <opaque_fragment>`)
  };
- return mat
+ return m
+}
+
+// Identify each glass triangle before deforming the panel. A hard impact
+// removes that pane, keeping the cockpit, other windows and mirrors intact.
+export function breakWindows(g,panels){
+ const indices=g.index.array,{position:p,surface,color}=g.attributes,keep=[];
+ for(let j=0;j<indices.length;j+=3){
+ const a=indices[j],b=indices[j+1],c=indices[j+2];
+ if(surface.getX(a)===2){
+ const x=(p.getX(a)+p.getX(b)+p.getX(c))/3,z=(p.getZ(a)+p.getZ(b)+p.getZ(c))/3;
+ const across=Math.abs(p.getX(a)-p.getX(b))+Math.abs(p.getX(a)-p.getX(c));
+ const along=Math.abs(p.getZ(a)-p.getZ(b))+Math.abs(p.getZ(a)-p.getZ(c));
+ const side=Math.abs(x)>.63&&across<along*.7;
+ const hit=panels[side?(x>0?3:2):(z>0?0:1)];
+ if(hit?.broken!=null&&(!side||Math.sign(hit.pos+.26)===Math.sign(z+.26)))continue;
+ if(hit?.depth>7&&j%11===0)for(const i of [a,b,c]){
+ color.setXYZ(i,.38,.64,.73)
+ }
+ }
+ keep.push(a,b,c)
+ }
+ g.setIndex(keep)
 }

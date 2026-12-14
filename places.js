@@ -1,3 +1,4 @@
+import {building,sycamore} from './models.js';
 import {cladding} from './architecture.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 const rounded=new RoundedBoxGeometry(1,1,1,1,.105);
@@ -21,12 +22,14 @@ export function makePlace({scene,cam,layout,W,H,settings,box:B,ball,shape,flush,
  const plane=new T.Mesh(new T.PlaneGeometry(width,height),new T.MeshBasicMaterial({map:t}));
  plane.position.set(x,y,z);plane.rotation.y=angle;plane.updateMatrix();decals.push(plane)
  }
- function save(id,capacity=160){
- const group=flush(root);for(const plane of decals)group.add(plane);decals=[];
+ function save(id,capacity=160,asset=null){
+ const group=flush(root);
+ if(asset)group.add(...asset.children.slice());
+ for(const plane of decals)group.add(plane);decals=[];
  templates.set(id,group.children.map(m=>{
- const wall=p!==9&&/^(H[0-3]|upper|highWindow|[WLKD]$)/.test(id)&&m.material.isMeshStandardMaterial;
+ const wall=!m.material.map&&p!==9&&/^(H[0-3]|upper|highWindow|[WLKD]$)/.test(id)&&m.material.isMeshStandardMaterial;
  const mesh=new T.InstancedMesh(m.geometry,wall?facade:m.material,capacity);
- mesh.count=0;mesh.frustumCulled=false;mesh.receiveShadow=true;mesh.castShadow=m.material!==lit&&!m.material.map&&id!=='ceiling';
+ mesh.count=0;mesh.frustumCulled=false;mesh.receiveShadow=true;mesh.castShadow=m.material!==lit&&(!m.material.map||m.material.isMeshStandardMaterial)&&id!=='ceiling';
  scene.add(mesh);return {mesh,offset:m.matrix.clone()}
  }))
  }
@@ -284,6 +287,23 @@ function outdoor(v){
  if(city)for(let k of sides)L(4.37*k,height/2,3,.07,height,.06,v%2?'#ff6591':aqua)
  }
  for(let v=0;v<4;v++){
+ if(p===0||p===3||p===2&&v===1){
+ const flat=p!==2&&v%2===0,block=building(flat?'flat':'shop');
+ const storey=flat?7.59:6.39,high=p===3?11+v*4:6.08;
+ const asset=new T.Group();
+ // Use additional floors for high rises without stretching windows.
+ const copies=p===3?Math.round(high/storey):1;
+ for(let i=0;i<copies;i++){
+ const section=block.clone();
+ // Exclude roof equipment and chimneys from the spacing between floors.
+ const spacing=flat?6.46:4.78;
+ section.scale.y=high/(storey+spacing*(copies-1));
+ section.position.y=i*spacing*section.scale.y;
+ if(v>1)section.rotation.y=Math.PI;
+ section.updateMatrix();asset.add(section)
+ }
+ save('H'+v,96,asset);continue
+ }
  if(p===4)school(v);else if(p===7)mall(v);else if(p===9)train(v);else if(p===6)factory(v);else outdoor(v);
  save('H'+v,96);if(p===7&&layout.length===2*W*H){mall(v,true);save('upper'+v,96)}
  }
@@ -320,7 +340,10 @@ function outdoor(v){
  for(let j=0;j<8;j++)ball(.52*Math.cos(j*2.4),2.4+j*.18,.52*Math.sin(j*2.4),.36,.49,.36,['#ff7667','#ffbf3a','#5fbee4'][j%3])
  }else tree(v)
  }
- for(let v=0;v<3;v++){street(v);save('T'+v,350)}
+ for(let v=0;v<3;v++){
+ if(p===0||p===2||p===3&&!v||p===1&&v!==1)save('T'+v,350,sycamore(v));
+ else{street(v);save('T'+v,350)}
+ }
  if([4,7,9].includes(p))plant(0,0,0);
  else if(p===6){post(0,.54,0,.51,1.08,'#b75132');post(0,.49,0,.53,.14,brass)}
  else for(let i=0;i<7;i++){let a=i*2.4;foliage(.61*Math.cos(a),.56+i*.06,.61*Math.sin(a),.83,.88,.82,i%2?'#61903a':'#32663e')}

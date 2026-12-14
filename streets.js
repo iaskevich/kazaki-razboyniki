@@ -1,4 +1,4 @@
-import {sculpt,coachwork,enamel} from './models.js';
+import {sycamore,walker,vehicleShape,enamel,breakWindows} from './models.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {streetLighting} from './street-light.js';
 import * as T from 'three';
@@ -11,7 +11,7 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  const mod=(x,m)=>((x%m)+m)%m,pi=Math.PI;
  let seed=settings.key>>>0;
  const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
- const ink='#233344',glass='#264457',white='#fffaec',steel='#6c8090',rubber='#1c2432';
+ const ink='#233344',white='#fffaec',steel='#6c8090',rubber='#1c2432';
  const lit=(x,y,z,a,b,c,col)=>box(x,y,z,a,b,c,col,0,0,0,true);
  const post=(x,y,z,r,l,col)=>shape(cylinder,x,y,z,r,l,r,col);
  const canvas=document.createElement('canvas'),g=canvas.getContext('2d'),unit=10;
@@ -51,9 +51,14 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  const lacquer=enamel(),wheel=new T.CylinderGeometry(1,1,1,28);
  function save(id,count=100){
  const group=flush(library);
- if(id.startsWith('car'))coachwork(group,Number(id.slice(3)),lacquer);
+ if(id.startsWith('tree')){
+ for(const part of sycamore(Number(id.slice(-1))).children.slice()){
+ part.position.y=.3;part.updateMatrix();group.add(part)
+ }
+ }
+
  templates.set(id,group.children.map(m=>{
- const mesh=new T.InstancedMesh(m.geometry,m.material,count);
+ const mesh=new T.InstancedMesh(m.geometry,m.material,count);mesh.position.copy(m.position);
  mesh.frustumCulled=false;mesh.castShadow=m.castShadow||!m.material.isMeshBasicMaterial;mesh.receiveShadow=true;
  mesh.count=0;root.add(mesh);return mesh
  }))
@@ -65,51 +70,14 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  }
  // Compact sedans, cabs, family cars and delivery vans.
  const paint=['#ee5246','#ffd043','#2d8bba','#efe6cd','#436b6e','#78487d','#e6e9ef'];
-const sheet=new T.BoxGeometry(1,1,1,9,3,15);
+
  const shard=new T.BufferGeometry();
  shard.setAttribute('position',new T.Float32BufferAttribute([-.5,0,0,.5,0,0,.16,1,0,.16,1,0,.5,0,0,-.5,0,0],3));
  shard.computeVertexNormals();
- function pane(x,y,z,width,height,angle,hit){
- const cs=Math.cos(angle),sn=Math.sin(angle);
- function part(u,v,d,w,h,rot,color,geo){
- const args=[x+u*cs+d*sn,y+v,z-u*sn+d*cs,w,h,.04,color,0,angle,rot,true];
- if(geo)shape(geo,...args);else box(...args)
- }
- if(hit?.broken!=null){
- // Retain irregular pieces at the edges, leaving a real hole in the middle.
- for(let j=0;j<10;j++){
- const u=width*((j+.5)/10-.5),len=height*(.06+.24*((j*7)%11)/11);
- part(u,-height/2,0,width*.103,len,0,j%2?'#b8e8ef':'#80b5c8',shard);
- if(j%3)part(u,height/2,0,width*.11,len*.7,pi,'#91cdd7',shard)
- }
- return
- }
- box(x,y,z,width,height,.06,glass,0,angle);
- if(hit?.depth>=7){
- const cx=Math.min(.31,Math.max(-.31,hit.pos/3))*width;
- for(let j=0;j<8;j++){
- const a=j*pi/4+.16,l=Math.min(height*.46,width*.26)*(j%2?.69:1);
- part(cx+Math.cos(a)*l/2,Math.sin(a)*l/2,.038,l,.014,a,'#c0e7ec')
- }
- }
- }
- function cabin(i,roof,rear,col,panels){
- const van=i===6,y=(roof+1.12)/2,h=roof-1.1;
- box(0,1.12,0,1.88,.09,2,ink);
- for(const side of [-1,1]){
- box(side*.44,1.25,.04,.64,.4,.2,ink);
- box(side*.44,1.46,.04,.4,.19,.16,'#19202f');
- const damage=panels?.[side<0?2:3],angle=side*pi/2;
- if(van)pane(side*.94,y,.74,.72,h,angle,damage);
- else{
- pane(side*.94,y,.41,1.32,h,angle,damage?.pos<-.26?null:damage);
- pane(side*.94,y,(rear-.26)/2,-rear-.26,h,angle,damage?.pos<-.26?damage:null)
- }
- }
- pane(0,y,1.085,1.87,h,0,panels?.[0]);
- pane(0,y,van?-2.32:rear,1.86,h,pi,panels?.[1]);
- smooth(0,roof+.02,(rear+1.1)/2,1.96,.14,1.19-rear,col);
- box(0,1.23,.95,1.79,.14,.22,ink)
+ for(let i=0;i<paint.length;i++){
+ const mesh=new T.InstancedMesh(vehicleShape(i,paint[i]),lacquer,64);
+ mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=true;mesh.count=0;
+ templates.set('car'+i,[mesh]);root.add(mesh)
  }
  // Build a private mesh only for damaged cars. The undamaged traffic shares
  // instanced models. Always start from the pristine shape, including on replay.
@@ -145,9 +113,8 @@ const sheet=new T.BoxGeometry(1,1,1,9,3,15);
  let entry=damaged.get(c.id);
  if(entry?.key!==key){
  if(entry)discard(c.id,entry);
- buildCar(c.model,c.panels);
- const group=flush(root);
- coachwork(group,c.model,lacquer);
+ const group=new T.Group(),geo=templates.get('car'+c.model)[0].geometry.clone();
+ breakWindows(geo,c.panels);group.add(new T.Mesh(geo,lacquer));root.add(group);
  for(const m of group.children){
  crush(m,c.panels);m.castShadow=!m.material.isMeshBasicMaterial;m.receiveShadow=true
  }
@@ -158,77 +125,15 @@ const sheet=new T.BoxGeometry(1,1,1,9,3,15);
  }
  const bevel=new RoundedBoxGeometry(1,1,1,1,.125);
  const smooth=(...args)=>shape(bevel,...args);
- function buildCar(i,panels){
- const metal=panels?(...args)=>shape(sheet,...args):smooth;
- const col=paint[i],van=i===6,wagon=i===4||i===2,roof=van?2.19:wagon?1.79:1.61;
- box(0,.46,0,2.02,.32,4.51,rubber);
- metal(0,.82,0,2.12,.67,4.64,col);
- metal(0,1.11,.14,2.04,.16,4.12,col);
- const rear=van||wagon?-2.14:-1.63;
- cabin(i,roof,rear,col,panels);
- if(van){
- box(0,.97,-.96,2.12,.53,2.6,col);
- for(const side of [-1,1])box(side*1.005,1.7,-.96,.1,1.06,2.6,col);
- box(0,2.19,-.96,2.12,.1,2.6,col);
- box(0,1.58,-2.32,.05,1.14,.03,steel)
- }
- if(i===1){lit(0,roof+.21,0,.75,.29,.46,'#ffcf4e');for(let k=-2;k<=2;k++)box(k*.13,roof+.21,.235,.07,.12,.03,ink)}
- for(const s of [-1,1]){
- metal(0,.52,2.34*s,2.04,.21,.14,ink);
- box(0,.65,2.42*s,.61,.17,.035,white);
- for(const z of [rear+.08,-.26,1.04])box(.96*s,(roof+1.1)/2,z,.08,roof-1.05,.13,col);
- smooth(1.12*s,1.23,.89,.3,.15,.24,col);
- smooth(1.07*s,.92,.06,.05,.07,.32,steel);
- smooth(1.07*s,.92,-1.14,.05,.07,.32,steel);
- box(1.064*s,.735,-.26,.014,.43,.024,ink);
- box(1.068*s,.57,0,.03,.06,2.1,steel);
- lit(.98*s,.91,2.354,.07,.17,.08,'#ff9c1a');
- smooth(.717*s,.921,2.328,.574,.209,.083,ink);
- lit(.73*s,.94,2.38,.47,.082,.064,'#fff6c9');
- lit(.78*s,.94,-2.345,.41,.125,.09,'#ff4632');
- for(const k of [-1,1]){
- for(let j=0;j<10;j++){
- const a=(j+.5)*pi/10;
- box(1.062*s,.442+.465*Math.sin(a),k*1.44+.465*Math.cos(a),.059,.065,.161,rubber,pi/2-a)
- }
- shape(wheel,1.01*s,.44,k*1.44,.44,.28,.44,rubber,0,0,pi/2);
- shape(wheel,1.16*s,.44,k*1.44,.293,.045,.293,'#263248',0,0,pi/2);
- shape(wheel,1.19*s,.44,k*1.44,.105,.05,.105,steel,0,0,pi/2);
- for(let j=0;j<5;j++)box(1.19*s,.44,k*1.44,.03,.059,.535,'#c6d3e2',j*pi/5)
- }}
- box(0,.86,2.34,.87,.26,.07,ink);
- for(const y of [.8,.88,.96])box(0,y,2.38,.8,.018,.025,steel);
- lit(0,.97,-2.337,1.21,.042,.04,'#ca2439');
- }
- for(let i=0;i<paint.length;i++){buildCar(i);save('car'+i,64)
- }
- // A separate mesh for each moving limb keeps feet on the pavement.
- const skin=['#d99b70','#a1644b','#f5c197','#854d38'],coat=['#e2733c','#459b8a','#e7bc42','#a969a5','#6174a3','#dd807b','#448198','#78864d'];
- const human=sculpt(shape);
- for(let i=0;i<8;i++){
- const c=coat[i],hair=['#392733','#643b29','#c88243','#23283c'][i%4];
- human.jacket(c,ink);human.face(skin[i%4],hair,i%3===0?c:null,false);
- if(i%2)smooth(0,1.16,-.197,.36,.46,.178,'#6e4335');
- if(i===2||i===6)human.oval(0,1.715,-.207,.098,.185,.096,hair);
- save('person'+i);
- human.form(c,[[-.6,0,0],[-.566,.061,.071],[-.343,.081,.093,.039],[-.12,.095,.108],[0,.099,.104],[.076,0,0]]);
- human.oval(0,-.639,.016,.059,.096,.072,skin[i%4]);
- save('arm'+i)
- }
- human.form(ink,[[-.82,0,0],[-.79,.069,.075],[-.613,.088,.102,-.027],[-.426,.081,.094],[-.191,.115,.129],[.022,.112,.14],[.064,0,0]]);
- human.oval(0,-.811,.048,.101,.086,.176,'#302b3a');smooth(0,-.881,.048,.201,.052,.351,white);save('leg',320);
+ const people=[],coat=['#e2733c','#459b8a','#e7bc42','#a969a5','#6174a3','#dd807b','#448198','#78864d'];
+ let count=0;
  // Furniture, planted verges, crossing lights.
  post(0,2.63,0,.085,5.26,ink);post(0,.42,0,.17,.84,steel);
  box(0,5.25,.66,.12,.13,1.41,ink);box(0,5.16,1.45,.58,.18,1.19,steel);
- const canopy=new T.SphereGeometry(1,10,7);
+
  lit(0,5.04,1.45,.48,.09,1.02,'#fff0b8');save('lamp');
  for(let i=0;i<3;i++){
  box(0,.16,0,1.3,.32,1.28,'#948377');box(0,.32,0,1.14,.06,1.14,'#70553c');
- post(0,1.65,0,.21,3.15,'#865941');
- for(let j=0;j<7;j++){
- const a=j*2.4;
- shape(canopy,.72*Math.cos(a),3.18+j*.24,.72*Math.sin(a),1.2,1.31,1.19,[['#418061','#5e9c63','#78b168'],['#a95033','#dc7940','#ffc257'],['#3f755c','#69a54e','#94be65']][i][Math.floor(j/3)])
- }
  save('tree'+i)
  }
  for(let i=0;i<3;i++){
@@ -279,13 +184,20 @@ const sheet=new T.BoxGeometry(1,1,1,9,3,15);
  const near=(x,z,pos,r=57)=>(x-pos.x)**2+(z-pos.z)**2<r*r;
  function pedestrian(x,z,yaw,i,s,phase,motion){
  lights.shadow(x,z,yaw);
- const swing=.56*Math.sin(phase)*motion,y=.91*s+.043*Math.abs(Math.sin(phase))*motion;
- stamp('person'+i,x,y-.91*s,z,yaw,s);
- for(const dir of [-1,1]){
- const dx=Math.cos(yaw)*dir*s,dz=-Math.sin(yaw)*dir*s;
- stamp('arm'+i,x+.281*dx,y+.451*s,z+.281*dz,yaw,s,dir*swing*.84);
- stamp('leg',x+.115*dx,y,z+.115*dz,yaw,s,-dir*swing)
- }}
+ const swing=.51*Math.sin(phase)*motion;
+ let actor=people[count++];
+ if(!actor){
+ actor=walker(new T.Group(),true);root.add(actor.root);people.push(actor)
+ }
+ actor.root.visible=true;actor.root.position.set(x,.036*Math.abs(Math.sin(phase))*motion,z);
+ actor.root.rotation.y=yaw;actor.root.scale.set(s*(.94+.046*(i%4)),s*(.968+.033*(i%3)),s);actor.dye.set(coat[i]);
+ for(const a of actor.limbs){
+ a.arm.rotation.set(a.s*swing*.81,-.02,-a.s*.661,'XZY');
+ a.hand.rotation.x=-.17;
+ a.leg.rotation.x=-a.s*swing;
+ a.boot.rotation.x=Math.max(0,a.s*Math.cos(phase))*.65*motion
+ }
+ }
  // Keep each walker on its own pavement or crossing. Remember the retreat
  // target briefly so the walker does not oscillate when the danger passes.
  const walkers=new Map();
@@ -455,7 +367,7 @@ const sheet=new T.BoxGeometry(1,1,1,9,3,15);
  const time=match.transit,hazards=[];
  root.visible=!below;
  if(below)return;
- lights.begin(match);
+ lights.begin(match);count=0;for(const a of people)a.root.visible=false;
  if(time<refresh||time-refresh>.12){refresh=time;renderer.shadowMap.needsUpdate=true}
  for(const group of templates.values())for(const mesh of group)mesh.count=0;
  for(const d of damaged.values())d.group.visible=false;
@@ -470,7 +382,7 @@ const sheet=new T.BoxGeometry(1,1,1,9,3,15);
  stamp(player.auto?.id===c.id?'driver':p.r===player.r?'ally':'other',c.x,2.88+.09*Math.sin(time*4),c.z,time*2);
  if(c.chasing){
  const side=Math.floor(time*5)%2;
- stamp('beacon'+side,c.x+(side-.5)*.77*Math.cos(c.yaw),[1.72,2.03,1.91,1.72,1.91,1.72,2.29][c.model],c.z-(side-.5)*.77*Math.sin(c.yaw),c.yaw)
+ stamp('beacon'+side,c.x+(side-.5)*.77*Math.cos(c.yaw),[1.5,1.79,1.56,1.5,1.56,1.5,2.12][c.model],c.z-(side-.5)*.77*Math.sin(c.yaw),c.yaw)
  }
  if(c.horn>1||Math.abs(c.v)>1){
  hazards.push({x:c.x,z:c.z,radius:c.horn>1?14:5});
