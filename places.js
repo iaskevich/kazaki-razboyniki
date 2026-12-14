@@ -1,3 +1,7 @@
+import {cladding} from './architecture.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+const rounded=new RoundedBoxGeometry(1,1,1,1,.105);
+const leaves=new T.SphereGeometry(1,9,6);
 import * as T from 'three';
 export function makePlace({scene,cam,layout,W,H,settings,box:B,ball,shape,flush,cylinder,cone,lit,ground,sun,renderer,rim}){
  const p=settings.place,indoor=[4,6,7,9].includes(p),w=W*3,h=H*3,cx=w/2,cz=h/2;
@@ -8,6 +12,8 @@ export function makePlace({scene,cam,layout,W,H,settings,box:B,ball,shape,flush,
  const hash=n=>{let k=Math.imul(n^settings.key,0x45d9f3b);return ((k^(k>>>16))>>>0)%10007/10007};
  const templates=new Map(),matrix=new T.Matrix4(),temp=new T.Matrix4(),scaleVector=new T.Vector3(),root=new T.Group();root.visible=false;scene.add(root);
  let decals=[];
+ const facade=cladding(p),soft=(...a)=>shape(rounded,...a);
+ const foliage=(...a)=>shape(leaves,...a);
  function sign(str,x,y,z,width,height,bg,fg=snow,angle=0){
  const c=document.createElement('canvas');c.width=512;c.height=Math.max(64,Math.round(512*height/width));const g=c.getContext('2d');
  g.fillStyle=bg;g.fillRect(0,0,512,c.height);g.fillStyle=fg;g.textAlign='center';g.textBaseline='middle';g.font='900 '+Math.min(180,c.height*.72)+'px Arial';g.fillText(str,256,c.height*.535,466);
@@ -18,7 +24,8 @@ export function makePlace({scene,cam,layout,W,H,settings,box:B,ball,shape,flush,
  function save(id,capacity=160){
  const group=flush(root);for(const plane of decals)group.add(plane);decals=[];
  templates.set(id,group.children.map(m=>{
- const mesh=new T.InstancedMesh(m.geometry,m.material,capacity);
+ const wall=p!==9&&/^(H[0-3]|upper|highWindow|[WLKD]$)/.test(id)&&m.material.isMeshStandardMaterial;
+ const mesh=new T.InstancedMesh(m.geometry,wall?facade:m.material,capacity);
  mesh.count=0;mesh.frustumCulled=false;mesh.receiveShadow=true;mesh.castShadow=m.material!==lit&&!m.material.map&&id!=='ceiling';
  scene.add(mesh);return {mesh,offset:m.matrix.clone()}
  }))
@@ -124,10 +131,24 @@ function school(v){
  }
  function mall(v,upper=false){
  const col=upper?['#6d459c','#125957','#982e59','#aa5919'][v]:['#ba366a','#173e65','#228b82','#be5626'][v];
- B(0,2.94,0,8.8,5.88,5.62,'#faf3df');
+ soft(0,2.94,0,8.8,5.88,5.62,'#faf3df');
+ for(const k of sides){
+ for(const s of sides){
+ post(4.14*k,2.9,2.54*s,.37,5.82,snow);
+ for(const y of [.16,3.81,5.19])post(4.14*k,y,2.54*s,.399,.122,brass)
+ }
+ for(const y of [.251,4.08,5.47])soft(4.41*k,y,0,.268,.163,5.87,iron);
+ for(const j of [-1,1])B(4.489*k,2.19,2.19*j,.145,3.78,.128,brass)
+ }
  for(const s of sides){
  B(0,2.08,2.84*s,8.3,3.98,.1,coal);
- B(0,4.41,2.93*s,8.86,1.09,.24,col);
+ soft(0,4.41,2.93*s,8.86,1.09,.24,col);
+ soft(0,3.919,3.137*s,8.93,.122,.705,iron);
+ L(0,3.849,3.429*s,8.61,.036,.064,'#ffe3ad');
+ for(const k of sides){
+ B(2.624*k,3.216,3.19*s,2.962,.061,.079,brass);
+ B(3.985*k,1.991,3.18*s,.086,3.62,.093,brass)
+ }
  sign((upper?['АТЕЛЬЕ','ИГРОТЕКА','ФЛОРА','КОФЕЙНЯ']:['ЛИНИЯ','ОРБИТА','МЯТА','ПЕКАРНЯ'])[v],0,4.42,3.07*s,5.3,.83,col,snow,s<0?Math.PI:0);
  L(0,3.84,3.04*s,8.82,.071,.15,'#ffedc2');B(0,5.68,3*s,8.93,.21,.1,brass);
  for(let j=-3;j<=3;j++)B(j*1.26,5.39,3*s,.055,.76,.08,iron);
@@ -187,7 +208,31 @@ function outdoor(v){
  const wall=city?['#454d72','#284066','#326479','#55386a'][v]:village?['#ac6142','#965133','#ad7247','#805539'][v]:['#edb374','#ec916b','#82b9ba','#e6cd93'][v];
  const accent=fun?['#d13e65','#2aabb2','#8459ab','#ce3b36'][v]:village?'#365954':['#376392','#b5473c','#428271','#68577f'][v];
  const height=city?11+v*4:village||park||fun?3.85:5.8;
- B(0,height/2,0,8.75,height,5.73,wall);B(0,.31,0,8.92,.62,5.9,iron);
+ soft(0,height/2,0,8.75,height,5.73,wall);
+ for(const s of sides){
+ for(const k of sides){
+ post(s*4.23,height/2,k*2.72,.197,height,city?iron:timber);
+ post(s*4.23,height-.18,k*2.72,.236,.29,city?brass:snow);
+ }
+ if(city){
+ for(let j=-2;j<=2;j++)B(4.48*s,height/2,j, .12,height,.09,iron);
+ for(let j=1;j*2.34<height;j++)B(4.42*s,.41+j*2.34,0,.23,.19,5.72,coal);
+ }else{
+ for(const k of sides){
+ B(4.51*s,1.16,k*1.28,.32,.127,1.73,snow);
+ B(4.51*s,2.73,k*1.28,.21,.12,1.73,accent);
+ B(4.495*s,1.93,k*1.28,.074,1.47,.062,snow);
+ for(const j of sides)B(4.465*s,1.93,k*1.28+j*.758,.15,1.5,.084,timber)
+ }
+ }
+ }
+ soft(0,height-.14,0,9.09,.27,6.03,accent);
+ if(city||p===0){
+ soft(1.31,height+.55,-.39,4.18,1.07,3.45,iron);
+ for(let j=-4;j<=4;j++)B(1.31+.406*j,height+.59,1.36,.21,.76,.086,coal);
+ for(let k of sides)post(-2.34,height+.31,k*1.3,.82,.64,coal)
+ }
+ B(0,.31,0,8.92,.62,5.9,iron);
  if(village)for(let y=.35;y<3.8;y+=.34)B(0,y,0,8.86,.064,5.88,timber);
  for(const s of sides){
  for(let j=0;j<(city?Math.floor(height/2.36):village||fun||park?1:2);j++){
@@ -198,7 +243,10 @@ function outdoor(v){
  }else{
  for(const k of sides){
  const x=k*2.76,y=1.93+j*2.29;
- B(x,y,s*2.92,1.91,1.55,.16,coal);L(x,y,s*3.03,1.77,1.4,.06,j?'#ffe395':'#8db7c3');
+ B(x,y,s*2.92,1.91,1.55,.16,coal);if(j)L(x,y,s*3.03,1.77,1.4,.06,'#ffd795');
+ else B(x,y,s*3.03,1.77,1.4,.06,'#6398ae');
+ for(const edge of sides)B(x+edge*.942,y,s*3.062,.107,1.63,.178,timber);
+ B(x,y+.795,s*3.06,2.08,.123,.26,snow);
  B(x,y,s*3.08,.075,1.45,.09,snow);B(x,y+.27,s*3.08,1.85,.07,.08,snow);B(x,y-.78,s*3.08,2.13,.11,.28,snow);
  B(s*4.41,y,k*1.28,.12,1.44,1.46,'#96c4d0');
  if(p===0&&j){
@@ -207,11 +255,24 @@ function outdoor(v){
  B(x,4.43,s*3.43,2.29,.06,.07,coal)
  }
  }}}
- B(0,1.39,s*2.97,1.57,2.77,.22,accent);B(0,1.86,s*3.1,1.18,1.18,.07,'#ffda8b');
+ B(0,1.39,s*2.97,1.57,2.77,.22,accent);B(0,1.86,s*3.1,1.18,1.18,.07,'#709fab');
+ B(-.556,1.065,s*3.152,.218,.057,.132,brass);
+ for(const k of sides){
+ B(.846*k,1.41,s*3.07,.119,2.82,.215,timber);
+ B(.352*k,.69,s*3.09,.48,.71,.066,iron)
+ }
  B(0,.14,3.11*s,1.86,.26,.58,timber);
  if(fun||park||city){
- for(let j=-7;j<=7;j++)B(j*.55,3.1,s*3.29,.55,.13,1.07,j%2?snow:accent,s*.36);
- sign((fun?['БИЛЕТЫ','ИГРЫ','ЛИМОНАД','КАРУСЕЛЬ']:park?['ЧАЙ','ПРОКАТ','ЦВЕТЫ','МОРОЖЕНОЕ']:['НЕОН','ОТЕЛЬ','КОФЕ','МУЗЫКА'])[v],0,3.94,3.14*s,4.82,1,city?coal:accent,city?aqua:snow,s===1?0:Math.PI)
+ for(let j=-7;j<=7;j++){
+ const c=j%2?snow:accent;
+ for(let t=0;t<6;t++){
+ const a=(t+.5)*Math.PI/12;
+ B(j*.55,2.796+.653*Math.cos(a),s*(3+.942*Math.sin(a)),.55,.069,.272,c,s*Math.atan2(.653*Math.sin(a),.942*Math.cos(a)))
+ }
+ shape(cylinder,j*.55,2.79,3.935*s,.274,.076,.199,c,Math.PI/2)
+ }
+ soft(0,3.997,3.294*s,5.09,1.109,.475,coal);
+ sign((fun?['БИЛЕТЫ','ИГРЫ','ЛИМОНАД','КАРУСЕЛЬ']:park?['ЧАЙ','ПРОКАТ','ЦВЕТЫ','МОРОЖЕНОЕ']:['НЕОН','ОТЕЛЬ','КОФЕ','МУЗЫКА'])[v],0,3.997,3.545*s,4.82,.964,city?coal:accent,city?aqua:snow,s===1?0:Math.PI)
  }
  if(village||fun||park){
  B(0,4.86,1.53*s,9.32,.26,3.87,accent,s*.56);
@@ -233,9 +294,9 @@ function outdoor(v){
  }else{
  const colors=p===5?['#df5684','#ffad70','#e689ac']:v===1?['#cc592a','#dd8132','#f8c142']:['#28765d','#509945','#8abf53'];
  for(let j=0;j<9;j++){
- const a=j*2.4;ball(Math.cos(a)*1.05,3.1+j*.22,Math.sin(a)*1.05,1.21,1.25,1.23,colors[Math.floor(j/3)])
+ const a=j*2.4;foliage(Math.cos(a)*1.05,3.1+j*.22,Math.sin(a)*1.05,1.21,1.25,1.23,colors[Math.floor(j/3)])
  }
- for(let j=0;j<12;j++){const a=j*2.4;ball(Math.cos(a)*1.78,3.45+j*.14,Math.sin(a)*1.78,.45,.51,.49,colors[j%3])}
+ for(let j=0;j<12;j++){const a=j*2.4;foliage(Math.cos(a)*1.78,3.45+j*.14,Math.sin(a)*1.78,.45,.51,.49,colors[j%3])}
  }}
  function street(v){
  if(p===4){
@@ -262,7 +323,7 @@ function outdoor(v){
  for(let v=0;v<3;v++){street(v);save('T'+v,350)}
  if([4,7,9].includes(p))plant(0,0,0);
  else if(p===6){post(0,.54,0,.51,1.08,'#b75132');post(0,.49,0,.53,.14,brass)}
- else for(let i=0;i<7;i++){let a=i*2.4;ball(.61*Math.cos(a),.56+i*.06,.61*Math.sin(a),.83,.88,.82,i%2?'#61903a':'#32663e')}
+ else for(let i=0;i<7;i++){let a=i*2.4;foliage(.61*Math.cos(a),.56+i*.06,.61*Math.sin(a),.83,.88,.82,i%2?'#61903a':'#32663e')}
  save('B',470);
  if([4,7,9,2,5].includes(p))bench(p===9?'#367db2':p===7?'#ba7963':timber);
  else{
@@ -277,6 +338,8 @@ function outdoor(v){
  B(0,3,0,wide,6,deep,'#ffebcb');B(0,1,0,wide+.02,2,deep+.02,'#558090');B(0,2,0,wide+.05,.11,deep+.05,timber);
  for(const s of sides){
  if(side){
+ for(const y of [2.15,4.041])B(.678*s,y,0,.208,.096,2.94,timber);
+ B(.681*s,3.611,0,.09,.061,2.67,snow);
  B(.61*s,3.09,0,.08,1.82,2.67,'#85bed0');
  for(const k of [-1,0,1])B(.68*s,3.09,k*1.29,.09,1.91,.09,snow)
  }else if(id==='K'){
@@ -286,6 +349,8 @@ function outdoor(v){
  sign('a² + b² = c²',0,2.25,.7*s,2.77,2,'#20594d',snow,s<0?Math.PI:0);
  B(0,1.08,.79*s,2.84,.085,.25,snow)
  }else{
+ for(const y of [2.34,3.696])B(0,y,.672*s,2.799,.09,.224,timber);
+ B(0,3.293,.681*s,2.67,.058,.087,snow);
  B(0,3.02,.6*s,2.69,1.26,.12,'#80adbb');
  for(let k of [-1,0,1])B(k*1.27,3.02,.68*s,.07,1.36,.08,snow);
  if(s===1)lockers(0,.96,5,'#486c90')
@@ -409,6 +474,25 @@ function outdoor(v){
  // Repeated ceiling bays and overhead wayfinding.
  if(indoor){
  const roof=p===6?13:p===7?20:10;
+ // An open arcade below the clerestory preserves every street entrance.
+ if(settings.sector&&!metro){
+ const sill=p===7?12.5:p===6?6.6:5.35,span=roof-sill;
+ const frame=p===7?'#eee7de':p===4?'#a4563d':iron;
+ B(0,sill+span/2,0,3,span,.44,frame);
+ for(const s of sides){
+ B(0,sill+span*.51,.245*s,2.77,span*.58,.081,coal);
+ for(let j=-1;j<=1;j++)B(j*.891,sill+span*.51,.306*s,.827,span*.523,.069,p===4?'#65899b':'#477590');
+ B(0,sill+span*.623,.359*s,2.74,.072,.054,iron);
+ B(0,sill+span*.19,.34*s,2.83,.137,.27,snow);
+ }
+ B(0,roof,0,3,.33,1.13,iron);
+ B(0,sill,0,3,.3,.94,coal);
+ L(0,sill-.14,0,2.76,.081,.6,p===7?'#9cffff':'#ffd7a5');
+ save('highWindow',2*(W+H));
+ post(0,sill/2,0,.243,sill,frame);
+ for(const y of [.21,sill-.237])post(0,y,0,.341,.469,iron);
+ save('pier',2*(W+H))
+ }
  const ceiling=new T.Mesh(new T.PlaneGeometry(settings.sector&&!metro?w:w+30,settings.sector&&!metro?h:h+30),new T.MeshStandardMaterial({color:p===4?'#e6dfcc':p===7?'#c5dfef':'#354056',side:T.DoubleSide}));
  ceiling.rotation.x=Math.PI/2;ceiling.position.set(cx,roof,cz);scene.add(ceiling);
  if(p===9){
@@ -483,6 +567,17 @@ function outdoor(v){
  const ax=Math.floor(pos.x/3),az=Math.floor(pos.z/3);
  eye.copy(pos);eye.y+=1.15;ray.origin.copy(eye);ray.direction.subVectors(cam.position,eye).normalize();
  const cameraDistance=eye.distanceTo(cam.position);
+ if(indoor&&settings.sector&&!metro){
+ for(const s of sides)for(const side of [0,1]){
+ const count=side?H:W;
+ for(let j=0;j<count;j++){
+ const u=side?cx*(1+s):3*j+1.5,v=side?3*j+1.5:cz*(1+s);
+ if(Math.hypot(u-pos.x,v-pos.z)>59||Math.hypot(u-cam.position.x,v-cam.position.z)<3.8)continue;
+ stamp('highWindow',u,0,v,side?Math.PI/2:0);
+ if(j%3===1&&Math.hypot(u-pos.x,v-pos.z)>4.5)stamp('pier',u,0,v)
+ }
+ }
+ }
  if(indoor){
  for(let z=Math.floor((az-(H>>1))/5)-4;z<=Math.floor((az-(H>>1))/5)+4;z++)
  for(let x=Math.floor((ax-(W>>1))/5)-4;x<=Math.floor((ax-(W>>1))/5)+4;x++){
