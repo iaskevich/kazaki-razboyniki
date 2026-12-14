@@ -277,7 +277,7 @@ function buildAtlas(key){
  }
  sectors.push({x:0,y:0,w:W,h:11,data:track.join(''),place:9});
  for(let j=0;j<track.length;j++)a[area+j]=track[j];
- atlas={fleet:trafficPlan(rules.key),sectors,stops,gates,labels,index,road,width:W,height:H};
+ atlas={garages:serviceBays(),fleet:trafficPlan(rules.key),sectors,stops,gates,labels,index,road,width:W,height:H};
  return a.join('')
 }
 function underground(p){return !!atlas&&p.deck===1&&p.y<11*S}
@@ -384,6 +384,50 @@ function nearbyCar(p){
  }
  return best
 }
+// One drive-through bay per block, parallel to the road. The longer apron
+// lets cars merge back into the traffic lane from either direction.
+function serviceBays(){
+ const bays=[];
+ for(let axis=0;axis<2;axis++)for(let row=0;row<4;row++)for(let i=0;i<3;i++){
+ const side=(row+i)%2?-1:1,lane=9+row*(axis?123:87),along=9+(i+.5)*(axis?87:123);
+ bays.push({axis,side,x:axis?lane+side*6.45:along,z:axis?along:lane+side*6.45})
+ }
+ return bays
+}
+function inBay(g,x,z,apron=false){
+ const a=Math.abs(g.axis?g.z-z:g.x-x),b=Math.abs(g.axis?g.x-x:g.z-z);
+ return apron?a<15&&b<2.32:a<4.65&&b<1.98
+}
+function garageAt(c){return atlas.garages.find(g=>inBay(g,c.x,c.z))}
+function repairStep(p,a,dt){
+ const c=p.auto;
+ if(!c.repair)return;
+ if(Math.hypot(a.x,a.y)>.2||Math.abs(c.v)>.15||!garageAt(c)){
+ c.repair=0;return
+ }
+ c.v=0;c.repair=Math.max(0,c.repair-dt);
+ if(!c.repair){
+ c.hp=100;delete c.panels;delete c.hit;delete c.stun;
+ c.fixed=round.transit;effect('service',p,1.8,36,'Ремонт завершён')
+ }
+}
+// Panels are ordered front, rear, left, right in car-local coordinates.
+// Record the point along each panel, accumulated crush and first glass failure.
+function impactPanels(c,contact,damage){
+ const dx=contact.x-c.x,dz=contact.z-c.z,s=Math.sin(c.yaw),k=Math.cos(c.yaw);
+ const x=dx*k-dz*s,z=dx*s+dz*k;
+ const end=Math.abs(z)>1.72&&Math.abs(z)>Math.abs(x)*1.68;
+ const index=end?(z>0?0:1):(x<0?2:3),limit=end?.87:1.85;
+ const at=Math.max(-limit,Math.min(limit,end?x:z));
+ const panels={...c.panels},prev=panels[index],depth=Math.min(64,(prev?.depth||0)+damage);
+ const pos=prev?(prev.pos*prev.depth+at*damage)/(prev.depth+damage):at;
+ panels[index]={pos:Math.round(pos*100)/100,depth};
+ if(depth>=22){
+ panels[index].broken=prev?.broken??round.transit;
+ if(prev?.broken==null)effect('glass',{x:contact.x*16,y:contact.z*16},.68,0)
+ }
+ return panels
+}
 const capacity=4;
 function crew(c){return all.filter(a=>a.auto?.id===c.id)}
 function human(a){return net?members.has(a.id):a===player}
@@ -408,16 +452,16 @@ function boardCar(p,c){
  if(!c||c.hp===0||p.auto||round.cars[c.id]===true)return;
  const {id,x,z,yaw,model}=c;
  round.cars={...round.cars,[id]:true};
- sit(p,{id,x,z,yaw,model,v:0,horn:0,driver:p.id,hp:c.hp??100,hit:c.hit})
+ sit(p,{id,x,z,yaw,model,v:0,horn:0,driver:p.id,hp:c.hp??100,hit:c.hit,panels:c.panels})
 }
 function leaveCar(p){
  const c=p.auto;if(!c)return;
  if(!isRider(p)){
  const next=crew(c).find(q=>q!==p);
  if(next){
- c.driver=next.id;c.v=c.horn=c.request=0;c.chasing=c.cutting=false;
+ c.driver=next.id;c.v=c.horn=c.request=c.repair=0;c.chasing=c.cutting=false;
  next.interact=.55;syncRiders(c)
- }else round.cars={...round.cars,[c.id]:{id:c.id,x:c.x,z:c.z,yaw:c.yaw,model:c.model,v:0,hp:c.hp,hit:c.hit}}
+ }else round.cars={...round.cars,[c.id]:{id:c.id,x:c.x,z:c.z,yaw:c.yaw,model:c.model,v:0,hp:c.hp,hit:c.hit,panels:c.panels}}
  }
  p.auto=null;p.engineTrail=null;p.interact=.55;p.moving=false;p.motor=null;p.search=null;p.footUntil=round.transit+5;
  const dx=Math.cos(c.yaw)*34,dy=-Math.sin(c.yaw)*34;
@@ -456,14 +500,15 @@ function carContact(c,o,x,z,yaw){
  const damage=Math.min(85,Math.max(1,Math.round((closing-1.5)*2.8)));
  const impulse=closing*.68;
  function hit(body,delta){
- const hp=Math.max(0,(body.hp??100)-damage);
+ if(body.hp===0)return;
+ const hp=Math.max(0,(body.hp??100)-damage),panels=impactPanels(body,best,damage);
  if(body.driver!=null){
- body.hp=hp;body.hit=now;body.v=hp?Math.max(-6,Math.min(10,(body.v+delta)*.62)):0;
+ body.hp=hp;body.hit=now;body.panels=panels;body.repair=0;body.v=hp?Math.max(-6,Math.min(10,(body.v+delta)*.62)):0;
  body.stun=now+Math.min(.55,.08+closing*.015)
  }else if(body.hp!==0){
  const {id,model,x,z,yaw}=body;
  // An impacted traffic car leaves its timetable and becomes a real parked car.
- const stopped={id,model,x,z,yaw,v:0,hp,hit:now};
+ const stopped={id,model,x,z,yaw,v:0,hp,hit:now,panels};
  if(body.route){
  const {axis,lane,dir}=body.route;
  stopped.slideAxis=axis?'x':'z';
@@ -504,6 +549,7 @@ function driveCar(p,a,dt){
  const steer=clamp(a.x),gas=-clamp(a.y);
  c.horn=Math.max(0,c.horn-dt);
  if(c.hp===0)return;
+ repairStep(p,a,dt);
  if(Math.abs(c.v)>1&&!heard(p))p.engineTrail={x:c.x,z:c.z,until:round.transit+6};
  const stunned=c.stun>round.transit;
  const goal=stunned?c.v:a.sprint?0:gas*(gas<0?6:c.hp<35?11.5:17);
@@ -515,8 +561,20 @@ function driveCar(p,a,dt){
  const correction=Math.round(c.yaw/(Math.PI/2))*Math.PI/2-c.yaw;
  const align=!steer&&Math.abs(correction)<.35?correction*Math.min(5,Math.abs(c.v)):0;
  const turn=(align-steer*Math.sign(c.v)*Math.min(2.35,Math.abs(c.v)*.43))*dt/n;
- const yaw=c.yaw+turn,x=c.x+Math.sin(yaw)*c.v*dt/n,z=c.z+Math.cos(yaw)*c.v*dt/n;
- const onRoad=(x,z)=>x>2&&x<W*3-2&&z>2&&z<H*3-2&&atlas.road(x/3,z/3)===2;
+ const yaw=c.yaw+turn;
+ let x=c.x+Math.sin(yaw)*c.v*dt/n,z=c.z+Math.cos(yaw)*c.v*dt/n;
+ // Guide straight departures down the tapered apron. Steering always overrides it.
+ if(!steer&&atlas.road(x/3,z/3)!==2){
+ const bay=atlas.garages.find(g=>inBay(g,c.x,c.z,true));
+ if(bay){
+ const u=bay.axis?z-bay.z:x-bay.x,along=bay.axis?Math.cos(yaw):Math.sin(yaw);
+ if(Math.abs(u)>4&&u*along*c.v>0&&Math.abs(along)>.94){
+ const shift=bay.side*Math.abs(c.v)*dt/n*.53;
+ if(bay.axis)x-=shift;else z-=shift
+ }
+ }
+ }
+ const onRoad=(x,z)=>x>2&&x<W*3-2&&z>2&&z<H*3-2&&(atlas.road(x/3,z/3)===2||atlas.garages.some(g=>inBay(g,x,z,true)));
  if(!onRoad(x,z)||![-1.75,1.75].every(d=>onRoad(x+d*Math.sin(yaw),z+d*Math.cos(yaw)))){c.v=0;break}
  if(all.some(q=>q.auto&&!isRider(q)&&carContact(c,q.auto,x,z,yaw))||atlas.fleet(round,all).some(base=>{
  const other=round.cars[base.id]??base;
@@ -724,13 +782,20 @@ function prep(plan){
  if(!Object.hasOwn(modes,rules.kind))rules.kind='classic';
  radioLines=[];$('comms').textContent=$('compass').textContent=$('phrase').value='';elapsed=0;command='';vision=false;effects=[];objects=[];uid=0;lastStep=0;lastBeat=0;
 }
-function nearestFree(x,y,used=[],deck=0){
+function nearestFree(x,y,used=[],deck=0,reserved=null){
  let best=-1,score=Infinity;
- for(const n of floor){if(atlas&&(atlas.gates.has(n)||n>=W*H&&n<W*(H+11)))continue;if(mall&&(deckOf(n)!==deck||stairs.has(n)||reverseStairs.has(n)))continue;const d=(X(n)-x)**2+(Y(n)-y)**2;if(d<score&&!used.includes(n)&&!('UVP0123'.includes(map[n]))){best=n;score=d}}
+ for(const n of floor){if(atlas&&(atlas.gates.has(n)||n>=W*H&&n<W*(H+11)))continue;if(mall&&(deckOf(n)!==deck||stairs.has(n)||reverseStairs.has(n)))continue;const d=(X(n)-x)**2+(Y(n)-y)**2;if(d<score&&!reserved?.has(n)&&!used.includes(n)&&!('UVP0123'.includes(map[n]))){best=n;score=d}}
  return best
 }
 function populate(side){
  const used=[base,...(atlas?.gates.keys()||[])],slots=[];
+ // Leave the workshop and its entrances clear of pickups and hiding spots.
+ const reserved=new Set();
+ if(atlas)for(const g of atlas.garages){
+ for(let x=Math.floor(g.x/3)-6;x<=Math.ceil(g.x/3)+6;x++)
+ for(let z=Math.floor(g.z/3)-6;z<=Math.ceil(g.z/3)+6;z++)
+ if(x>=0&&z>=0&&x<W&&z<H&&inBay(g,x*3+1.5,z*3+1.5,true))reserved.add(z*W+x)
+ }
  platforms=[];
  if(rules.place===9)for(let i=0;i<map.length;i++)if(map[i]==='P'&&(i%W-(W>>1))%24===0)platforms.push(i);
  const {kind,diff}=rules;
@@ -742,7 +807,7 @@ function populate(side){
  function put(type,x,y,group=0){
  const upstairs=['key','gem'].includes(type)?objects.length===1:type==='power'||(y>.65&&type!=='tunnel');
  const deck=mall&&upstairs?1:0;
- const n=nearestFree(x*w,y*h,used,deck);used.push(n);let obj={...point(n),type,group,id:objects.length};objects.push(obj);return obj
+ const n=nearestFree(x*w,y*h,used,deck,reserved);used.push(n);let obj={...point(n),type,group,id:objects.length};objects.push(obj);return obj
  }
  for(let i=0;i<5;i++){
  const blue=blueIds[i],r=redIds[i],n=atlas?nearestFree((82.5+(i%2)*.6)*S,(40.5+Math.floor(i/2)*2)*S,used):nearestFree(jpos.x+[-48,48,0,-48,48][i],jpos.y+[0,0,-48,48,48][i],used);
@@ -799,7 +864,7 @@ function populate(side){
  warp(player,point(rules.startAt===9?stop.exit:stop.entrance))
  }
  yaw=atlas&&!red?-.38:player.y<jpos.y&&red?Math.PI:0;
- $('hint').textContent=({10:'F у стоящей машины — за руль или в салон к товарищу. WASD — ехать, Shift — тормоз, 1 — сигнал. Для выхода остановись и нажми F. Иди к знаку М и нажми F. На жёлтой полосе нажми F при открытых дверях. Выбери район кнопкой или клавишами 1–9. Клавиша M или нажатие на мини-карту откроет схему.',4:'Входи в классы через открытые двери. ',7:'Подойди к эскалатору и нажми F или шагни вперёд. ',9:'Подойди к жёлтой метке на платформе и нажми F, когда поезд остановится. Выбери выход кнопкой или клавишами 1–3. '}[rules.place]||'')+modes[kind][1];
+ $('hint').textContent=({10:'Гаражи отмечены ключом. В гараже остановись и нажми 4 для ремонта. F у стоящей машины — за руль или в салон к товарищу. WASD — ехать, Shift — тормоз, 1 — сигнал. Для выхода остановись и нажми F. Иди к знаку М и нажми F. На жёлтой полосе нажми F при открытых дверях. Выбери район кнопкой или клавишами 1–9. Клавиша M или нажатие на мини-карту откроет схему.',4:'Входи в классы через открытые двери. ',7:'Подойди к эскалатору и нажми F или шагни вперёд. ',9:'Подойди к жёлтой метке на платформе и нажми F, когда поезд остановится. Выбери выход кнопкой или клавишами 1–3. '}[rules.place]||'')+modes[kind][1];
  $('results').replaceChildren();$('again').disabled=false;$('endExit').hidden=true;
 }
 function regroup(){cops=all.filter(a=>!a.r);gang=all.filter(a=>a.r)}
@@ -891,6 +956,11 @@ function action(p,key){
  if(key==='use'&&!p.interact&&Math.abs(p.auto.v)<1)return leaveCar(p);
  if(isRider(p)){
  if(key==='b')p.auto.request=round.transit+4;
+ return
+ }
+ if(key==='d'){
+ const c=p.auto;
+ if(!c.repair&&c.hp>0&&c.hp<100&&Math.abs(c.v)<1&&garageAt(c)){c.v=0;c.repair=3}
  return
  }
  if(key==='b')p.auto.v=0;

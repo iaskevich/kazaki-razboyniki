@@ -59,4 +59,35 @@ assert.equal(impact(14,20),0);
  assert.ok(patrol.auto.cutting&&Math.abs(patrol.auto.z-96)<4);
  assert.ok(patrol.auto.x>robber.auto.x+15)
 }
-console.log('Урон, пассажиры, поломка, парковка и перехват проверены');
+{
+ const g=match(),{cop,buddy,robber}=g;
+ const repair=id=>g.act(id,{type:'act',key:'d'});
+ pose(cop,72,96,Math.PI/2,12);pose(robber,76.8,96,-Math.PI/2,10);
+ g.step(.05);
+ const c=cop.auto,damage=c.panels;
+ assert.ok(damage[0].depth>22&&damage[0].broken!=null);
+ assert.deepEqual(g.frames[1].actors[0].auto.panels,damage);
+ c.v=0;repair(0);assert.ok(!c.repair,'no roadside repair');
+ pose(cop,70.5,89.55,Math.PI/2,0);
+ repair(1);assert.ok(!c.repair,'only driver may repair');
+ repair(0);assert.equal(c.repair,3);
+ for(let i=0;i<12;i++)g.step(.05);
+ assert.ok(c.repair>0&&c.hp<100);
+ g.act(0,{type:'input',x:0,y:-1});g.step(.05);
+ assert.ok(!c.repair&&c.panels);
+ g.act(0,{type:'input',x:0,y:0});c.v=0;repair(0);
+ for(let i=0;i<65;i++)g.step(.05);
+ assert.equal(c.hp,100);assert.ok(!c.panels);
+ assert.equal(g.frames[1].actors[1].auto.hp,100);
+ assert.ok(!g.frames[1].actors[1].auto.panels)
+}
+{
+ const g=match(),{cop,robber}=g;
+ pose(cop,72,96,Math.PI/2,13);pose(robber,75.63,96,0,0);
+ const id=robber.auto.id;robber.interact=0;g.use(2);g.step(.05);
+ const panel=g.frames[0].round.cars[id];
+ assert.ok(panel.panels[2].depth>0);
+ for(let i=0;i<16;i++)g.step(.05);
+ g.use(2);assert.deepEqual(robber.auto.panels,panel.panels)
+}
+console.log('Урон, стекло, пассажиры, поломка, парковка, ремонт и перехват проверены');

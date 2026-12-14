@@ -59,19 +59,113 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  }
  // Compact sedans, cabs, family cars and delivery vans.
  const paint=['#ee5246','#ffd043','#2d8bba','#efe6cd','#436b6e','#78487d','#e6e9ef'];
- for(let i=0;i<paint.length;i++){
+const sheet=new T.BoxGeometry(1,1,1,9,3,15);
+ const shard=new T.BufferGeometry();
+ shard.setAttribute('position',new T.Float32BufferAttribute([-.5,0,0,.5,0,0,.16,1,0,.16,1,0,.5,0,0,-.5,0,0],3));
+ shard.computeVertexNormals();
+ function pane(x,y,z,width,height,angle,hit){
+ const cs=Math.cos(angle),sn=Math.sin(angle);
+ function part(u,v,d,w,h,rot,color,geo){
+ const args=[x+u*cs+d*sn,y+v,z-u*sn+d*cs,w,h,.04,color,0,angle,rot,true];
+ if(geo)shape(geo,...args);else box(...args)
+ }
+ if(hit?.broken!=null){
+ // Retain irregular pieces at the edges, leaving a real hole in the middle.
+ for(let j=0;j<10;j++){
+ const u=width*((j+.5)/10-.5),len=height*(.06+.24*((j*7)%11)/11);
+ part(u,-height/2,0,width*.103,len,0,j%2?'#b8e8ef':'#80b5c8',shard);
+ if(j%3)part(u,height/2,0,width*.11,len*.7,pi,'#91cdd7',shard)
+ }
+ return
+ }
+ box(x,y,z,width,height,.06,glass,0,angle);
+ if(hit?.depth>=7){
+ const cx=Math.min(.31,Math.max(-.31,hit.pos/3))*width;
+ for(let j=0;j<8;j++){
+ const a=j*pi/4+.16,l=Math.min(height*.46,width*.26)*(j%2?.69:1);
+ part(cx+Math.cos(a)*l/2,Math.sin(a)*l/2,.038,l,.014,a,'#c0e7ec')
+ }
+ }
+ }
+ function cabin(i,roof,rear,col,panels){
+ const van=i===6,y=(roof+1.12)/2,h=roof-1.1;
+ box(0,1.12,0,1.88,.09,2,ink);
+ for(const side of [-1,1]){
+ box(side*.44,1.25,.04,.64,.4,.2,ink);
+ box(side*.44,1.46,.04,.4,.19,.16,'#19202f');
+ const damage=panels?.[side<0?2:3],angle=side*pi/2;
+ if(van)pane(side*.94,y,.74,.72,h,angle,damage);
+ else{
+ pane(side*.94,y,.41,1.32,h,angle,damage?.pos<-.26?null:damage);
+ pane(side*.94,y,(rear-.26)/2,-rear-.26,h,angle,damage?.pos<-.26?damage:null)
+ }
+ }
+ pane(0,y,1.085,1.87,h,0,panels?.[0]);
+ pane(0,y,van?-2.32:rear,1.86,h,pi,panels?.[1]);
+ box(0,roof+.02,(rear+1.1)/2,1.96,.14,1.19-rear,col);
+ box(0,1.23,.95,1.79,.14,.22,ink)
+ }
+ // Build a private mesh only for damaged cars. The undamaged traffic shares
+ // instanced models. Always start from the pristine shape, including on replay.
+ const damaged=new Map();
+ function crush(mesh,panels){
+ const geo=mesh.geometry,vert=geo.attributes.position,color=geo.attributes.color;
+ for(let i=0;i<vert.count;i++){
+ const x=vert.getX(i),y=vert.getY(i),z=vert.getZ(i);
+ if(y<.37)continue;
+ let dx=0,dy=0,dz=0,shade=1;
+ for(const key in panels){
+ const n=+key,{pos,depth}=panels[key],end=n<2,sign=n===0||n===3?1:-1;
+ const edge=(end?z:x)*sign,along=(end?x:z)-pos;
+ const reach=Math.min(1,Math.max(0,end?(edge-.91)/1.34:(edge-.29)/.75));
+ const falloff=Math.max(0,1-(along/(end?1.42:1.76))**2);
+ const k=Math.sqrt(depth/64)*reach*falloff*Math.min(1,(y-.37)*4)*Math.min(1,Math.max(0,(1.55-y)*3));
+ const amount=k*((end?.76:.43)+.11*Math.cos(12*along+5*y));
+ if(end)dz-=amount*sign;else dx-=amount*sign;
+ dy+=k*(.15*Math.sin(7*along+edge*5)+.05);shade-=.56*k
+ }
+ vert.setXYZ(i,x+dx,y+dy,z+dz);
+ color.setXYZ(i,color.getX(i)*shade,color.getY(i)*shade,color.getZ(i)*shade)
+ }
+ geo.computeVertexNormals()
+ }
+ function discard(id,entry){
+ root.remove(entry.group);
+ for(const mesh of entry.group.children)mesh.geometry.dispose();
+ damaged.delete(id)
+ }
+ function bentCar(c,y,pitch){
+ const key=c.model+JSON.stringify(c.panels);
+ let entry=damaged.get(c.id);
+ if(entry?.key!==key){
+ if(entry)discard(c.id,entry);
+ buildCar(c.model,c.panels);
+ const group=flush(root);
+ for(const m of group.children){
+ crush(m,c.panels);m.castShadow=!m.material.isMeshBasicMaterial;m.receiveShadow=true
+ }
+ entry={key,group};damaged.set(c.id,entry)
+ }
+ entry.group.visible=true;
+ entry.group.position.set(c.x,y,c.z);entry.group.rotation.set(pitch,c.yaw,0,'YXZ')
+ }
+ function buildCar(i,panels){
+ const metal=panels?(...args)=>shape(sheet,...args):box;
  const col=paint[i],van=i===6,wagon=i===4||i===2,roof=van?2.19:wagon?1.79:1.61;
  box(0,.46,0,2.02,.32,4.51,rubber);
- box(0,.82,0,2.12,.67,4.64,col);
- box(0,1.11,.14,2.04,.16,4.12,col);
+ metal(0,.82,0,2.12,.67,4.64,col);
+ metal(0,1.11,.14,2.04,.16,4.12,col);
  const rear=van||wagon?-2.14:-1.63;
- box(0,(roof+1.1)/2,(rear+1.1)/2,1.92,roof-1.1,1.1-rear,glass);
- box(0,roof+.02,(rear+1.03)/2,1.94,.14,1.13-rear,col);
- box(0,(roof+1.07)/2,1.21,1.89,roof-.94,.11,glass,-.38);
- if(van){box(0,1.48,-.96,2.12,1.53,2.69,col);box(0,1.58,-2.32,.05,1.14,.03,steel)}
+ cabin(i,roof,rear,col,panels);
+ if(van){
+ box(0,.97,-.96,2.12,.53,2.6,col);
+ for(const side of [-1,1])box(side*1.005,1.7,-.96,.1,1.06,2.6,col);
+ box(0,2.19,-.96,2.12,.1,2.6,col);
+ box(0,1.58,-2.32,.05,1.14,.03,steel)
+ }
  if(i===1){lit(0,roof+.21,0,.75,.29,.46,'#ffcf4e');for(let k=-2;k<=2;k++)box(k*.13,roof+.21,.235,.07,.12,.03,ink)}
  for(const s of [-1,1]){
- box(0,.52,2.34*s,2.04,.21,.14,ink);
+ metal(0,.52,2.34*s,2.04,.21,.14,ink);
  box(0,.65,2.42*s,.61,.17,.035,white);
  for(const z of [rear+.08,-.26,1.04])box(.96*s,(roof+1.1)/2,z,.08,roof-1.05,.13,col);
  box(1.12*s,1.23,.89,.3,.15,.24,col);
@@ -85,7 +179,8 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  shape(cylinder,1.19*s,.44,k*1.44,.12,.05,.12,ink,0,0,pi/2)
  }}
  box(0,.86,2.34,.78,.23,.07,ink);
- save('car'+i,64)
+ }
+ for(let i=0;i<paint.length;i++){buildCar(i);save('car'+i,64)
  }
  // A separate mesh for each moving limb keeps feet on the pavement.
  const skin=['#d99b70','#a1644b','#f5c197','#854d38'],coat=['#e2733c','#459b8a','#e7bc42','#a969a5','#6174a3','#dd807b','#448198','#78864d'];
@@ -127,6 +222,7 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  for(const s of atlas.sectors.slice(0,9)){
  const xx=s.x*3,zz=s.y*3;
  for(const [x,z,yaw] of [[xx+52.5,zz-.37,pi],[xx+52.5,zz+69.37,0],[xx-.37,zz+34.5,-pi/2],[xx+105.37,zz+34.5,pi/2]]){
+ if(atlas.garages.some(g=>Math.hypot(g.x-x,g.z-z)<8))continue;
  const c=document.createElement('canvas');c.width=512;c.height=96;
  const a=c.getContext('2d');a.fillStyle=['#354781','#137367','#994454'][s.place%3];a.fillRect(0,0,512,96);
  a.strokeStyle='#fff7df';a.lineWidth=4;a.strokeRect(6,6,500,84);a.fillStyle='#fff7df';a.textAlign='center';a.font='900 51px Arial';a.fillText(atlas.labels[s.place].toUpperCase(),256,67,476);
@@ -146,6 +242,7 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  for(let j=0;j<5;j++){
  const d=begin+12+(span-24)*j/4;
  const offset=center+side*4.93;
+ if(j===2&&atlas.garages.some(g=>Math.hypot(g.x-(axis?offset:d),g.z-(axis?d:offset))<7))continue;
  items.push({x:axis?offset:d,z:axis?d:offset,yaw,id:j%2?'tree'+Math.floor(rand()*3):'lamp'})
  }}
  }}
@@ -205,7 +302,15 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  if(walk>.0001)r.angle=Math.atan2(axis?db:du,axis?du:db);
  else if(!panic&&motion)r.angle=yaw;
  r.pace+=walk*4.2;
- const a=axis?r.b:r.u,d=axis?r.u:r.b;
+ let a=axis?r.b:r.u,d=axis?r.u:r.b;
+ if(!cross)for(const g of atlas.garages){
+ if(g.axis!==axis||Math.abs((axis?g.x:g.z)-r.b)>3)continue;
+ const delta=Math.abs((axis?g.z:g.x)-r.u);
+ if(delta>=11)continue;
+ const t=Math.min(1,(11-delta)/4);
+ const detour=r.b+t*((axis?g.x:g.z)-g.side*1.75-r.b);
+ if(axis)a=detour;else d=detour
+ }
  pedestrian(a,d,r.angle,i,s,r.pace,walk>.0001?(panic?1.4:1):0);
  if(r.warn>time)stamp('alert',a,.08*Math.sin(time*13),d,0,s)
  }
@@ -214,19 +319,99 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  for(const [k,color] of ['#a9a6a3','#515563','#282733'].entries()){
  ball(0,0,0,.51,.48,.55,color);save('soot'+k,180)
  }
- for(const s of [-1,1]){
- box(s*1.076,.79,.6,.026,.09,1.28,'#544e53',s*.17);
- box(s*1.078,.7,.38,.027,.035,.88,'#b5a698',s*.17)
+// Drive-through workshops. Local +Z faces traffic, the long axis follows the curb.
+ const mint='#4bfad6',teal='#12685f',navy='#1c303f';
+ box(0,.025,0,12,.06,4.85,navy);
+ for(const sign of [-1,1]){
+ lit(0,.067,sign*2.25,11.9,.02,.11,mint);
+ box(0,.071,sign*.84,10,.07,.48,steel);
+ for(let j=0;j<6;j++)box(sign*(3.25+j*.48),.085,0,.19,.025,1.28,'#ffba53',0,-sign*.44);
  }
- box(-.38,1.2,1.81,.72,.046,.46,'#393947');save('scrape');
- box(0,1.24,1.92,1.84,.18,1.08,'#453f46',-.24);
- box(0,.52,2.49,1.94,.24,.28,'#262732',.32);save('wreck');
+ save('shopBase');
+ for(const sign of [-1,1]){
+ box(sign*5.72,2,-2.16,.46,4,.47,teal);
+ lit(sign*5.72,2,-1.91,.16,3.9,.06,mint);
+ box(sign*4.47,.67,-2,1.55,1.28,.67,'#c04934');
+ for(let j=0;j<4;j++)box(sign*4.47,.31+j*.26,-1.65,1.13,.056,.055,steel);
+ for(let j=0;j<3;j++)shape(cylinder,sign*2.89,.24+j*.38,-1.93,.52,.34,.52,rubber);
+ }
+ box(0,1.97,-2.39,11.8,3.9,.16,navy);
+ for(let j=-8;j<=8;j++)box(j*.67,1.95,-2.26,.06,3.8,.06,steel);
+ box(0,2.24,-2.13,4.44,1.84,.14,teal);
+ for(const s of [-1,1]){
+ lit(0,2.24+s*.82,-2,4.2,.054,.055,mint);
+ lit(s*2.1,2.24,-2,.054,1.64,.055,mint)
+ }
+ save('shopWall');
+ for(const side of [-1,1]){
+ box(side*5.74,3.93,0,.22,.26,4.7,teal);
+ lit(side*5.74,3.78,0,.16,.055,4.18,'#fff1c4')
+ }
+ box(0,4.05,0,12.6,.32,5.34,navy);box(0,4.5,0,12.52,.73,5.26,teal);
+ lit(0,4.89,0,12.65,.11,5.38,mint);
+ for(let j=-2;j<=2;j++)lit(j*2.36,3.86,0,.25,.08,4.1,'#fff8df');
+ save('shop');
+ const logo=document.createElement('canvas');logo.width=768;logo.height=128;
+ const ctx=logo.getContext('2d');ctx.fillStyle=teal;ctx.fillRect(0,0,768,128);
+ ctx.fillStyle=white;ctx.textBaseline='middle';ctx.font='900 93px Arial';ctx.textAlign='center';ctx.fillText('ГАРАЖ',418,71);
+ ctx.save();ctx.translate(136,64);ctx.rotate(.72);ctx.fillStyle=mint;ctx.fillRect(-10,-26,20,81);
+ ctx.beginPath();ctx.arc(0,-24,28,0,pi*2);ctx.fill();ctx.fillStyle=teal;ctx.fillRect(-12,-58,24,36);ctx.restore();
+ const logoMap=new T.CanvasTexture(logo);logoMap.colorSpace=T.SRGBColorSpace;
+ const signMat=new T.MeshBasicMaterial({map:logoMap}),plane=new T.PlaneGeometry(6,.99);
+ const shops=atlas.garages.map(g=>{
+ const group=new T.Group();root.add(group);group.position.set(g.x,0,g.z);
+ group.rotation.y=g.axis?-g.side*pi/2:g.side>0?pi:0;
+ const signs=[];
+ for(const [x,y,z,yaw,scale] of [[0,4.49,2.72,0,1],[-6.34,4.51,0,-pi/2,.81],[6.34,4.51,0,pi/2,.81],[0,2.26,-1.99,0,.68]]){
+ const m=new T.Mesh(plane,signMat);m.position.set(x,y,z);m.scale.setScalar(scale);m.rotation.y=yaw;group.add(m);signs.push(m)
+ }
+ return {group,signs,g}
+ });
+ lit(0,.16,0,4.9,.038,.1,mint);save('scanner');
+ lit(0,0,0,.056,.083,.11,'#fff7ad');save('glint',220);
+ shape(shard,0,0,0,.13,.29,.05,'#b3edff',0,0,0,true);save('splinter',240);
+ function drawShops(pos,actors,time){
+ for(const {group,signs,g} of shops){
+ group.visible=near(g.x,g.z,pos,69);
+ if(!group.visible)continue;
+ const dx=cam.position.x-pos.x,dz=cam.position.z-pos.z;
+ const t=Math.max(0,Math.min(1,((g.x-pos.x)*dx+(g.z-pos.z)*dz)/(dx*dx+dz*dz||1)));
+ const lateral=(g.axis?cam.position.x-g.x:cam.position.z-g.z)*g.side;
+ const over=Math.abs(g.axis?pos.z+dz*t-g.z:pos.x+dx*t-g.x)<7.3;
+ const cut=over&&Math.abs(g.axis?pos.x+dx*t-g.x:pos.z+dz*t-g.z)<3.8;
+ const wall=!cut||lateral<1.28;
+ const yaw=group.rotation.y;
+ stamp('shopBase',g.x,0,g.z,yaw);
+ if(wall)stamp('shopWall',g.x,0,g.z,yaw);
+ if(!cut)stamp('shop',g.x,0,g.z,yaw);
+ signs.forEach((m,i)=>m.visible=i===3?wall:!cut);
+ }
+ for(const p of actors){
+ const c=p.auto;if(!c?.repair||c.driver!==p.id)continue;
+ const a=(3-c.repair)*6;
+ stamp('scanner',c.x,1.1+Math.sin(a),c.z,c.yaw+pi/2);
+ for(let i=0;i<16;i++){
+ const angle=i*2.4+a*.33;
+ stamp('glint',c.x+Math.sin(angle)*2.36,mod(a*.56+i*.31,2.4),c.z+Math.cos(angle)*2.36,angle)
+ }
+ }
+ }
  function vehicle(c,time){
  const {x,z,yaw,model,hp=100}=c;
  const age=time-(c.hit??-3),jolt=Math.max(0,1-age*3);
- stamp('car'+model,x,hp===0?-.17:0,z,yaw,1,hp===0?.082:.069*jolt*Math.sin(age*31));
- if(hp<85)stamp('scrape',x,0,z,yaw);
- if(!hp)stamp('wreck',x,0,z,yaw);
+ const drop=hp===0?-.17:0,pitch=hp===0?.082:.069*jolt*Math.sin(age*31);
+ if(c.panels)bentCar(c,drop,pitch);else stamp('car'+model,x,drop,z,yaw,1,pitch);
+ for(const k in c.panels){
+ const panel=c.panels[k],t=time-panel.broken;
+ if(!(t>=0&&t<.71))continue;
+ const side=+k>1,sign=+k===0||+k===3?1:-1;
+ for(let j=0;j<22;j++){
+ const angle=j*2.4,len=t*(2+j%7*.72),height=1.45+(1.4+j%5)*t-11*t*t;
+ if(height<=0)continue;
+ const dx=(side?sign:panel.pos)+Math.sin(angle)*len,dz=(side?panel.pos:sign*1.12)+Math.cos(angle)*len;
+ stamp('splinter',x+dx*Math.cos(yaw)+dz*Math.sin(yaw),height,z+dz*Math.cos(yaw)-dx*Math.sin(yaw),angle+t*9,1,t*15+j)
+ }
+ }
  if(hp>=65)return;
  const density=hp===0?10:hp<35?7:4;
  for(let i=0;i<density;i++){
@@ -243,6 +428,8 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  if(below)return;
  if(time<refresh||time-refresh>.12){refresh=time;renderer.shadowMap.needsUpdate=true}
  for(const group of templates.values())for(const mesh of group)mesh.count=0;
+ for(const d of damaged.values())d.group.visible=false;
+ drawShops(pos,actors,time);
  for(const p of actors){
  if(p.deck||p.x<0||p.caught||p.inside>=0)continue;
  if(p.auto){
@@ -316,6 +503,7 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  if(near(x,z,pos,38))
  react(p,x,z,p.axis?(dir>0?0:pi):dir*pi/2,p.model,p.size,(time*p.speed+p.phase)*4,1,p.axis,p.origin,p.origin+p.length,p.refuge,false,time,hazards)
  }
+ for(const [id,d] of damaged)if(!d.group.visible)discard(id,d);
  for(const group of templates.values())for(const mesh of group)if(mesh.count)mesh.instanceMatrix.needsUpdate=true;
  }
 }

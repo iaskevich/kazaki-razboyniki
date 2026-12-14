@@ -164,7 +164,7 @@ function buildAtlas(key){
  }
  sectors.push({x:0,y:0,w:W,h:11,data:track.join(''),place:9});
  for(let j=0;j<track.length;j++)a[area+j]=track[j];
- atlas={fleet:trafficPlan(rules.key),sectors,stops,gates,labels,index,road,width:W,height:H};
+ atlas={garages:serviceBays(),fleet:trafficPlan(rules.key),sectors,stops,gates,labels,index,road,width:W,height:H};
  return a.join('')
 }
 function underground(p){return !!atlas&&p.deck===1&&p.y<11*S}
@@ -271,6 +271,50 @@ function nearbyCar(p){
  }
  return best
 }
+// One drive-through bay per block, parallel to the road. The longer apron
+// lets cars merge back into the traffic lane from either direction.
+function serviceBays(){
+ const bays=[];
+ for(let axis=0;axis<2;axis++)for(let row=0;row<4;row++)for(let i=0;i<3;i++){
+ const side=(row+i)%2?-1:1,lane=9+row*(axis?123:87),along=9+(i+.5)*(axis?87:123);
+ bays.push({axis,side,x:axis?lane+side*6.45:along,z:axis?along:lane+side*6.45})
+ }
+ return bays
+}
+function inBay(g,x,z,apron=false){
+ const a=Math.abs(g.axis?g.z-z:g.x-x),b=Math.abs(g.axis?g.x-x:g.z-z);
+ return apron?a<15&&b<2.32:a<4.65&&b<1.98
+}
+function garageAt(c){return atlas.garages.find(g=>inBay(g,c.x,c.z))}
+function repairStep(p,a,dt){
+ const c=p.auto;
+ if(!c.repair)return;
+ if(Math.hypot(a.x,a.y)>.2||Math.abs(c.v)>.15||!garageAt(c)){
+ c.repair=0;return
+ }
+ c.v=0;c.repair=Math.max(0,c.repair-dt);
+ if(!c.repair){
+ c.hp=100;delete c.panels;delete c.hit;delete c.stun;
+ c.fixed=round.transit;effect('service',p,1.8,36,'Ремонт завершён')
+ }
+}
+// Panels are ordered front, rear, left, right in car-local coordinates.
+// Record the point along each panel, accumulated crush and first glass failure.
+function impactPanels(c,contact,damage){
+ const dx=contact.x-c.x,dz=contact.z-c.z,s=Math.sin(c.yaw),k=Math.cos(c.yaw);
+ const x=dx*k-dz*s,z=dx*s+dz*k;
+ const end=Math.abs(z)>1.72&&Math.abs(z)>Math.abs(x)*1.68;
+ const index=end?(z>0?0:1):(x<0?2:3),limit=end?.87:1.85;
+ const at=Math.max(-limit,Math.min(limit,end?x:z));
+ const panels={...c.panels},prev=panels[index],depth=Math.min(64,(prev?.depth||0)+damage);
+ const pos=prev?(prev.pos*prev.depth+at*damage)/(prev.depth+damage):at;
+ panels[index]={pos:Math.round(pos*100)/100,depth};
+ if(depth>=22){
+ panels[index].broken=prev?.broken??round.transit;
+ if(prev?.broken==null)effect('glass',{x:contact.x*16,y:contact.z*16},.68,0)
+ }
+ return panels
+}
 const capacity=4;
 function crew(c){return all.filter(a=>a.auto?.id===c.id)}
 function human(a){return net?members.has(a.id):a===player}
@@ -295,16 +339,16 @@ function boardCar(p,c){
  if(!c||c.hp===0||p.auto||round.cars[c.id]===true)return;
  const {id,x,z,yaw,model}=c;
  round.cars={...round.cars,[id]:true};
- sit(p,{id,x,z,yaw,model,v:0,horn:0,driver:p.id,hp:c.hp??100,hit:c.hit})
+ sit(p,{id,x,z,yaw,model,v:0,horn:0,driver:p.id,hp:c.hp??100,hit:c.hit,panels:c.panels})
 }
 function leaveCar(p){
  const c=p.auto;if(!c)return;
  if(!isRider(p)){
  const next=crew(c).find(q=>q!==p);
  if(next){
- c.driver=next.id;c.v=c.horn=c.request=0;c.chasing=c.cutting=false;
+ c.driver=next.id;c.v=c.horn=c.request=c.repair=0;c.chasing=c.cutting=false;
  next.interact=.55;syncRiders(c)
- }else round.cars={...round.cars,[c.id]:{id:c.id,x:c.x,z:c.z,yaw:c.yaw,model:c.model,v:0,hp:c.hp,hit:c.hit}}
+ }else round.cars={...round.cars,[c.id]:{id:c.id,x:c.x,z:c.z,yaw:c.yaw,model:c.model,v:0,hp:c.hp,hit:c.hit,panels:c.panels}}
  }
  p.auto=null;p.engineTrail=null;p.interact=.55;p.moving=false;p.motor=null;p.search=null;p.footUntil=round.transit+5;
  const dx=Math.cos(c.yaw)*34,dy=-Math.sin(c.yaw)*34;
@@ -343,14 +387,15 @@ function carContact(c,o,x,z,yaw){
  const damage=Math.min(85,Math.max(1,Math.round((closing-1.5)*2.8)));
  const impulse=closing*.68;
  function hit(body,delta){
- const hp=Math.max(0,(body.hp??100)-damage);
+ if(body.hp===0)return;
+ const hp=Math.max(0,(body.hp??100)-damage),panels=impactPanels(body,best,damage);
  if(body.driver!=null){
- body.hp=hp;body.hit=now;body.v=hp?Math.max(-6,Math.min(10,(body.v+delta)*.62)):0;
+ body.hp=hp;body.hit=now;body.panels=panels;body.repair=0;body.v=hp?Math.max(-6,Math.min(10,(body.v+delta)*.62)):0;
  body.stun=now+Math.min(.55,.08+closing*.015)
  }else if(body.hp!==0){
  const {id,model,x,z,yaw}=body;
  // An impacted traffic car leaves its timetable and becomes a real parked car.
- const stopped={id,model,x,z,yaw,v:0,hp,hit:now};
+ const stopped={id,model,x,z,yaw,v:0,hp,hit:now,panels};
  if(body.route){
  const {axis,lane,dir}=body.route;
  stopped.slideAxis=axis?'x':'z';
@@ -391,6 +436,7 @@ function driveCar(p,a,dt){
  const steer=clamp(a.x),gas=-clamp(a.y);
  c.horn=Math.max(0,c.horn-dt);
  if(c.hp===0)return;
+ repairStep(p,a,dt);
  if(Math.abs(c.v)>1&&!heard(p))p.engineTrail={x:c.x,z:c.z,until:round.transit+6};
  const stunned=c.stun>round.transit;
  const goal=stunned?c.v:a.sprint?0:gas*(gas<0?6:c.hp<35?11.5:17);
@@ -402,8 +448,20 @@ function driveCar(p,a,dt){
  const correction=Math.round(c.yaw/(Math.PI/2))*Math.PI/2-c.yaw;
  const align=!steer&&Math.abs(correction)<.35?correction*Math.min(5,Math.abs(c.v)):0;
  const turn=(align-steer*Math.sign(c.v)*Math.min(2.35,Math.abs(c.v)*.43))*dt/n;
- const yaw=c.yaw+turn,x=c.x+Math.sin(yaw)*c.v*dt/n,z=c.z+Math.cos(yaw)*c.v*dt/n;
- const onRoad=(x,z)=>x>2&&x<W*3-2&&z>2&&z<H*3-2&&atlas.road(x/3,z/3)===2;
+ const yaw=c.yaw+turn;
+ let x=c.x+Math.sin(yaw)*c.v*dt/n,z=c.z+Math.cos(yaw)*c.v*dt/n;
+ // Guide straight departures down the tapered apron. Steering always overrides it.
+ if(!steer&&atlas.road(x/3,z/3)!==2){
+ const bay=atlas.garages.find(g=>inBay(g,c.x,c.z,true));
+ if(bay){
+ const u=bay.axis?z-bay.z:x-bay.x,along=bay.axis?Math.cos(yaw):Math.sin(yaw);
+ if(Math.abs(u)>4&&u*along*c.v>0&&Math.abs(along)>.94){
+ const shift=bay.side*Math.abs(c.v)*dt/n*.53;
+ if(bay.axis)x-=shift;else z-=shift
+ }
+ }
+ }
+ const onRoad=(x,z)=>x>2&&x<W*3-2&&z>2&&z<H*3-2&&(atlas.road(x/3,z/3)===2||atlas.garages.some(g=>inBay(g,x,z,true)));
  if(!onRoad(x,z)||![-1.75,1.75].every(d=>onRoad(x+d*Math.sin(yaw),z+d*Math.cos(yaw)))){c.v=0;break}
  if(all.some(q=>q.auto&&!isRider(q)&&carContact(c,q.auto,x,z,yaw))||atlas.fleet(round,all).some(base=>{
  const other=round.cars[base.id]??base;
@@ -611,13 +669,20 @@ function prep(plan){
  if(!Object.hasOwn(modes,rules.kind))rules.kind='classic';
  radioLines=[];$('comms').textContent=$('compass').textContent=$('phrase').value='';elapsed=0;command='';vision=false;effects=[];objects=[];uid=0;lastStep=0;lastBeat=0;
 }
-function nearestFree(x,y,used=[],deck=0){
+function nearestFree(x,y,used=[],deck=0,reserved=null){
  let best=-1,score=Infinity;
- for(const n of floor){if(atlas&&(atlas.gates.has(n)||n>=W*H&&n<W*(H+11)))continue;if(mall&&(deckOf(n)!==deck||stairs.has(n)||reverseStairs.has(n)))continue;const d=(X(n)-x)**2+(Y(n)-y)**2;if(d<score&&!used.includes(n)&&!('UVP0123'.includes(map[n]))){best=n;score=d}}
+ for(const n of floor){if(atlas&&(atlas.gates.has(n)||n>=W*H&&n<W*(H+11)))continue;if(mall&&(deckOf(n)!==deck||stairs.has(n)||reverseStairs.has(n)))continue;const d=(X(n)-x)**2+(Y(n)-y)**2;if(d<score&&!reserved?.has(n)&&!used.includes(n)&&!('UVP0123'.includes(map[n]))){best=n;score=d}}
  return best
 }
 function populate(side){
  const used=[base,...(atlas?.gates.keys()||[])],slots=[];
+ // Leave the workshop and its entrances clear of pickups and hiding spots.
+ const reserved=new Set();
+ if(atlas)for(const g of atlas.garages){
+ for(let x=Math.floor(g.x/3)-6;x<=Math.ceil(g.x/3)+6;x++)
+ for(let z=Math.floor(g.z/3)-6;z<=Math.ceil(g.z/3)+6;z++)
+ if(x>=0&&z>=0&&x<W&&z<H&&inBay(g,x*3+1.5,z*3+1.5,true))reserved.add(z*W+x)
+ }
  platforms=[];
  if(rules.place===9)for(let i=0;i<map.length;i++)if(map[i]==='P'&&(i%W-(W>>1))%24===0)platforms.push(i);
  const {kind,diff}=rules;
@@ -629,7 +694,7 @@ function populate(side){
  function put(type,x,y,group=0){
  const upstairs=['key','gem'].includes(type)?objects.length===1:type==='power'||(y>.65&&type!=='tunnel');
  const deck=mall&&upstairs?1:0;
- const n=nearestFree(x*w,y*h,used,deck);used.push(n);let obj={...point(n),type,group,id:objects.length};objects.push(obj);return obj
+ const n=nearestFree(x*w,y*h,used,deck,reserved);used.push(n);let obj={...point(n),type,group,id:objects.length};objects.push(obj);return obj
  }
  for(let i=0;i<5;i++){
  const blue=blueIds[i],r=redIds[i],n=atlas?nearestFree((82.5+(i%2)*.6)*S,(40.5+Math.floor(i/2)*2)*S,used):nearestFree(jpos.x+[-48,48,0,-48,48][i],jpos.y+[0,0,-48,48,48][i],used);
@@ -686,7 +751,7 @@ function populate(side){
  warp(player,point(rules.startAt===9?stop.exit:stop.entrance))
  }
  yaw=atlas&&!red?-.38:player.y<jpos.y&&red?Math.PI:0;
- $('hint').textContent=({10:'F у стоящей машины — за руль или в салон к товарищу. WASD — ехать, Shift — тормоз, 1 — сигнал. Для выхода остановись и нажми F. Иди к знаку М и нажми F. На жёлтой полосе нажми F при открытых дверях. Выбери район кнопкой или клавишами 1–9. Клавиша M или нажатие на мини-карту откроет схему.',4:'Входи в классы через открытые двери. ',7:'Подойди к эскалатору и нажми F или шагни вперёд. ',9:'Подойди к жёлтой метке на платформе и нажми F, когда поезд остановится. Выбери выход кнопкой или клавишами 1–3. '}[rules.place]||'')+modes[kind][1];
+ $('hint').textContent=({10:'Гаражи отмечены ключом. В гараже остановись и нажми 4 для ремонта. F у стоящей машины — за руль или в салон к товарищу. WASD — ехать, Shift — тормоз, 1 — сигнал. Для выхода остановись и нажми F. Иди к знаку М и нажми F. На жёлтой полосе нажми F при открытых дверях. Выбери район кнопкой или клавишами 1–9. Клавиша M или нажатие на мини-карту откроет схему.',4:'Входи в классы через открытые двери. ',7:'Подойди к эскалатору и нажми F или шагни вперёд. ',9:'Подойди к жёлтой метке на платформе и нажми F, когда поезд остановится. Выбери выход кнопкой или клавишами 1–3. '}[rules.place]||'')+modes[kind][1];
  $('results').replaceChildren();$('again').disabled=false;$('endExit').hidden=true;
 }
 function regroup(){cops=all.filter(a=>!a.r);gang=all.filter(a=>a.r)}
@@ -778,6 +843,11 @@ function action(p,key){
  if(key==='use'&&!p.interact&&Math.abs(p.auto.v)<1)return leaveCar(p);
  if(isRider(p)){
  if(key==='b')p.auto.request=round.transit+4;
+ return
+ }
+ if(key==='d'){
+ const c=p.auto;
+ if(!c.repair&&c.hp>0&&c.hp<100&&Math.abs(c.v)<1&&garageAt(c)){c.v=0;c.repair=3}
  return
  }
  if(key==='b')p.auto.v=0;
@@ -1493,8 +1563,10 @@ function tone(hz,len,vol,pan=0,to=50){
  o.connect(amp).connect(side).connect(audio.destination);o.start(t);o.stop(t+len)
 }
 const horns=new Map();
-let lastImpact;
+let lastImpact,lastGlass;
 function soundscape(){
+ const glass=effects.find(e=>e.type==='glass'&&e.life>.38&&!player.deck&&dist(e,player)<350);
+ if(glass&&glass.id!==lastGlass){lastGlass=glass.id;for(const f of [1500,2620,3360,4980])tone(f,.21,.036,0,f*.45)}
  const impact=effects.find(e=>e.type==='crash'&&e.life>.42&&!player.deck&&dist(e,player)<420);
  if(impact&&impact!==lastImpact&&lastImpact?.id!==impact.id){
  lastImpact=impact;tone(155,.38,.19,0,33);tone(730,.13,.09,0,77)
@@ -1523,10 +1595,37 @@ function pins(){
  return out.concat(effects.filter(e=>e.team==null||e.team===player.r))
 }
 const glyphs={key:'⚿',gem:'◆',exit:'→',bank:'★',power:'ϟ',tunnel:'↔',call:'!',stone:'?',pulse:'○',smoke:'●'};
+function wrench(g,x,y,r){
+ g.save();g.translate(x,y);
+ g.fillStyle='#0a5256';g.strokeStyle='#74ffe0';g.lineWidth=r*.14;
+ g.beginPath();g.roundRect(-r,-r,2*r,2*r,.4*r);g.fill();g.stroke();
+ g.rotate(Math.PI*.24);g.fillStyle='#e3fff5';g.fillRect(-r*.14,-r*.35,r*.28,r*1.08);
+ g.beginPath();g.arc(0,-r*.37,r*.37,0,Math.PI*2);g.fill();
+ g.fillStyle='#0a5256';g.fillRect(-r*.16,-r*.78,r*.32,r*.46);g.restore()
+}
+function garageMap(g){
+ g.fillStyle='#111d31';g.fillRect(0,0,384,384);
+ g.fillStyle='#8ffadd';g.font='900 19px Arial';g.fillText('ГАРАЖИ ГОРОДА',192,25);
+ for(let i=0;i<4;i++){
+ g.fillStyle='#54617a';g.fillRect(18,57+i*87,348,9);g.fillRect(18+i*113,57,9,270)
+ }
+ for(const s of atlas.sectors.slice(0,9)){
+ const x=22.5+113*(s.x*3+52.5-9)/123,y=61.5+(s.y*3+34.5-9);
+ g.fillStyle='#fef5db';g.font='bold 13px Arial';g.fillText(atlas.labels[s.place],x,y,91)
+ }
+ for(const b of atlas.garages)wrench(g,22.5+113*(b.x-9)/123,61.5+b.z-9,10);
+ const c=player.auto;
+ g.save();g.translate(22.5+113*(c.x-9)/123,61.5+c.z-9);g.rotate(-c.yaw);
+ g.fillStyle='#ffe066';g.strokeStyle='#10182a';g.lineWidth=2;
+ g.beginPath();g.moveTo(0,12);g.lineTo(9,-9);g.lineTo(0,-5);g.lineTo(-9,-9);g.closePath();g.fill();g.stroke();g.restore();
+ g.fillStyle='#e9fff5';g.font='bold 14px Arial';g.fillText('Остановись в гараже и нажми 4',192,351);
+ g.font='12px Arial';g.fillText('М или нажатие на карту — свернуть',192,371)
+}
 function drawCityPlan(){
  const g=mg;
  g.fillStyle='#101c32';g.fillRect(0,0,384,384);
  g.textAlign='center';g.textBaseline='middle';
+ if(player.auto)return garageMap(g);
  g.fillStyle='#fef6d7';g.font='900 17px Arial';g.fillText('ВЕСЬ ГОРОД   /   КОЛЬЦЕВАЯ',192,21);
  const coords=st=>[70+122*Math.floor((st.entrance%W)/43),84+100*Math.floor(st.entrance/(31*W))];
  const active=district(player);
@@ -1556,6 +1655,7 @@ function drawCityPlan(){
 }
 function cityMini(){
  const g=mg,below=underground(player);
+ if(!below)for(const b of atlas.garages)wrench(g,b.x*16/3,b.z*16/3,19);
  if(below){
  g.fillStyle='#253955';g.fillRect(0,0,W*16,H*16);
  g.fillStyle='#55778d';g.fillRect(0,0,W*16,176);
@@ -1634,6 +1734,12 @@ function liveUI(){
  const angle=Math.atan2(goal.x-player.x,player.y-goal.y)+(yaw),dir='↑↗→↘↓↙←↖'[(Math.round(angle*4/Math.PI)+8)%8];
  guide=dir+' '+(label||({base:'Штаб',gem:'Кристалл',key:'Ключ',bank:'Тайник',exit:'Ворота'})[goal.type])+' · '+Math.round(dist(goal,player)/16)+' м'
  }
+ if(player.auto&&player.auto.hp<100){
+ const c=player.auto,d=g=>Math.hypot(g.x-c.x,g.z-c.z);
+ const g=atlas.garages.reduce((a,b)=>d(a)<d(b)?a:b);
+ const angle=Math.atan2(g.x-c.x,c.z-g.z)+yaw+(rearView?Math.PI:0);
+ guide=garageAt(c)?'Гараж · бесплатный ремонт':'↑↗→↘↓↙←↖'[(Math.round(angle*4/Math.PI)+8)%8]+' Гараж · '+Math.round(d(g))+' м · М'
+ }
  if($('compass').textContent!==guide)$('compass').textContent=guide;
  const o=context(player);
  $('actuse').textContent='F · '+(o?(o.type==='door'?['В дом','В избу','В кафе','В здание','В класс','В павильон','В цех','В магазин','В домик','В вагон'][district(player)]:verbs[o.type]):'Действие');$('actuse').disabled=!o||player.interact>0;
@@ -1654,7 +1760,8 @@ function liveUI(){
  $('acta').textContent='1 · Сигнал';$('acta').disabled=player.auto.horn>0;
  $('actb').textContent=isRider(player)?'2 · Попросить остановку':'2 · Стоп';$('actb').disabled=false;
  $('actc').textContent=rearView?'3 · Вперёд':'3 · Оглянуться';$('actc').disabled=false;
- $('actd').disabled=true;
+ $('actd').textContent=player.auto.repair?'Ремонт…':'4 · Ремонт';
+ $('actd').disabled=!!player.auto.repair||!stopped||player.auto.hp===100||!garageAt(player.auto);
  }
  $('ticker').textContent=player.auto?(matchMedia('(pointer: coarse)').matches?'Веди пальцем слева · Газ и руль':'W/S · Газ / назад　A/D · Руль　Shift · Тормоз'):round.reportTime>0?round.report:ping?ping.txt:'';
  if(player.auto){
@@ -1671,6 +1778,9 @@ function liveUI(){
  const c=player.auto;
  $('state').style.backgroundImage='linear-gradient(to right,'+(c.hp<35?'#ee594e':c.hp<65?'#ffb94c':'#54d9ac')+' '+c.hp+'%,#39394a '+c.hp+'%)';
  $('state').style.backgroundSize='100% 3px';$('state').style.backgroundRepeat='no-repeat';$('state').style.backgroundPosition='bottom';
+ if(garageAt(c)&&c.hp<100&&!isRider(player))$('ticker').textContent=Math.abs(c.v)>=1?'Остановись в гараже':'4 · Починить машину за 3 с';
+ if(c.repair)$('ticker').textContent='Ремонт · '+Math.ceil(100*(1-c.repair/3))+'%';
+ if(round.transit-c.fixed<2)$('ticker').textContent='Машина как новая';
  if(round.transit-c.hit<.8)$('ticker').textContent='Удар · Осталось '+c.hp+'% прочности';
  $('state').style.color=c.hp<35?'#ff8970':c.hp<65?'#ffd162':'#fff2c5'
  }
@@ -1686,7 +1796,7 @@ function render(dt){
  if(below&&player.trip&&!wasRiding)overview=false;
  wasBelow=below;wasRiding=!!player?.trip;
  if(!player?.auto)rearView=false;
- liveUI();if(mode==='city')window.townHUD?.();else for(const k of 'abcd')$('act'+k).hidden=!!player?.auto&&(k==='d'||k==='a'&&isRider(player));
+ liveUI();if(mode==='city')window.townHUD?.();else for(const k of 'abcd')$('act'+k).hidden=!!player?.auto&&((k==='d'||k==='a')&&isRider(player));
  if(active()&&player.auto){
  const delta=player.auto.yaw+Math.PI-yaw;
  yaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*12))
