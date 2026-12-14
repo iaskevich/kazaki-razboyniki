@@ -37,7 +37,8 @@ if(srv)for(let j=0;j<9;j++){
  extra.push(ws);await new Promise(resolve=>{ws.on('open',()=>ws.send(JSON.stringify({type:'join',code:link.split('#')[1]})));ws.once('message',s=>{assert.equal(JSON.parse(s).type,j===8?'busy':'guest');resolve()})})
 }
 await p.waitForFunction(n=>members.size===n,srv?10:2);
-await p.selectOption('#size','large');await p.click('#start');await g.waitForFunction(()=>mode==='guest'&&time<round.total);
+assert.equal(await p.locator('#size').count(),0);await p.click('#start');await g.waitForFunction(()=>mode==='guest'&&time<round.total);
+assert.equal(await p.evaluate(()=>atlas.stops.length),9);
 assert.deepEqual(await p.evaluate(()=>[map,objects.filter(o=>o.type!=='gem').map(o=>o.n)]),await g.evaluate(()=>[map,objects.filter(o=>o.type!=='gem').map(o=>o.n)]));
 await g.click('#acta');await p.waitForFunction(()=>all[1].flash>0);
 await g.click('#call');await g.fill('#phrase','team message');await g.press('#phrase','Enter');await p.waitForFunction(()=>document.getElementById('comms').textContent.includes('team message'));await g.click('#call');await g.click('#calls > button:first-of-type');await p.waitForFunction(()=>all[1].emote>0);

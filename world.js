@@ -1,3 +1,4 @@
+import {streets} from './streets.js';
 import {makePlace} from './places.js';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
@@ -120,10 +121,12 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  }
   const large=W>=80;
  const atlas=settings.atlas,cache=new Map();
+ const drawTraffic=atlas&&streets({scene,ground,atlas,settings,box,ball,shape,flush,cylinder,renderer,cam});
  const drawPlace=atlas?drawAtlas:themed?makePlace({scene,cam,layout,W,H,settings,box,ball,shape,flush,cylinder,cone,orb,lit,ground,sun,renderer,rim}):null;
  let current=null;
  function drawAtlas(pos,match,clock,room,railway,player){
  const under=current.place===9;
+ drawTraffic(pos,match.transit,under);
  for(const [s,v] of cache)v.group.visible=false;
  for(const s of atlas.sectors){
  if((s.place===9)!==under)continue;
@@ -372,7 +375,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  }
  const landmark=new T.Group();scene.add(landmark);
  if(hub||festival||atlas){
- const wz=atlas?52.5*3:hub?-5:cz-23,wx=atlas?87*3:cx+5;landmark.position.set(wx,hub?8:10,wz);
+ const fair=atlas?.sectors.find(s=>s.place===5);
+ const wz=fair?(fair.y+5)*3:hub?-5:cz-23,wx=fair?(fair.x+17)*3:cx+5;landmark.position.set(wx,hub?8:10,wz);
  const rim=new T.Mesh(new T.TorusGeometry(6,.14,8,48),new T.MeshBasicMaterial({color:0xffbd53}));landmark.add(rim);
  for(let i=0;i<12;i++){
  const a=i*Math.PI/6;box(0,0,0,.1,12,.1,'#ffdd85',0,0,a);
@@ -559,10 +563,10 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  let quality=1,slowFrames=0,fastFrames=0,wasMenu;
  function draw({railway,all,player,marks,clock,dt,yaw,active,visible,seats,wide,inShade,menu,time,tilt,lean=0,round,rules,objects,effects,tints}){
  if(atlas){
- const place=player.deck&&player.y<528?9:Math.floor(player.y/(23*48))*3+Math.floor(player.x/(35*48));
+ const place=player.deck&&player.y<528?9:atlas.index(player.x/48,player.y/48);
  current=atlas.sectors[place]||atlas.sectors[4];
- insideVenue=[4,6,7,9].includes(current.place);
- landmark.visible=current.place===5;perimeter.visible=current.place!==9
+ insideVenue=place===9||(!atlas.road(player.x/48,player.y/48)&&[4,6,7].includes(current.place));
+ landmark.visible=place!==9;perimeter.visible=current.place!==9
  }
  const w=canvas.clientWidth,h=canvas.clientHeight;
  if(!h||!w)return;

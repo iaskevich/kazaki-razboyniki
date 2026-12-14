@@ -17,15 +17,15 @@ return p
 try{
 const a=await make(!process.env.FAST),g=await make(false);
 const shot=async n=>{if(!process.env.FAST)await a.screenshot()};
-await shot('menu');await a.click('#season');await shot('season');await a.click('#tabs button:last-child');await a.click('#panel canvas');await a.click('#panel > .chosen');
+await shot('menu');await a.click('#season');await shot('season');await a.click('#tabs button:last-child');await a.click('#panel canvas');await a.click('#panel > .chosen');await a.waitForFunction(()=>elapsed>.1);await a.click('#home');
 console.log(await a.evaluate(async()=>{const x=await cloud.town({});return [x.u.points,x.days]}));
 await a.click('#city');await g.click('#city');await a.waitForFunction(()=>mode==='city'&&seats.length===2);
 await shot('town');await g.keyboard.press('g');await a.waitForFunction(()=>all.some(p=>p.dance));console.log('hub ok');
 await a.click('#home');await g.click('#home');
 if(!process.env.FAST){
-for(const size of ['metro','capital','region']){
-console.log(await a.evaluate(size=>{const t=performance.now();setup(true,{size,key:57,diff:2,kind:'heist',place:3,weather:1});render(.01);return [W,floor.length,performance.now()-t]},size));
-await a.waitForFunction(()=>elapsed>.25);if(size==='region')await shot('big')
+{
+console.log(await a.evaluate(()=>{const t=performance.now();setup(true,{size:'medium',key:57,diff:2,kind:'heist',place:10,weather:1});render(.01);return [W,floor.length,performance.now()-t]}));
+await a.waitForFunction(()=>elapsed>.25);await shot('big')
 }
 await a.click('#home');
 }

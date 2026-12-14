@@ -35,7 +35,7 @@ function page(i){
  const n=profile.today===today()?profile.daily||0:0;
  text('p','Сегодня · '+n+' из 3　/　Сыграй матч, победи и набери 200 очков за раунд. За каждое новое задание +30 монет.');
  text('h3','Испытание дня · '+zones[today()%10]);text('p','Одинаковая карта для всех на сутки. Доставь три кристалла на сложности «Эксперт».');
- btn('Играть сегодня',()=>play({size:'large',kind:'heist',key:today(),daily:true,place:today()%10,diff:2,weather:today()%4},true),panel,true);
+ btn('Играть сегодня',()=>play({size:'large',kind:'heist',key:today(),daily:true,place:10,startAt:today()%10,diff:2,weather:today()%4},true),panel,true);
  btn('Город',()=>openArena('city'));btn('Открытый матч',()=>openArena('quick'));
  text('h3','Последние игры');for(const row of profile.history||[])text('p',row);
  if(!profile.history?.length)text('p','Здесь появятся результаты твоих матчей.');
@@ -46,7 +46,7 @@ function page(i){
  }else if(i===2){
  story.forEach(([name,desc,kind,place,r],j)=>{
  text('h3',(j+1)+' · '+name+'　'+zones[place]);text('p',desc);
- const b=btn(j<(profile.chapter||0)?'Пройти снова':'Начать',()=>play({size:'small',kind,place,key:78+j,diff:Math.floor(j/2),chapter:j,weather:j%4},r),panel,j===(profile.chapter||0));b.disabled=j>(profile.chapter||0)
+ const b=btn(j<(profile.chapter||0)?'Пройти снова':'Начать',()=>play({size:'medium',kind,place:10,startAt:place,key:78+j,diff:Math.floor(j/2),chapter:j,weather:j%4},r),panel,j===(profile.chapter||0));b.disabled=j>(profile.chapter||0)
  })
  }else if(i===6)editor();
  else if(!cloud.current()){text('p','Для этого раздела нужен аккаунт.');btn('Войти',login)}
@@ -89,20 +89,19 @@ async function refresh(cmd={},k=version){
 function editor(){
  let grid=Array.from({length:459},()=>'.'),brush='T';
  try{const s=localStorage.getItem('yardMap');if(/^[.TBf]{459}$/.test(s))grid=[...s]}catch{}
- text('p','27 × 17 · Рисуй по клеткам. Центр и углы оставь для старта. Сохранённая карта доступна в одиночной игре и закрытой комнате.');
+ text('p','27 × 17 · Рисуй по клеткам. Центр и углы оставь для старта. При запуске тренировки район сохранится на этом устройстве.');
  const palette=text('div','');
  for(const [k,t] of [['T','Дерево'],['B','Куст'],['f','Забор'],['.','Ластик']])btn(t,e=>{brush=k;for(const b of palette.children)b.classList.toggle('chosen',b===e.target)},palette,k===brush);
  const c=text('canvas','');c.width=540;c.height=340;const ctx=c.getContext('2d');
  const locked=n=>Math.abs(n%27-13)<3&&Math.abs(Math.floor(n/27)-8)<2||n%27<2||n%27>24||n<54||n>=405;
  const draw=()=>grid.forEach((v,n)=>{ctx.fillStyle=locked(n)?'#e8b05f':({'.':'#64876b',T:'#113e36',B:'#89da6b',f:'#955336'})[v];ctx.fillRect(n%27*20,Math.floor(n/27)*20,19,19)});
  draw();c.onpointerdown=c.onpointermove=e=>{if(!e.buttons)return;const r=c.getBoundingClientRect(),n=Math.floor((e.clientX-r.left)/r.width*27)+27*Math.floor((e.clientY-r.top)/r.height*17);if(!locked(n)){grid[n]=brush;draw()}};
- btn('Применить',()=>{
+ btn('Испытать свой район',()=>{
  const free=n=>['.','B'].includes(grid[n]),q=new Set([229]);for(const n of q)for(const a of [n-1,n+1,n-27,n+27])if(free(a)&&Math.abs(a%27-n%27)<2)q.add(a);
  if(q.size!==grid.filter((_,n)=>free(n)).length)return tip('Открой проходы к изолированным клеткам');
  window.customMap=grid.join('');try{localStorage.setItem('yardMap',window.customMap)}catch{}
- $('size').value='small';if($('place').value==='10')$('place').value='0';$('size').options[0].textContent='Мой район';atlas.close()
+ play({size:'small',place:0,custom:grid.join(''),kind:$('kind').value,weather:+$('weather').value,diff:+$('diff').value,key:17},false)
  },panel,true);
- btn('Вернуть случайные карты',()=>{window.customMap=null;$('size').options[0].textContent='Район · 27 × 17';atlas.close()});
 }
 window.afterGame=(won,me)=>{
  if(profile.today!==today()){profile.today=today();profile.streak=0}
@@ -130,8 +129,8 @@ function openArena(type,name){
  if(!login())return;
  atlas.close();if(net||mode==='city')leave();
  const party=partyKey;partyKey='';const ws=channel=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/party');
- ws.watch=type==='watch';$('ballots').replaceChildren();$('queue').showModal();$('counter').textContent='Подключение…';
- if(type==='quick')zones.forEach((z,i)=>btn(z,e=>{window.arenaSend({type:'voteMap',vote:i});for(const b of $('ballots').children)b.classList.toggle('chosen',b===e.target)},$('ballots'),!i));
+ ws.watch=type==='watch';$('queue').showModal();$('counter').textContent='Подключение…';
+
  ws.onopen=()=>ws.send(JSON.stringify({type:'arena',channel:type,party,job:profile.job||0,name}));
  ws.onclose=()=>{if(channel===ws)leave('Соединение с городом закрыто')};
  ws.onmessage=e=>{

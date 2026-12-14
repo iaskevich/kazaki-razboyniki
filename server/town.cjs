@@ -76,8 +76,8 @@ module.exports=function(db,srv,send){
  if(team.length<group.length)continue;
  for(const a of group){waiting.splice(waiting.indexOf(a),1);party.push(a);choices.push(team.shift())}
  }
- const votes=Array.from({length:11},(_,i)=>i).map(place=>({place,n:party.filter(p=>p.vote===place).length})).sort((a,b)=>b.n-a.n);
- const plan={size:'medium',kind:['heist','escape','night','classic'][randomInt(4)],diff:1,place:votes[0].place,weather:randomInt(4),key:randomInt(2147483647),public:true};
+
+ const plan={size:'medium',kind:['heist','escape','night','classic'][randomInt(4)],diff:1,place:10,weather:randomInt(4),key:randomInt(2147483647),public:true};
  const game={members,plan,ticks:0,watch:new Set()};matches.add(game);
  party.forEach((p,i)=>{p.id=choices[i];p.game=game;members.set(p.id,p);send(p.conn,{type:'start',id:p.id,plan})});
  game.sim=engine(plan,members,(ws,d)=>{send(ws,d);for(const w of game.watch)if(w.target===ws)send(w,d)},d=>finish(game,d))
@@ -86,7 +86,7 @@ module.exports=function(db,srv,send){
  const u=id&&info(id);
  if(!u){send(ws,{type:'problem',msg:'Войди в аккаунт на основном сайте'});return}
  if(live.has(id)){send(ws,{type:'problem',msg:'Уже играешь в другой вкладке'});return}
- const p={party:typeof d.party==='string'&&/^[a-f0-9]{24}$/.test(d.party)?d.party:null,conn:ws,uid:id,profile:{name:u.name,job:[0,1,2,3,4].includes(d.job)?d.job:0},at:now(),vote:0};
+ const p={party:typeof d.party==='string'&&/^[a-f0-9]{24}$/.test(d.party)?d.party:null,conn:ws,uid:id,profile:{name:u.name,job:[0,1,2,3,4].includes(d.job)?d.job:0},at:now()};
  const skin=JSON.parse(one('SELECT profile FROM users WHERE id=?',id).profile);Object.assign(p.profile,{tint:skin.tint,look:skin.look,badge:u.points>=100});
  if(d.channel==='city'){
  let room=lobbies.find(r=>r.size<10);if(!room){room=new Map();lobbies.push(room)}
@@ -103,7 +103,7 @@ module.exports=function(db,srv,send){
  if(p.game){p.game.sim.drop(p.id);for(const w of p.game.watch)if(w.target===ws)send(w,{type:'done'});if(!p.game.members.size)matches.delete(p.game)}
  });
  return m=>{
- if(m.type==='voteMap'&&Number.isInteger(m.vote)&&m.vote>=0&&m.vote<11)p.vote=m.vote;
+
  if(p.room&&m.type==='walk'&&Number.isFinite(m.x)&&Number.isFinite(m.y)){p.x=Math.max(12,Math.min(900,m.x));p.y=Math.max(14,Math.min(515,m.y));p.dance=+!!m.dance;p.ride=[1,2,3].includes(m.ride)?m.ride:0;p.jump=m.jump>0?.3:0}
  if((m.type==='chat'||m.type==='radio')&&now()-(p.lastChat||0)>900){
  p.lastChat=now();const line=u.name+' · '+String(m.msg||'').replace(/[<>\x00-\x1f]/g,'').slice(0,90);

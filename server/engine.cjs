@@ -70,7 +70,7 @@ function loadPlan(plan){
  if(!plan||!Object.hasOwn(sizes,plan.size)||!Number.isInteger(plan.key))plan={size:'classic',key:0};
  const name=plan.size,id=name+'-'+(plan.key>>>0)+'-'+rules.place+'-'+rules.weather+'-'+rules.kind+'-'+(rules.base||0);
  if(id===planKey&&!rules.custom&&!planKey.includes('edit'))return;
- planKey=id+(rules.custom?'edit':'');planName=name;atlas=null;[W,H]=rules.place===10?[105,69]:sizes[name];base=Math.floor(H/2)*W+Math.floor(W/2);
+ planKey=id+(rules.custom?'edit':'');planName=name;atlas=null;[W,H]=rules.place===10?[129,93]:sizes[name];base=Math.floor(H/2)*W+Math.floor(W/2);
  map=rules.place===10?buildAtlas(plan.key):rules.custom?.length===W*H?rules.custom:W>=27||[4,7,9].includes(rules.place)?buildCity(W,H,plan.key):name==='classic'?original:generate(W,H,plan.key);
  mall=map.length===2*W*H;
  c.width=W*S;c.height=H*S;
@@ -229,12 +229,24 @@ function buildCity(w,h,key,p=rules.place){
 }
 // Nine walkable districts, one upper gallery and a separate underground concourse.
 function buildAtlas(key){
- const order=[1,8,2,0,4,7,6,3,5],line=[4,7,2,8,1,0,6,3,5];
+ const order=[1,8,2,0,4,7,6,3,5],free=[0,1,3,6,7,8];
+ let seed=key>>>0;
+ for(let i=free.length-1;i>0;i--){
+ seed=(Math.imul(1664525,seed)+1013904223)>>>0;
+ const a=free[i],b=free[seed%(i+1)];[order[a],order[b]]=[order[b],order[a]]
+ }
+ const line=[4,5,2,1,0,3,6,7,8].map(i=>order[i]);
+ const index=(x,y)=>Math.max(0,Math.min(2,Math.floor((x-3)/41)))+3*Math.max(0,Math.min(2,Math.floor((y-3)/29)));
+ const road=(x,y)=>{
+ const distance=Math.min(Math.abs(x-3-41*Math.round((x-3)/41)),Math.abs(y-3-29*Math.round((y-3)/29)));
+ return distance<1.5?2:distance<3?1:0
+ };
 
  const area=W*H,a=Array(2*area).fill('#'),sectors=[],stops=[],gates=new Map();
+ a.fill('.',0,area);
  const labels=['Двор','Деревня','Парк','Мегаполис','Школа','Аттракционы','Завод','Торговый центр','Лагерь'];
  for(const [i,place] of order.entries()){
- const x=i%3*35,y=Math.floor(i/3)*23;
+ const x=6+i%3*41,y=6+Math.floor(i/3)*29;
  const data=buildCity(35,23,key+i*7883,place);
  const sector={x,y,w:35,h:23,place,data};sectors.push(sector);
  for(let n=0;n<data.length;n++){
@@ -245,10 +257,10 @@ function buildAtlas(key){
  const track=Array(W*11).fill('.');
  for(let x=1;x<W-1;x++){
  track[3*W+x]='R';track[4*W+x]='r';
- if(x%11===2)track[8*W+x]='T'
+ if(x%13===4)track[8*W+x]='T'
  }
  for(const [i,place] of line.entries()){
- const s=sectors[order.indexOf(place)],x=8+11*i;
+ const s=sectors[order.indexOf(place)],x=12+13*i;
  const below=area+5*W+x,exit=below+2*W;
  let entrance,score=Infinity;
  for(let j=0;j<805;j++){
@@ -265,14 +277,14 @@ function buildAtlas(key){
  }
  sectors.push({x:0,y:0,w:W,h:11,data:track.join(''),place:9});
  for(let j=0;j<track.length;j++)a[area+j]=track[j];
- atlas={sectors,stops,gates,labels};
+ atlas={sectors,stops,gates,labels,index,road,width:W,height:H};
  return a.join('')
 }
 function underground(p){return !!atlas&&p.deck===1&&p.y<11*S}
 function district(p){
  if(!atlas)return rules.place;
  if(underground(p))return 9;
- return atlas.sectors[Math.floor(p.y/(23*S))*3+Math.floor(p.x/(35*S))]?.place??0
+ return atlas.sectors[atlas.index(p.x/S,p.y/S)]?.place??0
 }
 function stationNear(p){
  if(!atlas||p.deck&&!underground(p))return null;
@@ -287,8 +299,8 @@ function cityTrain(t,origin){
  const leg=Math.floor(t/6),phase=t-6*leg,i=(origin+leg)%9;
  const from=atlas.stops[i].x,to=atlas.stops[(i+1)%9].x;
  const u=Math.max(0,(phase-3.5)/2.5);
- const pos=from+11*u*u*(3-2*u);
- return {leg,phase,from,to,open:phase<3.5,x:pos>101?pos-99:pos}
+ const pos=from+13*u*u*(3-2*u);
+ return {leg,phase,from,to,open:phase<3.5,x:pos>122.5?pos-117:pos}
 }
 function cityPlatform(p){
  if(!underground(p)||p.trip)return;
@@ -493,8 +505,7 @@ function vote(p,id){
 const point=n=>({x:X(n),y:Y(n),n,deck:deckOf(n)});
 let rules={kind:'classic',diff:1,place:0,weather:0},round,objects=[],effects=[],command='',coolNotice=0,uid=0,elapsed=0,vision=false;
 function choose(){
- const size=$('size').value==='network'?'medium':$('size').value;
- return {size,custom:+$('place').value!==10&&window.customMap&&size==='small'?window.customMap:null,key:size==='classic'?0:crypto.getRandomValues(new Uint32Array(1))[0],kind:$('kind').value,diff:+$('diff').value,place:+$('place').value,weather:+$('weather').value}
+ return {size:'medium',key:crypto.getRandomValues(new Uint32Array(1))[0],kind:$('kind').value,diff:+$('diff').value,place:10,weather:+$('weather').value}
 }
 function prep(plan){
  rules=plan||{size:'classic',key:0,kind:'classic',place:0,diff:1,weather:0};
@@ -521,10 +532,10 @@ function populate(side){
  const n=nearestFree(x*w,y*h,used,deck);used.push(n);let obj={...point(n),type,group,id:objects.length};objects.push(obj);return obj
  }
  for(let i=0;i<5;i++){
- const blue=blueIds[i],r=redIds[i],n=nearestFree(jpos.x+[-48,48,0,-48,48][i],jpos.y+[0,0,-48,48,48][i],used);
+ const blue=blueIds[i],r=redIds[i],n=atlas?nearestFree((82.5+(i%2)*.6)*S,(40.5+Math.floor(i/2)*2)*S,used):nearestFree(jpos.x+[-48,48,0,-48,48][i],jpos.y+[0,0,-48,48,48][i],used);
  slots[blue]=n;used.push(n);
  const pos=[[.06,.08],[.94,.91],[.07,.92],[.93,.07],[.5,.08]][i];
- slots[r]=nearestFree(w*pos[0],h*pos[1],used,atlas?0:mall?i%2:0);used.push(slots[r])
+ slots[r]=atlas?nearestFree([6.5,122.5,47.5,81.5,88.5][i]*S,[29.5,63.5,87.5,5.5,63.5][i]*S,used):nearestFree(w*pos[0],h*pos[1],used,mall?i%2:0);used.push(slots[r])
  }
  if(kind==='heist'||kind==='vault'||kind==='escape'){
  for(const [x,y] of [[.28,.25],[.73,.28],[.56,.73]])put(['vault','heist'].includes(kind)?'gem':'key',x,y);
@@ -553,7 +564,11 @@ function populate(side){
  score:0,caps:0,saves:0,jobs:0,cd:[0,0,0,0],flash:0,scan:0,camo:0,scope:0,noise:0,cover:0,inside:-1,roof:false,carry:-1,interact:0,blink:0,emotion:'',emote:0,jump:0,locked:0}
  });
  startExtra();regroup();player=all[net&&side!=null?net.id:side?2:0];red=player.r;spawns=slots;energy=1;
- yaw=atlas&&!red?-Math.PI/2:player.y<jpos.y&&red?Math.PI:0;
+ if(atlas&&rules.startAt!=null){
+ const stop=atlas.stops.find(s=>s.place===rules.startAt)||atlas.stops[0];
+ warp(player,point(rules.startAt===9?stop.exit:stop.entrance))
+ }
+ yaw=atlas&&!red?-.38:player.y<jpos.y&&red?Math.PI:0;
  $('hint').textContent=({10:'Иди к знаку М и нажми F. На жёлтой полосе нажми F при открытых дверях. Выбери район кнопкой или клавишами 1–9. Клавиша M или нажатие на мини-карту откроет схему.',4:'Входи в классы через открытые двери. ',7:'Подойди к эскалатору и нажми F или шагни вперёд. ',9:'Подойди к жёлтой метке на платформе и нажми F, когда поезд остановится. Выбери выход кнопкой или клавишами 1–3. '}[rules.place]||'')+modes[kind][1];
  $('results').replaceChildren();$('again').disabled=false;$('endExit').hidden=true;
 }

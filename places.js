@@ -409,7 +409,7 @@ function outdoor(v){
  // Repeated ceiling bays and overhead wayfinding.
  if(indoor){
  const roof=p===6?13:p===7?20:10;
- const ceiling=new T.Mesh(new T.PlaneGeometry(w+30,h+30),new T.MeshStandardMaterial({color:p===4?'#e6dfcc':p===7?'#c5dfef':'#354056',side:T.DoubleSide}));
+ const ceiling=new T.Mesh(new T.PlaneGeometry(settings.sector&&!metro?w:w+30,settings.sector&&!metro?h:h+30),new T.MeshStandardMaterial({color:p===4?'#e6dfcc':p===7?'#c5dfef':'#354056',side:T.DoubleSide}));
  ceiling.rotation.x=Math.PI/2;ceiling.position.set(cx,roof,cz);scene.add(ceiling);
  if(p===9){
  for(let j=0;j<10;j++){
@@ -462,17 +462,23 @@ function outdoor(v){
  return (pos,round,clock,room,railway,player)=>{
  const night=round.dark||round.black>0;
  const main=!settings.sector||scene.main;
- if(main){mood();
+ const outside=settings.sector&&!metro&&(pos.x<0||pos.z<0||pos.x>w||pos.z>h);
+ if(main&&outside){
+ scene.fog.color.setHex(night?0x202e4c:0xe6bdac);
+ scene.fog.density=round.event==='Туман'||settings.weather===2?.066:night?.037:.024;
+ hemi.color.setHex(0xfff5e5);hemi.groundColor.setHex(0x918191);sun.color.setHex(0xffddb5);
+ sun.intensity=night?.45:2.1;hemi.intensity=night?.72:1.44;rim.intensity=.68
+ }else if(main){mood();
  scene.fog.color.setHex(night?0x1b2b47:moods[1]);scene.fog.density=round.event==='Туман'||settings.weather===2?.07:night?.046:p===9?.042:indoor?.033:.029;
  sun.intensity=night?.32:indoor?1.27:p===3?1.43:2.42;
  hemi.intensity=round.black?.27:night?.61:indoor?1.46:1.34;
  rim.intensity=night?.39:indoor?.56:.89;}
  for(let j=0;j<2;j++){
- const l=lights[j];l.visible=main;l.color.setHex(p===7?(j?0xff9070:0x77ddff):p===6?0xff9e45:p===9?0x95eaff:0xffdfad);
+ const l=lights[j];l.visible=main&&!outside;l.color.setHex(p===7?(j?0xff9070:0x77ddff):p===6?0xff9e45:p===9?0x95eaff:0xffdfad);
  l.intensity=round.black?0:indoor?43:night?15:0;
  l.position.set(Math.round(pos.x/9)*9+(j?4:-4),4.3+pos.y,Math.round(pos.z/9)*9-3)
  }
- if(indoor)cam.position.y=Math.min(cam.position.y,p===9?7.06:p===4?8.45:split?player.deck||player.lift?15.5:5.55:9.66);
+ if(indoor&&!outside)cam.position.y=Math.min(cam.position.y,p===9?7.06:p===4?8.45:split?player.deck||player.lift?15.5:5.55:9.66);
   for(const group of templates.values())for(const {mesh} of group)mesh.count=0;
  const ax=Math.floor(pos.x/3),az=Math.floor(pos.z/3);
  eye.copy(pos);eye.y+=1.15;ray.origin.copy(eye);ray.direction.subVectors(cam.position,eye).normalize();
@@ -481,6 +487,7 @@ function outdoor(v){
  for(let z=Math.floor((az-(H>>1))/5)-4;z<=Math.floor((az-(H>>1))/5)+4;z++)
  for(let x=Math.floor((ax-(W>>1))/5)-4;x<=Math.floor((ax-(W>>1))/5)+4;x++){
  const u=((W>>1)+x*5+.5)*3,v=((H>>1)+z*5+.5)*3;
+ if(settings.sector&&!metro&&(u<7||u>w-7||v<7||v>h-7))continue;
  const lift=split?6.6:0;
  stamp('ceiling',u,lift,v);
  if(!metro&&(!split||player.deck)&&(x+z)%2===0&&Math.hypot(u-cam.position.x,v-7-cam.position.z)>5)stamp('board'+Math.abs((x+2*z)%3),u,lift,v-7)
@@ -504,7 +511,7 @@ function outdoor(v){
  for(const st of settings.atlas.stops)if(Math.abs((st.x+.5)*3-pos.x)<52)stamp('gate'+st.i,(st.x+.5)*3,0,22.5)
  }else if(settings.sector){
  const st=settings.sector.stop;
- stamp('gate'+st.i,((st.entrance%105)-settings.sector.x+.5)*3,0,(Math.floor(st.entrance/105)-settings.sector.y+.5)*3)
+ stamp('gate'+st.i,((st.entrance%settings.atlas.width)-settings.sector.x+.5)*3,0,(Math.floor(st.entrance/settings.atlas.width)-settings.sector.y+.5)*3)
  }
 
  if(metro&&!settings.sector){
@@ -557,7 +564,7 @@ function outdoor(v){
  if(!split&&house&&room?.type==='door'&&room.top===n)continue;
  if(t==='R'){stamp('track',u,0,v+1.5);continue}
  if(t==='r')continue;
- if(t==='P'){const delta=x-(W>>1);stamp('station'+(settings.sector?(x-8)/11:1+(delta-24*Math.round(delta/24))/(W===19?6:8)),u,0,v);continue}
+ if(t==='P'){const delta=x-(W>>1);stamp('station'+(settings.sector?(x-12)/13:1+(delta-24*Math.round(delta/24))/(W===19?6:8)),u,0,v);continue}
   if(p===4&&'WLKD0123S'.includes(t)){
  const desk=t==='D',door='0123'.includes(t);
  aabb.min.set(u-1.5,0,v-1.5);aabb.max.set(u+1.5,desk?1.2:6,v+1.5);

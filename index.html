@@ -102,7 +102,7 @@ body:not(.hero) #stamp,body:not(.hero) #online{display:none}
 .picks{display:flex;gap:7px;width:100%}
 .picks label{display:flex;flex-direction:column;gap:5px;min-width:0;flex:1;font-size:12px;color:#c3d4e9}
 .picks label:nth-child(2){flex:1.16}
-.picks select,.hero #size,#size{background:#14223bed;border:1px solid #7184a6;color:#fff;border-radius:10px;padding:11px 5px;font-size:clamp(12px,1.07vw,16px);font-weight:600;min-width:0;width:100%}
+.picks select{background:#14223bed;border:1px solid #7184a6;color:#fff;border-radius:10px;padding:11px 5px;font-size:clamp(12px,1.07vw,16px);font-weight:600;min-width:0;width:100%}
 #brief{margin:10px 0;color:#ffedc9;font-size:14px;line-height:1.37}
 #advanced{color:#b7e6ff;padding:4px 0;border:none;background:transparent}
 #profile,#guide,#no3d{background:#13223c;color:white;border:1px solid #637592;padding:24px;border-radius:22px;max-width:min(92%,530px);line-height:1.46}
@@ -240,18 +240,17 @@ body:not(.hero) #world{max-height:calc(100dvh - 300px)}
 <div id="roomSetup"></div><div id="messages" aria-live="polite"></div><form id="chat"><input id="msg" autocomplete="off" maxlength="100" placeholder="Написать друзьям…"><button>Отправить</button></form><button id="leave">Выйти из комнаты</button></div>
 <div id="config">
 <div class="picks"><label>Режим<select id="kind"><option value="heist">Ограбление</option><option value="night">Ночная охота</option><option value="escape">Побег</option><option value="virus">Заражение</option><option value="hide">Прятки</option><option value="classic">Классика</option><option value="prop">Маскировка</option><option value="solo9">Один против 9</option><option value="mole">Предатель</option><option value="vault">Большое дело</option></select></label>
-<label>Карты<select id="size"><option value="small">Район · 27 × 17</option><option value="medium" selected>Квартал · 35 × 23</option><option value="large">Город · 45 × 29</option><option value="metro">Округ · 80×80</option><option value="capital">Столица · 120×120</option><option value="region">Область · 200×200</option><option value="classic">Двор · 19 × 11</option><option value="network">Весь город · 105×69</option></select></label>
 <label>Сложность<select id="diff"><option value="0">Новичок</option><option value="1">Обычная</option><option value="2" selected>Эксперт</option></select></label>
 </div>
-<p id="brief"></p><button id="advanced">Локация и погода ▾</button>
-<div id="options" class="picks" hidden><label>Место<select id="place"><option value="10">Весь город · 9 станций</option><option value="0" selected>Двор</option><option value="1">Деревня</option><option value="2">Парк</option><option value="3">Мегаполис</option><option value="4">Школа</option><option value="5">Аттракционы</option><option value="6">Завод</option><option value="7">Торговый центр</option><option value="8">Лагерь</option><option value="9">Метро</option></select></label><label>Погода<select id="weather"><option value="0">Ясно</option><option value="1">Дождь</option><option value="2">Туман</option><option value="3">Снег</option></select></label></div>
+<p id="brief"></p><button id="advanced">Погода ▾</button>
+<div id="options" class="picks" hidden><label>Погода<select id="weather"><option value="0">Ясно</option><option value="1">Дождь</option><option value="2">Туман</option><option value="3">Снег</option></select></label></div>
 </div>
 <div id="pick"><button id="city">В город</button><button id="quick">Быстрый матч</button><button id="friends">Играть с друзьями</button><button id="blue">За казаков</button><button id="red">За разбойников</button></div>
-<div id="online">До 10 игроков · Случайные карты · Боты</div></div>
+<div id="online">До 10 игроков · Один город · Девять станций</div></div>
 <nav id="topTools"><button id="season">Сезон</button><button id="account">Войти</button><button id="who"></button><button id="sound">Звук</button><button id="help">Правила</button></nav>
 <dialog id="atlas"><button id="exitAtlas" aria-label="Закрыть">×</button><small>КАЗАКИ-РАЗБОЙНИКИ　 /　 СЕЗОН</small>
 <h2 id="atlasTitle">Лето во дворе</h2><nav id="tabs"></nav><div id="panel"></div><p id="feedback" role="status"></p></dialog>
-<dialog id="queue"><small>ОТКРЫТАЯ ИГРА</small><h2>Выбери район</h2><p id="counter">Подключение…</p><nav id="ballots"></nav><p>Один игрок — тренировка. От двух игроков — матч за рейтинг. Свободные места займут боты.</p><button id="cancelQueue">Отменить</button></dialog>
+<dialog id="queue"><small>ОТКРЫТАЯ ИГРА</small><h2>Матч в городе</h2><p id="counter">Подключение…</p><p>Один игрок — тренировка. От двух игроков — матч за рейтинг. Свободные места займут боты.</p><button id="cancelQueue">Отменить</button></dialog>
 <dialog id="ballot"><h2>Кто выдаёт команду?</h2><div id="suspects"></div><button onclick="$('ballot').close()">Пропустить</button></dialog>
 <dialog id="club">
 <button class="closeClub" aria-label="Закрыть" onclick="$('club').close()">×</button>
@@ -366,7 +365,7 @@ function loadPlan(plan){
  if(!plan||!Object.hasOwn(sizes,plan.size)||!Number.isInteger(plan.key))plan={size:'classic',key:0};
  const name=plan.size,id=name+'-'+(plan.key>>>0)+'-'+rules.place+'-'+rules.weather+'-'+rules.kind+'-'+(rules.base||0);
  if(id===planKey&&!rules.custom&&!planKey.includes('edit'))return;
- planKey=id+(rules.custom?'edit':'');planName=name;atlas=null;[W,H]=rules.place===10?[105,69]:sizes[name];base=Math.floor(H/2)*W+Math.floor(W/2);
+ planKey=id+(rules.custom?'edit':'');planName=name;atlas=null;[W,H]=rules.place===10?[129,93]:sizes[name];base=Math.floor(H/2)*W+Math.floor(W/2);
  map=rules.place===10?buildAtlas(plan.key):rules.custom?.length===W*H?rules.custom:W>=27||[4,7,9].includes(rules.place)?buildCity(W,H,plan.key):name==='classic'?original:generate(W,H,plan.key);
  mall=map.length===2*W*H;
  c.width=W*S;c.height=H*S;
@@ -394,8 +393,9 @@ function loadPlan(plan){
  terrain.width=bg.width=W*10;terrain.height=bg.height=H*10;mini.width=mini.height=384;shade.width=shade.height=1;
  const t=terrain.getContext('2d'),b=bg.getContext('2d');
  for(let n=0;n<W*H;n++){let x=n%W,y=Math.floor(n/W);
- t.fillStyle=x%8<2||y%7<2?'#697586':'#92a576';t.fillRect(x*10,y*10,10,10);
- if(x%8===0&&y%2){t.fillStyle='#fbd68c';t.fillRect(x*10+9,y*10,1,6)}
+ const road=atlas?.road(x+.5,y+.5);
+ t.fillStyle=road===2?'#263346':road===1?'#c0b9ac':x%8<2||y%7<2?'#697586':'#92a576';t.fillRect(x*10,y*10,10,10);
+ if(!atlas&&x%8===0&&y%2){t.fillStyle='#fbd68c';t.fillRect(x*10+9,y*10,1,6)}
  b.fillStyle={L:'#2b4056',W:'#2b4056',K:'#2b4056',D:'#8e6849',S:'#8e6849',M:'#293957',U:'#4ffec7',V:'#ffd05c',P:'#ffcb34',R:'#21344a',r:'#21344a'}[map[n]]||({H:'#b7734c',T:'#164434',f:'#873e32',B:'#386749'})[map[n]]||t.fillStyle;b.fillRect(x*10,y*10,10,10)
  }
  }else{
