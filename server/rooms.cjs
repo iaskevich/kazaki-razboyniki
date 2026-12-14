@@ -1,6 +1,6 @@
 const {WebSocketServer}=require('ws');
 const {randomBytes}=require('crypto');
-module.exports=function(srv){
+module.exports=function(srv,identify){
  const rooms=new Map(),wss=new WebSocketServer({server:srv,path:'/party',maxPayload:65536,perMessageDeflate:false});
  const send=(ws,obj)=>{if(ws?.readyState===1&&ws.bufferedAmount<262144)ws.send(JSON.stringify(obj))};
  wss.on('connection',(ws,req)=>{
@@ -18,7 +18,7 @@ module.exports=function(srv){
      if(!m.code){
       if(rooms.size>=40)return ws.close();
       const code='kr8-'+randomBytes(12).toString('hex');
-      room={code,host:ws,clients:new Map(),seq:0};rooms.set(code,room);id=0;send(ws,{type:'host',code});
+      room={code,owner:identify(req),host:ws,clients:new Map(),seq:0};rooms.set(code,room);id=0;send(ws,{type:'host',code});
      }else{
       const r=rooms.get(m.code);
       if(!r||r.clients.size>=9){send(ws,{type:'busy'});return ws.close()}
@@ -39,4 +39,5 @@ module.exports=function(srv){
  });
  const ping=setInterval(()=>{for(const ws of wss.clients){if(!ws.alive)ws.terminate();else{ws.alive=false;ws.ping()}}},25000);ping.unref();
  wss.on('close',()=>clearInterval(ping));
+ return rooms
 }

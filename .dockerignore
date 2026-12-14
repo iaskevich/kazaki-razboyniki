@@ -13,3 +13,6 @@ server/*
 !Three-LICENSE.txt
 !server/rooms.cjs
 !play.js
+
+!accounts.js
+!server/accounts.cjs

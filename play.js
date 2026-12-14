@@ -14,7 +14,7 @@ const defaults={name:'',coins:0,wins:0,games:0,points:0,saves:0,caps:0,jobs:0,lo
 let profile={...defaults};
 try{Object.assign(profile,JSON.parse(localStorage.getItem('yard3')||'{}'))}catch{}
 if(!profile.name)profile.name='Гость '+(100+Math.floor(Math.random()*900));
-const save=()=>{try{localStorage.setItem('yard3',JSON.stringify(profile))}catch{}};
+const save=()=>cloud.saveNow();
 const clean=(s,max=16)=>String(s||'').replace(/[<>\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,max);
 const identity=()=>({name:profile.name,look:profile.look,tint:profile.tint,boost:profile.boost});
 const validate=u=>({name:clean(u?.name)||'Гость',look:[0,1,2,3].includes(u?.look)?u.look:0,tint:tints[u?.tint]?Number(u.tint)||0:0,boost:!!u?.boost});
@@ -421,7 +421,7 @@ function lobby(id,list){
  $('cop').disabled=!isRed(id)||blueIds.every(i=>seats.includes(i));$('rob').disabled=isRed(id)||redIds.every(i=>seats.includes(i));
  $('info').textContent=net.host?'Отправь ссылку друзьям. Боты займут свободные места. Не закрывай вкладку.':'Выберите команду и дождитесь ведущего.';
  $('hint').textContent='После каждого матча команды меняются сторонами.';
- $('invite').hidden=!net.host;
+ $('invite').hidden=!net.host;cloud.label();
 }
 function updateLobby(){
  const list=Array.from(members.values(),m=>({id:m.id,name:m.profile.name,host:!m.conn,wins:m.wins}));
@@ -656,8 +656,8 @@ function overlay(ctx,k){
 function liveUI(){
  const playing=activeGame(),on=active();
  $('config').hidden=!(mode==='menu'||mode==='lobby'&&net?.host);
- $('topTools').hidden=mode!=='menu';$('tools').hidden=!on;$('zoom').hidden=!view3||!playing;$('sneak').hidden=!on||!red;
- $('mini').hidden=!playing||!view3;$('state').hidden=!playing;
+ $('topTools').hidden=mode!=='menu';$('tools').hidden=!on;$('zoom').hidden=!playing;$('sneak').hidden=!on||!red;
+ $('mini').hidden=!playing;$('state').hidden=!playing;
  $('curtain').hidden=!on||!round.wait||red;
  if(!$('curtain').hidden)$('curtain').textContent='Дай друзьям спрятаться · '+Math.ceil(round.wait)+' с';
  $('ambience').hidden=!on;$('ambience').textContent=on?modes[rules.kind][0]+' · '+(round.black?'Нет света '+Math.ceil(round.black)+' с':dark()?'Ночь':'Закат'):'';
@@ -674,7 +674,7 @@ function liveUI(){
  if(!goal&&red&&rules.kind!=='hide'&&gang.some(p=>p.caught))goal={...jpos,type:'base'};
  let guide='';
  if(goal&&!player.caught&&!round.wait){
- const angle=Math.atan2(goal.x-player.x,player.y-goal.y)+(view3?yaw:0),dir='↑↗→↘↓↙←↖'[(Math.round(angle*4/Math.PI)+8)%8];
+ const angle=Math.atan2(goal.x-player.x,player.y-goal.y)+(yaw),dir='↑↗→↘↓↙←↖'[(Math.round(angle*4/Math.PI)+8)%8];
  guide=dir+' '+({base:'Штаб',gem:'Кристалл',key:'Ключ',bank:'Тайник',exit:'Ворота'})[goal.type]+' · '+Math.round(dist(goal,player)/16)+' м'
  }
  if($('compass').textContent!==guide)$('compass').textContent=guide;
@@ -688,11 +688,11 @@ function liveUI(){
  soundscape()
 }
 function render(dt){
- document.body.classList.toggle('hero',mode==='menu'&&!!view3);
+ document.body.classList.toggle('hero',mode==='menu');
  document.body.dataset.mode=mode;
  liveUI();
- if(view3&&active())yaw+=((keys.KeyQ||0)-(keys.KeyE||0))*dt*2.35;
- if(!view3){draw();if(activeGame())overlay(g,1);return}
+ if(active())yaw+=((keys.KeyQ||0)-(keys.KeyE||0))*dt*2.35;
+ if(!renderWorld)return;
  renderWorld({all,player,marks,clock,dt,yaw,active:activeGame(),visible:spot,seats,wide,inShade,menu:mode==='menu',time,tilt,round,rules,objects,effects,tints});
  if(!activeGame())return;
  mg.drawImage(bg,0,0,mini.width,mini.height);mg.save();mg.globalAlpha=.48;mg.drawImage(shade,0,0,mini.width,mini.height);mg.restore();

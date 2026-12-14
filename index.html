@@ -59,7 +59,6 @@ body.hero{background:#0a1424}
 .hero #hint,.hero #controls,.hero #dash{display:none}
 .hero footer{position:absolute;bottom:3%;right:3%;z-index:3;margin:0}
 .hero #note{position:absolute;bottom:1%;left:5%;width:75%;text-align:left;z-index:3}
-.hero #switch{background:#122037b8;border-color:#fff4}
 .hero #online{display:block;color:#dae6f5;font-size:14px;font-weight:500}
 @media(max-aspect-ratio:11/10){
  .hero main{min-height:635px}
@@ -106,7 +105,7 @@ body:not(.hero) #stamp,body:not(.hero) #online{display:none}
 .picks select,.hero #size,#size{background:#14223bed;border:1px solid #7184a6;color:#fff;border-radius:10px;padding:11px 5px;font-size:clamp(12px,1.07vw,16px);font-weight:600;min-width:0;width:100%}
 #brief{margin:10px 0;color:#ffedc9;font-size:14px;line-height:1.37}
 #advanced{color:#b7e6ff;padding:4px 0;border:none;background:transparent}
-#profile,#guide{background:#13223c;color:white;border:1px solid #637592;padding:24px;border-radius:22px;max-width:min(92%,530px);line-height:1.46}
+#profile,#guide,#no3d{background:#13223c;color:white;border:1px solid #637592;padding:24px;border-radius:22px;max-width:min(92%,530px);line-height:1.46}
 dialog::backdrop{background:#051021bc;backdrop-filter:blur(8px)}
 dialog button{margin:5px 6px 3px 0}dialog h3{color:#ffda82;font-size:16px}input{border-radius:9px;padding:9px;color:#162339;border:0;font-size:16px}
 #roster{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -133,7 +132,6 @@ body[data-mode=lobby] #field,body[data-mode=waiting] #field,body[data-mode=lobby
 body:not(.hero) #world{max-height:calc(100dvh - 265px)}
 body:not(.hero) #config{margin:8px 0}
 body:not(.hero) #topTools{position:static}
-body:not(.hero) #c{max-height:70vh;object-fit:contain}
 body:not(.hero) #world{min-height:320px}
 @media(max-aspect-ratio:11/10){
 .hero main{min-height:760px;overflow:hidden}
@@ -170,12 +168,33 @@ body:not(.hero) #world{min-height:210px;height:63vh}body:not(.hero) header{posit
 #compass{left:auto;bottom:3%;right:2%;color:#ffdc70;max-width:50%}
 #comms:empty,#compass:empty{display:none}
 @media(max-width:740px){#comms,#compass{font-size:11px;padding:5px}}
-body:not(.hero) #c{width:auto;height:auto;max-width:100%;margin:auto}
+#club{position:relative;width:min(94vw,470px);max-height:90dvh;text-align:left;background:linear-gradient(150deg,#233857,#101a30 70%);padding:26px;border:1px solid #5779a2;border-radius:20px;color:#fff;overflow:auto}
+#club::backdrop{background:#03091dc9;backdrop-filter:blur(5px)}
+#club h2{font-size:26px;margin:0 34px 12px 0;overflow-wrap:anywhere}
+#club p,#club label{color:#bcd0ec;font-size:14px;line-height:1.48}
+#club input{display:block;box-sizing:border-box;min-width:0;width:100%;background:#0a1529;border:1px solid #506687;border-radius:10px;color:white;font:inherit;font-size:16px;padding:12px;margin:6px 0 14px}
+#club button{font-size:14px;margin:0;padding:10px 13px}
+#club .closeClub{position:absolute;top:16px;right:16px;font-size:22px;padding:2px 10px}
+#club .gold,#topTools #account,#inviteFriends{background:#ffcc5e;color:#121d34;font-weight:850}
+#credentials button,#toggleUser{width:100%}#club #toggleUser{margin-top:10px}
+#addFriend,.contact{display:flex;align-items:center;gap:7px}
+#addFriend input{margin:0;flex:1}
+.contact{padding:11px 0;border-bottom:1px solid #38465b;flex-wrap:wrap}
+.contact span{flex:1;min-width:95px;overflow-wrap:anywhere}
+.contact small{display:block;font-size:12px;color:#bdd2f1;margin-top:3px}
+#club .contact button{padding:7px;font-size:13px}
+#club #clubStatus,#club #savedState{color:#ffd57c}
+#clubStatus:empty{display:none}
+#settings{margin-top:18px}#settings summary{color:#b1c2de;font-size:12px;cursor:pointer;margin:16px 0}
+#club #destroy button{background:#942f40}
+#syncHint{position:fixed;z-index:8;bottom:2%;left:50%;transform:translateX(-50%);background:#142139ed;color:#ffdc81;padding:9px 15px;text-align:center;border-radius:10px;font-size:14px;max-width:94vw}
+@media(max-width:700px){#topTools{right:2%;left:2%;gap:4px}#topTools button{font-size:11px;padding:7px}#who{max-width:35vw;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}#club{padding:20px}}
+
 </style>
-<main><div id="launch"><span id="stamp">Городские игры · 3.0</span><header><h1><b>Казаки</b><span>-</span><i>разбойники</i></h1><div> <button id="pause" hidden>Пауза</button> <button id="home" hidden>В меню</button></div></header>
+<main><div id="launch"><span id="stamp">Городские игры · 4.0</span><header><h1><b>Казаки</b><span>-</span><i>разбойники</i></h1><div> <button id="pause" hidden>Пауза</button> <button id="home" hidden>В меню</button></div></header>
 <div id="room" hidden>
 <strong id="status" role="status"></strong>
-<div id="invite" hidden><input readonly id="link" aria-label="Ссылка для друзей"> <button id="copy">Скопировать ссылку</button></div>
+<div id="invite" hidden><input readonly id="link" aria-label="Ссылка для друзей"> <button id="inviteFriends" hidden>Позвать друзей</button><button id="copy">Скопировать ссылку</button></div>
 <div id="roster"></div>
 <div id="sides" hidden><button id="cop"><b>За казаков</b></button><button id="rob"><i>За разбойников</i></button> <button id="start">Начать раунд</button></div>
 <small id="info">До десяти игроков</small>
@@ -190,10 +209,35 @@ body:not(.hero) #c{width:auto;height:auto;max-width:100%;margin:auto}
 </div>
 <div id="pick"><button id="friends">Играть с друзьями</button><button id="blue">За казаков</button><button id="red">За разбойников</button></div>
 <div id="online">До 10 игроков · Случайные карты · Боты</div></div>
-<nav id="topTools"><button id="who"></button><button id="sound">Звук</button><button id="help">Правила</button></nav>
+<nav id="topTools"><button id="account">Войти</button><button id="who"></button><button id="sound">Звук</button><button id="help">Правила</button></nav>
+<dialog id="club">
+<button class="closeClub" aria-label="Закрыть" onclick="$('club').close()">×</button>
+<div id="entry">
+<h2 id="entryTitle">Вход в игру</h2>
+<p id="entryHelp"></p>
+<form id="credentials">
+<label>Логин<input id="username" autocomplete="username" required minlength="3" maxlength="16" placeholder="Например, ilya_7"></label>
+<label>Пароль<input id="password" type="password" required minlength="10" maxlength="128" autocomplete="current-password" placeholder="От 10 символов"></label>
+<button class="gold" id="submitUser">Войти</button>
+</form>
+<button id="toggleUser">Создать аккаунт</button>
+</div>
+<div id="community" hidden>
+<h2 id="handle"></h2><p id="savedState"></p>
+<form id="addFriend"><input aria-label="Логин друга" id="friendName" placeholder="Логин друга" required maxlength="16" autocomplete="off"><button class="gold">Добавить</button></form>
+<div id="contacts"></div>
+<div id="settings"><button id="logout">Выйти из аккаунта</button>
+<details><summary>Удалить аккаунт</summary>
+<form id="destroy"><p>Прогресс, друзья и все сеансы будут удалены без возможности восстановления.</p><input id="confirmPass" type="password" autocomplete="current-password" required placeholder="Подтверди пароль"><button>Удалить навсегда</button></form></details></div>
+</div>
+<p id="clubStatus" role="status"></p>
+</dialog>
+<div id="syncHint" hidden role="status"></div>
+<dialog id="no3d"><h2>Нужен WebGL 2</h2><p>Не удалось запустить 3D. Включи аппаратное ускорение в браузере или открой игру на другом устройстве.</p><button onclick="location.reload()">Попробовать снова</button></dialog>
+
 <dialog id="profile"><h2>Твой персонаж</h2><p id="wallet"></p><label>Имя в комнате <input maxlength="16" id="nick"></label>
 <h3>Образ и цвет аксессуаров</h3><div id="wardrobe"></div><div id="palette"></div><button id="upgrade"></button>
-<h3>Задание на матч · +25 монет</h3><p>Поймай двоих, спаси друга или доставь предмет.</p><div id="badges"></div><p>Прогресс хранится в этом браузере.</p><button id="saveNick">Готово</button></dialog>
+<h3>Задание на матч · +25 монет</h3><p>Поймай двоих, спаси друга или доставь предмет.</p><div id="badges"></div><p id="storage">Прогресс хранится в этом браузере.</p><button id="saveNick">Готово</button></dialog>
 <dialog id="guide"><h2>Как играть</h2>
 <p>Казаки ловят касанием. Разбойники освобождают пленных у штаба. В прятках спасения отключены. Камера поворачивается мышью или Q/E.</p>
 <p>WASD — движение, Shift — ускорение, C — тихий шаг. Замри в тени. Вблизи тебя всё равно заметят. На телефоне веди пальцем слева для бега, справа для камеры.</p>
@@ -203,14 +247,14 @@ body:not(.hero) #c{width:auto;height:auto;max-width:100%;margin:auto}
 <button id="closeGuide">Понятно</button></dialog>
 
 <div id="bar" hidden><span id="team"></span><span id="timer"></span><span id="jail"></span><span><span id="goalName">Пароль</span> <strong id="key"></strong></span><span>Бег <span id="track"><div id="power"></div></span></span></div>
-<div id="field"><canvas id="world" aria-label="Трёхмерный двор" width="1140" height="660"></canvas><canvas id="mini" width="304" height="176" hidden></canvas><div id="state" hidden></div><canvas id="c" width="912" height="528"></canvas>
+<div id="field"><canvas id="world" aria-label="Трёхмерный двор" width="1140" height="660"></canvas><canvas id="mini" width="304" height="176" hidden></canvas><div id="state" hidden></div>
 <div id="ambience" hidden></div><div id="ticker"></div><div id="curtain" hidden></div><div id="compass"></div><div id="comms" aria-live="polite"></div>
 <div id="calls" hidden><form id="radio" hidden><input id="phrase" maxlength="80" placeholder="Написать команде…" autocomplete="off"><button>Отправить</button></form></div><div id="cover" hidden><section><h2 id="title"></h2><p id="summary"></p><div id="results"></div><button id="again"></button> <button id="endExit" hidden>В меню</button></section></div></div>
-<div id="tools" hidden><button id="acta"></button><button id="actb"></button><button id="actc"></button><button id="actd"></button><button id="actuse"></button><button id="call">T · Связь</button></div><footer><span id="controls">WASD / стрелки — идти · Shift — бег · C — тихий шаг · Q/E или перетаскивание — камера · Esc — пауза</span><div id="actions"><button id="sneak" hidden>Тихий шаг</button><button id="dash">Бег</button><button id="zoom">Дальше</button><button id="switch">Карта 2D</button></div></footer>
+<div id="tools" hidden><button id="acta"></button><button id="actb"></button><button id="actc"></button><button id="actd"></button><button id="actuse"></button><button id="call">T · Связь</button></div><footer><span id="controls">WASD / стрелки — идти · Shift — бег · C — тихий шаг · Q/E или перетаскивание — камера · Esc — пауза</span><div id="actions"><button id="sneak" hidden>Тихий шаг</button><button id="dash">Бег</button><button id="zoom">Дальше</button></div></footer>
 <div id="hint"></div><div id="note"></div></main>
 <script src="world.min.js"></script>
 <script>
-const $=id=>document.getElementById(id),c=$('c'),g=c.getContext('2d'),S=48;
+const $=id=>document.getElementById(id),c=document.createElement('canvas'),g=c.getContext('2d'),S=48;
 const original=[
 'T..B..T.....T..B..T',
 '..HHH...ff....HHH..',
@@ -294,8 +338,8 @@ function loadPlan(plan){
  mini.width=c.width/3;mini.height=c.height/3;mask=paintYard();
  const retry=renderWorld!==false;
  if(renderWorld)renderWorld.dispose();
- if(retry)try{renderWorld=window.makeWorld(view,terrain,map,W,H,rules);if(view3===null)view3=true}
- catch(e){view3=false;renderWorld=false;console.warn('Доступна карта 2D',e)}
+ if(retry)try{renderWorld=window.makeWorld(view,terrain,map,W,H,rules);}
+ catch(e){renderWorld=false;$('no3d').showModal()}
  setView();
 }
 
@@ -413,23 +457,21 @@ function clearView(a,b){
  return true
 }
 
-let tilt=.48,yaw=0,wide=false,stealth=false,drag=null,view3=null;
+let tilt=.48,yaw=0,wide=false,stealth=false,drag=null;
 function axes(){
  let u=+(keys.KeyD||keys.ArrowRight||0)-(keys.KeyA||keys.ArrowLeft||0);
  let v=+(keys.KeyS||keys.ArrowDown||0)-(keys.KeyW||keys.ArrowUp||0);
- if(pointer?.target){if(dist(pointer,player)>6){u=pointer.x-player.x;v=pointer.y-player.y}}
- else if(pointer){u=pointer.x;v=pointer.y}
- const a=view3?yaw:0;
+ if(pointer){u=pointer.x;v=pointer.y}
+ const a=yaw;
  return {type:'input',x:u*Math.cos(a)+v*Math.sin(a),y:v*Math.cos(a)-u*Math.sin(a),sprint:!!(keys.ShiftLeft||keys.ShiftRight),sneak:!!(keys.KeyC||stealth)}
 }
 
 const view=$('world'),mini=$('mini'),mg=mini.getContext('2d');
 let renderWorld=null;
 function setView(){
- view.hidden=!view3;c.hidden=!!view3;$('switch').textContent=view3?'Карта 2D':'Двор 3D';$('switch').hidden=!renderWorld;
- $('zoom').hidden=!view3||!activeGame();$('zoom').textContent=wide?'Ближе':'Дальше';pointer=null;drag=null
+
+ $('zoom').hidden=!activeGame();$('zoom').textContent=wide?'Ближе':'Дальше';pointer=null;drag=null
 }
-$('switch').onclick=()=>{view3=!view3;setView()};
 $('zoom').onclick=()=>{wide=!wide;setView()};
 $('sneak').onclick=()=>{stealth=!stealth;$('sneak').classList.toggle('pressed',stealth)};
 
@@ -440,19 +482,17 @@ function bindSurface(el){
  if(!activeGame())return;
  el.setPointerCapture(e.pointerId);
  const r=el.getBoundingClientRect();
- if(view3&&(e.pointerType==='mouse'||e.clientX>r.left+r.width*.56))drag={id:e.pointerId,x:e.clientX,y:e.clientY};
- else if(!view3)pointer={id:e.pointerId,target:true,x:(e.clientX-r.left)*c.width/r.width,y:(e.clientY-r.top)*c.height/r.height};
+ if((e.pointerType==='mouse'||e.clientX>r.left+r.width*.56))drag={id:e.pointerId,x:e.clientX,y:e.clientY};
  else pointer={id:e.pointerId,ox:e.clientX,oy:e.clientY,x:0,y:0}
  };
  el.onpointermove=e=>{
  if(drag?.id===e.pointerId){yaw-=(e.clientX-drag.x)*.009;tilt=Math.max(.17,Math.min(.99,tilt+(e.clientY-drag.y)*.006));drag.x=e.clientX;drag.y=e.clientY}
  if(pointer?.id===e.pointerId){
- if(pointer.target){const r=el.getBoundingClientRect();pointer.x=(e.clientX-r.left)*c.width/r.width;pointer.y=(e.clientY-r.top)*c.height/r.height;return}
  let x=e.clientX-pointer.ox,y=e.clientY-pointer.oy,l=Math.hypot(x,y);pointer.x=l>5?x/l:0;pointer.y=l>5?y/l:0}
  };
  el.onlostpointercapture=e=>{if(pointer?.id===e.pointerId)pointer=null;if(drag?.id===e.pointerId)drag=null}
 }
-bindSurface(view);bindSurface(c);
+bindSurface(view);
 
 
 
@@ -463,27 +503,10 @@ function move(p,x,y,s){
  if(x)p.dir=Math.sign(x);p.step+=s*.18
 }
 
-function sprite(p){
- let x=Math.round(p.x),y=Math.round(p.y),color=p.r?'#d23b27':'#215ec6',hi=p.r?'#ff8050':'#60bfff',shoe=Math.round(Math.sin(p.step)*3);
- if(net&&p.id!=player?.id&&seats.includes(p.id))label("★",x,y-27,14,ink);if(p.safe>0&&Math.sin(clock*20)<0)g.globalAlpha=.55;
- if(p==player&&mode!='menu'){g.save();if(y<37){g.translate(0,2*y);g.scale(1,-1)}box(x-9,y-36,18,4,ink);box(x-6,y-32,12,4,ink);box(x-3,y-28,6,4,ink);box(x-7,y-36,14,3,'#ffe054');box(x-4,y-33,8,3,'#ffe054');g.restore()}
- box(x-12,y+9,24,5,'#45332555');
- box(x-8,y+6+shoe,7,7,ink);box(x+2,y+6-shoe,7,7,ink);
- box(x-11,y-6,22,15,ink);box(x-8,y-5,16,12,color);box(x-6,y-2,4,8,hi);box(x-13,y,5,6,'#ffa965');box(x+8,y,5,6,'#ffa965')
- box(x-11,y-20,22,17,ink);box(x-8,y-15,16,10,'#ffc083');for(let a of [-5,2])box(x+a+p.dir*2,y-13,3,5,ink)
- box(x-12,y-22,24,8,ink);box(x-9,y-24,18,9,color);box(x-7,y-23,12,3,hi);box(x-11,y-17,22,3,color)
- if(p.r)box(x-16*p.dir-3,y-16,7,5,color);else box(x-2,y-20,5,5,'#ffda54')
- g.globalAlpha=1
-}
-function draw(){
- g.drawImage(bg,0,0);g.save();g.globalAlpha=.38;g.drawImage(shade,0,0);g.restore();
- for(let m of marks){g.save();g.translate(X(m.n),Y(m.n));g.rotate(m.angle);g.globalAlpha=1-(m.t-time)/7;g.beginPath();g.moveTo(-11,0);g.lineTo(10,0);g.moveTo(2,-8);g.lineTo(10,0);g.lineTo(2,8);g.lineWidth=5;g.strokeStyle='#997348';g.stroke();g.lineWidth=3;g.strokeStyle='#fff';g.stroke();g.restore()}
- for(let p of all)if(spot(p)&&p.x>=0){sprite(p);if(activeGame())label(p.name,p.x,p.y-38,18,ink)}
-}
 $('blue').onclick=()=>setup(false);$('red').onclick=()=>setup(true);$('pause').onclick=pause;$('home').onclick=()=>setup(null);$('again').onclick=()=>mode=='pause'?pause():setup(red);
 onkeydown=e=>{if(e.target.tagName==='SELECT'||e.target.tagName==='INPUT')return;if(e.code.startsWith('Arrow'))e.preventDefault();if(e.code=='Escape'&&!e.repeat)pause();keys[e.code]=1};onkeyup=e=>keys[e.code]=0;onblur=()=>{if(net){keys={};pointer=null;drag=null}else if(mode=='run')pause()};
 
 $('dash').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);keys.ShiftLeft=1};$('dash').onlostpointercapture=()=>keys.ShiftLeft=0;
 if(matchMedia('(pointer:coarse)').matches)$('controls').textContent='Веди пальцем слева для движения, справа — для поворота камеры.';
 
-</script><script src="play.js"></script></html>
+</script><script src="play.js"></script><script src="accounts.js"></script></html>

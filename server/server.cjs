@@ -3,9 +3,13 @@ const express=require('express');
 
 const app=express();
 const srv=http.createServer(app);
-require('./rooms.cjs')(srv);
+app.use((req,res,next)=>{
+ res.set({'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Cache-Control':'no-cache'});
+ next()
+});
+require('./accounts.cjs')(app,srv);
 app.disable('x-powered-by');
-for(const file of ['index.html','world.min.js','Three-LICENSE.txt','play.js']){
+for(const file of ['index.html','world.min.js','Three-LICENSE.txt','play.js','accounts.js']){
  app.get(file==='index.html'?['/','/index.html']:'/'+file,(_,res)=>res.sendFile(require('node:path').resolve(__dirname,'..',file)));
 }
 

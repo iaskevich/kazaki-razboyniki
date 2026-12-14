@@ -1,10 +1,12 @@
+process.env.YARD_DB=':memory:';
 const site=process.argv[2]||'http://127.0.0.1:16742/',srv=process.argv[2]?null:require('./server.cjs');
 const {chromium}=require('playwright-core'),assert=require('node:assert'),WS=require('ws');
 (async()=>{
-const b=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge',headless:true,args:['--disable-webgl']});
+const b=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge',headless:true,args:['--enable-unsafe-swiftshader']});
 try{
 let errors=[];
-async function open(url){const p=await b.newPage({viewport:{width:1150,height:800}});p.on('pageerror',e=>{console.error(e);errors.push(e.message)});p.on('console',e=>{if(e.text().includes('пропущено'))console.warn(e.text())});await p.goto(url);return p}
+async function open(url){const p=await b.newPage({viewport:{width:1150,height:800}});p.on('pageerror',e=>{console.error(e);errors.push(e.message)});p.on('console',e=>{if(e.text().includes('пропущено'))console.warn(e.text())});await p.route('**/world.min.js',route=>route.fulfill({contentType:'application/javascript',body:'window.makeWorld=()=>Object.assign(()=>{},{dispose(){}})'}));
+await p.goto(url);await p.waitForFunction(()=>!document.querySelector('#account').disabled);return p}
 const p=await open(site);
 if(srv)console.log(await p.evaluate(()=>{
 let out=[];
