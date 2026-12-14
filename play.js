@@ -1,6 +1,11 @@
 // Двор 3. Настройки, правила матча и команды.
 const blueIds=[0,1,5,6,7],redIds=[2,3,4,8,9],isRed=i=>redIds.includes(i);
 const modes={
+ hub:['Город','Подойди к вывеске и нажми F. Танец — G, транспорт — V.'],
+ prop:['Маскировка','Замри на секунду, чтобы превратиться в ящик. Казаки проверяют предметы касанием.'],
+ solo9:['Один против девяти','Единственный ловец быстрее бегает. Поймай всех до конца раунда.'],
+ mole:['Предатель','Тайный сообщник каждые 12 с выдаёт позицию товарища. На 32-й секунде разбойники голосуют.'],
+ vault:['Большое дело','Вскрывай сейфы по порядку, задержись у каждого на 2 с и отнеси добычу в тайник.'],
  classic:['Классика','Поймайте всех или удерживайте пленника 36 секунд. Разбойники спасают друзей у штаба.'],
  night:['Ночная охота','В темноте ищите лучи фонарей. У щитка можно выключить или вернуть свет. Победа по правилам классики.'],
  heist:['Ограбление','Неси кристаллы ◆ в тайник ★. Для захвата и доставки задержись у цели на 2 с. Казаки мешают доставке.'],
@@ -16,13 +21,126 @@ try{Object.assign(profile,JSON.parse(localStorage.getItem('yard3')||'{}'))}catch
 if(!profile.name)profile.name='Гость '+(100+Math.floor(Math.random()*900));
 const save=()=>cloud.saveNow();
 const clean=(s,max=16)=>String(s||'').replace(/[<>\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,max);
-const identity=()=>({name:profile.name,look:profile.look,tint:profile.tint,boost:profile.boost});
-const validate=u=>({name:clean(u?.name)||'Гость',look:[0,1,2,3].includes(u?.look)?u.look:0,tint:tints[u?.tint]?Number(u.tint)||0:0,boost:!!u?.boost});
+const identity=()=>({name:profile.name,look:profile.look,tint:profile.tint,job:+profile.job||0,boost:profile.boost});
+const validate=u=>({name:clean(u?.name)||'Гость',look:[0,1,2,3].includes(u?.look)?u.look:0,tint:tints[u?.tint]?Number(u.tint)||0:0,job:[0,1,2,3,4].includes(u?.job)?u.job:0,boost:!!u?.boost});
+const jobNames=[['Следопыт','Спринтер','Наблюдатель','Капитан','Искатель'],['Ниндзя','Акробат','Хамелеон','Иллюзионист','Спасатель']];
+const happenings=['Блэкаут','Туман','Ливень','Последний поезд','Лунная ночь','Тайник','Смена сторон'];
+function buildCity(w,h,key){
+ let z=key>>>0;const rand=()=>((z=(Math.imul(z,1664525)+1013904223)>>>0)/4294967296);
+ const a=Array(w*h).fill('.');
+ for(let y=2;y<h-5;y+=7)for(let x=2;x<w-6;x+=8){
+ if(Math.abs(x-w/2)<9&&Math.abs(y-h/2)<8)continue;
+ const n=y*w+x;
+ if(rand()<.74)for(const d of [0,1,2,w,w+1,w+2])a[n+d]='H';
+ else a[n]=a[n+w+2]='T';
+ a[n+5]=rand()<.55?'T':'B';a[n+3*w+5]='B';
+ if(rand()<.7)a[n+4*w]=a[n+4*w+1]='f';
+ }
+ return a.join('')
+}
+function pathCache(){
+ const cache=new Map();
+ return new Proxy({}, {get(_,key){
+ const n=Number(key);if(!graph[n])return {};
+ if(cache.has(n))return cache.get(n);
+ const d=new Uint16Array(W*H),queue=new Uint32Array(W*H);d.fill(65535);d[n]=0;queue[0]=n;
+ for(let i=0,j=1;i<j;i++){const m=queue[i];for(const u of graph[m])if(d[u]===65535){d[u]=d[m]+1;queue[j++]=u}}
+ if(cache.size>=48)cache.delete(cache.keys().next().value);cache.set(n,d);return d
+ }})
+}
+function startExtra(){
+ round.event='';round.until=0;round.next=24;round.zone=0;
+ if(rules.kind==='solo9'){
+ const lead=net?blueIds.find(i=>seats.includes(i))??0:0;for(const p of all)p.r=p.startRed=p.id!==lead;
+ regroup()
+ }
+ if(rules.kind==='mole'&&(!net||net.host)){
+ const a=gang[Math.floor(Math.random()*gang.length)];a.spy=true;
+ round.votes={};round.ballot=0;round.voted=false
+ }
+ if(rules.kind==='prop'){round.wait=18;round.total+=18;time+=18}
+ if(rules.kind==='vault'){round.sequence=[0,1,2];if(rules.key%2)round.sequence.reverse()}
+ if(rules.kind==='hub'){
+ round.total=time=3600;
+ for(const p of all){warp(p,point(base+(p.id%5-2)+(Math.floor(p.id/5)*W)));p.r=false}
+ regroup()
+ }
+}
+function stunt(p,key){
+ if(key==='jump'){
+ if(p.jump&&!(p.r&&p.job===1&&!p.double))return;
+ if(p.inside>=0&&!p.roof)return;
+ if(!p.jump)p.double=false;else p.double=true;
+ if(p.energy<.09)return;
+ p.energy-=.09;p.jump=.55;
+ const o=context(p);if(o?.type==='vault')use(p,o);
+ if(p.roof){const a=objects[p.inside],b=objects.filter(o=>o.type==='roof'&&o!==a&&dist(o,a)<490).sort((u,v)=>dist(p,u)-dist(p,v))[0];if(b){p.inside=b.id;p.x=b.hx;p.y=b.hy;p.locked=10}}
+ }else if(key==='slide'&&!p.slide&&p.energy>.27){p.slide=.53;p.energy-=.27}
+ else if(key==='ride'&&!p.rideCD){p.ride=p.ride?0:1+(p.job%3);p.rideCD=1}
+ else if(key==='dance')p.dance=4;
+ else if(key==='class'&&!p.talent){
+ p.talent=19;const j=p.job;
+ if(p.r){
+ if(j===0)p.silent=10;
+ if(j===1){p.energy=1;p.speed=6}
+ if(j===2)p.prop=10;
+ if(j===3)effect('clone',p,5,40);
+ if(j===4)p.rescue=10
+ }else{
+ if(!j)p.scan=14;
+ if(j===1)p.speed=7;
+ if(j===2)p.scope=12;
+ if(j===3)for(const a of cops)if(dist(a,p)<280){a.speed=6;a.energy=1}
+ if(j===4)for(const a of gang)if(a.inside>=0&&dist(p,objects[a.inside])<150)exitPlace(a)
+ }
+ }
+}
+function events(dt){
+ for(const p of all){
+ for(const k of ['speed','talent','slide','rideCD','dance','silent','prop','rescue'])p[k]=Math.max(0,(p[k]||0)-dt);
+ if(p.moving)p.dance=p.prop=0;
+ if(p.spy&&!p.caught&&!round.exposed&&Math.floor(elapsed/12)!==Math.floor((elapsed-dt)/12)){
+ const a=gang.find(x=>!x.spy&&!x.caught);if(a)effect('call',a,3,50,'Наводка',false)
+ }
+ }
+ if(rules.kind==='mole'&&!round.voted&&elapsed>=32){
+ round.ballot=Math.max(0,49-elapsed);
+ for(const p of gang)if(!members.has(p.id)&&p!==player&&!(p.id in round.votes))round.votes[p.id]=gang[(p.id+rules.key)%gang.length].id;
+ if(!round.ballot){round.voted=true;
+ const votes=Object.values(round.votes),winner=gang.slice().sort((a,b)=>votes.filter(x=>x===b.id).length-votes.filter(x=>x===a.id).length)[0];
+ round.exposed=!!winner?.spy;tell(round.exposed?'Предатель раскрыт!':'Предатель продолжает давать наводки')
+ }
+ }
+ if(round.until<=elapsed)round.event='';
+ if(round.wait||rules.kind==='hub')return;
+ if(elapsed>=round.next){
+ round.event=happenings[(rules.key+Math.floor(round.next/36))%(rules.kind==='classic'?7:6)];round.next+=36;round.until=elapsed+16;
+ if(round.event==='Блэкаут')round.black=16;
+ if(round.event==='Тайник')effect('pulse',point(floor[rules.key%floor.length]),16,80,'+75 очков');
+ if(round.event==='Последний поезд')for(const o of objects.filter(o=>o.type==='tunnel'))effect('pulse',o,15,42,'Экспресс к штабу');
+ if(round.event==='Смена сторон'&&!gang.some(a=>a.caught)){for(const p of all){p.r=!p.r;p.hidden=false;p.cd.fill(0)}regroup();reveal=0}
+ else if(round.event==='Смена сторон')round.event='Туман';
+ tell(round.event)
+ }
+ if(round.event==='Лунная ночь'){round.dark=true;for(const p of all)p.talent=Math.max(0,p.talent-dt*2)}
+ for(const e of effects){
+ if(e.type==='clone'){const m=nearestFree(e.x+35,e.y);if(walk(m))e.x+=dt*48}
+ if(e.txt==='+75 очков'){const p=all.find(a=>dist(a,e)<42);if(p){p.score+=75;e.life=0;tell(p.name+' нашёл тайник')}}
+ }
+ if(time<60&&rules.kind!=='hide'&&!objective()){
+ round.zone=Math.max(170,Math.hypot(c.width,c.height)*.53*time/60);
+ for(const p of all)if(!p.caught&&dist(p,jpos)>round.zone){if(p.inside>=0)exitPlace(p);const k=.84*round.zone/dist(p,jpos);warp(p,point(nearestFree(jpos.x+(p.x-jpos.x)*k,jpos.y+(p.y-jpos.y)*k)))}
+ }
+}
+function vote(p,id){
+ if(p.r&&round.ballot&&gang.some(a=>a.id===id)&&id!==p.id)round.votes[p.id]=id
+}
+
 const point=n=>({x:X(n),y:Y(n),n});
 let rules={kind:'classic',diff:1,place:0,weather:0},round,objects=[],effects=[],command='',coolNotice=0,uid=0,elapsed=0,vision=false;
 function choose(){
  const size=$('size').value;
- return {size,key:size==='classic'?0:crypto.getRandomValues(new Uint32Array(1))[0],kind:$('kind').value,diff:+$('diff').value,place:+$('place').value,weather:+$('weather').value}
+ return {size,custom:window.customMap&&size==='small'?window.customMap:null,key:size==='classic'?0:crypto.getRandomValues(new Uint32Array(1))[0],kind:$('kind').value,diff:+$('diff').value,place:+$('place').value,weather:+$('weather').value}
 }
 function prep(plan){
  rules=plan||{size:'classic',key:0,kind:'classic',place:0,diff:1,weather:0};
@@ -37,7 +155,7 @@ function nearestFree(x,y,used=[]){
 function populate(side){
  const used=[base],slots=[];
  const {kind,diff}=rules;
- const total=rules.size==='classic'?125:rules.size==='small'?150:rules.size==='large'?230:185;
+ const total=rules.public?110:W>=80?W*4:rules.size==='classic'?125:rules.size==='small'?150:rules.size==='large'?230:185;
  const wait=kind==='hide'?30:0;
  round={total:total+wait,wait,black:0,power:0,dark:kind==='night',sent:0,alarm:null,report:'',reportTime:0};
  time=round.total;marks=[];const w=c.width,h=c.height;
@@ -50,12 +168,15 @@ function populate(side){
  const pos=[[.06,.08],[.94,.91],[.07,.92],[.93,.07],[.5,.08]][i];
  slots[r]=nearestFree(w*pos[0],h*pos[1],used);used.push(slots[r])
  }
- if(kind==='heist'||kind==='escape'){
- for(const [x,y] of [[.28,.25],[.73,.28],[.56,.73]])put(kind==='heist'?'gem':'key',x,y);
- put(kind==='heist'?'bank':'exit',.13,.53)
+ if(kind==='heist'||kind==='vault'||kind==='escape'){
+ for(const [x,y] of [[.28,.25],[.73,.28],[.56,.73]])put(['vault','heist'].includes(kind)?'gem':'key',x,y);
+ put(['vault','heist'].includes(kind)?'bank':'exit',.13,.53)
  }
  put('power',.72,.56);
  put('tunnel',.17,.22,1);put('tunnel',.82,.78,1);put('tunnel',.16,.8,2);put('tunnel',.85,.21,2);
+ if(W>=80)for(let i=0;i<W/10;i++){
+ const k=(i+.5)/(W/10);put('tunnel',k,.35,3+i);put('tunnel',1-k,.65,3+i)
+ }
  for(let i=0;i<W/3;i++)put(i%2?'bin':'closet',.08+rnd()*.84,.1+rnd()*.82);
  for(let i=0;i<map.length;i++)if(map[i]==='H'&&map[i-1]!=='H'&&map[i-W]!=='H'){
  const a=i+1+W*2,b=i+1-W;
@@ -68,17 +189,17 @@ function populate(side){
  all=slots.map((n,i)=>{
  const me=net?members.get(i)?.profile:(i===(side?2:0)?identity():null);
  return {...point(n),r:isRed(i),startRed:isRed(i),id:i,next:n,old:n,aim:n,caught:false,safe:0,step:0,trail:n,dir:1,face:0,energy:1,
- name:me?.name||names[i],look:me?.look??i%4,tint:me?.tint??i%5,boost:me?.boost||false,
+ badge:!!me?.badge,job:me?.job??i%5,name:me?.name||names[i],look:me?.look??i%4,tint:me?.tint??i%5,boost:me?.boost||false,
  score:0,caps:0,saves:0,jobs:0,cd:[0,0,0,0],flash:0,scan:0,camo:0,scope:0,noise:0,cover:0,inside:-1,roof:false,carry:-1,interact:0,blink:0,emotion:'',emote:0,jump:0,locked:0}
  });
- regroup();player=all[net&&side!=null?net.id:side?2:0];red=player.r;spawns=slots;energy=1;
+ startExtra();regroup();player=all[net&&side!=null?net.id:side?2:0];red=player.r;spawns=slots;energy=1;
  yaw=player.y<jpos.y&&red?Math.PI:0;
  $('hint').textContent=modes[kind][1];
  $('results').replaceChildren();$('again').disabled=false;$('endExit').hidden=true;
 }
 function regroup(){cops=all.filter(a=>!a.r);gang=all.filter(a=>a.r)}
-const objective=()=>['escape','heist'].includes(rules.kind);
-const active=()=>['run','guest'].includes(mode);
+const objective=()=>['escape','heist','vault'].includes(rules.kind);
+const active=()=>['run','guest','city'].includes(mode);
 const flashOn=p=>p.flash>0;
 const dark=()=>round?.dark||round?.black>0;
 function tell(text){round.report=text;round.reportTime=2.7}
@@ -90,8 +211,8 @@ function heard(p){
 }
 function canSee(p,a){
  if(p.caught||p.safe>0||p.x<0||round.wait>0)return false;
- const d=dist(p,a),fog=rules.weather===2?.67:1;
- if(p.inside>=0&&!p.roof)return false;
+ const d=dist(p,a),fog=round.event==='Туман'||rules.weather===2?.67:1;
+ if(p.inside>=0&&!p.roof)return false;if(p.prop)return d<36;
  if(d>600||!p.roof&&!a.roof&&!clearView(a,p))return false;
  if(heard(a)||heard(p))return d<40;
  const beam=a.flash>0&&d<330&&((p.x-a.x)*Math.sin(a.face)+(p.y-a.y)*Math.cos(a.face))>d*.79;
@@ -100,8 +221,9 @@ function canSee(p,a){
  return d<(p.hidden?44:p.noise>0?340:dark()?108:inShade(p)?151:285)*bonus*fog
 }
 function spot(p){
+ if(mode==='city')return p.x>=0;
  if(!activeGame()||p===player||p.r===player.r||p.caught)return true;
- if(p.x<0||round.wait>0)return false;
+ if(p.x<0||round.wait>0)return false;if(p.prop&&dist(p,player)<300)return true;
  return player.r?dist(player,p)<(dark()?245:395)||p.flash>0||p.emote>0&&!p.privateCall:cops.some(a=>canSee(p,a))
 }
 function context(p){
@@ -109,7 +231,7 @@ function context(p){
  const by=objects.filter(o=>dist(o,p)<48&&!['bank','exit','gem','key'].includes(o.type)).sort((a,b)=>dist(a,p)-dist(b,p))[0];
  if(by)return by;
  const n=cell(p);
- for(const step of [1,-1,W,-W])if(map[n+step]==='f'&&walk(n+2*step)&&dist(p,point(n+step))<66&&Math.abs(X(n+step)-p.x)<65)return {...point(n+2*step),type:'vault'};
+ for(const step of [1,-1,W,-W])if(map[n+step]==='f'&&walk(n+2*step)&&dist(p,point(n+step))<66&&Math.abs(X(n+step)-p.x)<65&&Math.abs(X(n+2*step)-p.x)<130)return {...point(n+2*step),type:'vault'};
  return null
 }
 const verbs={out:'Выйти',door:'Войти в дом',roof:'На крышу',power:'Щиток',bin:'В бак',closet:'В шкаф',vault:'Перелезть',tunnel:'В тоннель'};
@@ -128,6 +250,7 @@ function use(p,o){
  if(round.power>0)return;
  round.black=round.black?0:24;round.power=6;tell(round.black?'Свет отключён на 24 секунды':'Освещение восстановлено');effect('pulse',o,2,68);return
  }
+ if(o.type==='tunnel'&&round.event==='Последний поезд'){warp(p,jpos);return}
  if(o.type==='tunnel'){warp(p,objects.find(a=>a.type==='tunnel'&&a.group===o.group&&a!==o));p.interact=2.5;return}
  const occupant=all.find(a=>a.inside===o.id);
  if(occupant){
@@ -140,6 +263,7 @@ function use(p,o){
 const skills=[['Фонарик','Следы','Свисток','Бинокль'],['Дым','Ложный след','Камешек','Камуфляж']];
 function action(p,key){
  if(!p||p.caught||round.wait>0&&!p.r)return;
+ if(['jump','slide','ride','dance','class'].includes(key))return stunt(p,key);
  if(key==='use')return use(p,context(p));
  if(p.inside>=0&&!p.roof)return;
  const idx=['a','b','c','d'].indexOf(key);
@@ -180,9 +304,11 @@ function shiftRoom(p,a,dt){
 function driveHuman(p,a,dt){
  p.face=Number.isFinite(a.face)?a.face:p.face;
  if(p.inside>=0){shiftRoom(p,a,dt);return}
- p.sneak=p.r&&a.sneak&&!a.sprint;
+ p.sneak=a.sneak&&!a.sprint;
  p.dashing=!!(a.sprint&&p.energy>.025&&(a.x||a.y));p.energy=Math.max(0,Math.min(1,p.energy+dt*(p.dashing?-.31:.115)));
- move(p,a.x,a.y,dt*(p.dashing?(p.carry>=0?175:212):p.sneak?68:133));p.next=cell(p)
+ if(p.slide&&!a.x&&!a.y)a={...a,x:Math.sin(p.face),y:Math.cos(p.face)};
+ const pace=p.slide?2.3:p.ride?1.48:p.speed?1.35:rules.kind==='solo9'&&!p.r?1.32:1;
+ move(p,a.x,a.y,dt*pace*(p.dashing?(p.carry>=0?175:212):p.sneak?68:133));p.next=cell(p)
 }
 
 function targetCell(p){return p.inside>=0?objects[p.inside].n:cell(p)}
@@ -190,7 +316,7 @@ function hunt(p,dt){
  const n=cell(p),d=rules.diff,pro=d===2;
  if(!walk(n)){exitPlace(p);return}
  const rival=net||p.r!==player.r;
- const speed=(rival?[98,128,146][d]:120)*(p.r?.97:1)*(p.carry>=0?.89:1);
+ const speed=(rules.kind==='solo9'&&!p.r?1.37:1)*(rival?[98,128,146][d]:120)*(p.r?.97:1)*(p.carry>=0?.89:1);
  if(p.r&&p.charge>0&&!cops.some(a=>dist(p,a)<65))return;
  const peers=p.r?cops:gang;
  const foes=peers.filter(a=>p.r?dist(a,p)<285&&clearView(p,a):canSee(a,p)).sort((a,b)=>dist(a,p)-dist(b,p));
@@ -203,9 +329,9 @@ function hunt(p,dt){
  }
  p.x=X(n);p.y=Y(n);
  const opts=graph[n];let aim=p.aim;
- const risk=m=>Math.min(12,...foes.map(a=>paths[m][targetCell(a)]??12));
+ const risk=m=>Math.min(12,...foes.map(a=>paths[targetCell(a)][m]??12));
  const order=effects.find(a=>a.type==='call'&&a.team===p.r&&a.txt!==calls[3]&&dist(a,p)<600);
- const loot=objects.filter(o=>['gem','key'].includes(o.type)&&!o.taken);
+ let loot=objects.filter(o=>['gem','key'].includes(o.type)&&!o.taken);if(rules.kind==='vault')loot=loot.filter(o=>o.id===round.sequence[round.sent]);
  const goal=objects.find(o=>['bank','exit'].includes(o.type));
  if(!p.r){
  if(dark()&&!p.cd[0])action(p,'a');
@@ -237,7 +363,7 @@ function hunt(p,dt){
  else if(loot.length)aim=loot[p.id%loot.length].n;
  else aim=base
  }else if(n===aim||!walk(aim)||Math.random()<.075)aim=floor[Math.floor(Math.random()*floor.length)];
- if(rules.kind==='hide'&&!near&&inShade(p)&&!p.noise&&Math.random()>.004)return
+ if(['hide','prop'].includes(rules.kind)&&!near&&inShade(p)&&!p.noise&&Math.random()>.004)return
  }
  if(!walk(aim))aim=base;
  if(aim===n&&!near&&objective()&&p.r&&objects.some(o=>o.n===n&&(!o.taken&&['gem','key'].includes(o.type)||o.type==='bank'&&p.carry>=0||o.type==='exit'&&round.sent===3)))return;
@@ -254,15 +380,15 @@ function capture(a,p){
  a.r=false;a.next=cell(a);a.cd=[0,0,0,0];a.flash=0;a.safe=1;regroup();
  }else{
  a.caught=true;a.x=jpos.x+(redIds.indexOf(a.id)-2)*17;a.y=jpos.y+5;
- if(a===player&&!net){player=gang.find(b=>!b.caught)||a;
+ if(a===player&&!net&&rules.kind!=='mole'){player=gang.find(b=>!b.caught)||a;
  for(const k of ['name','look','tint','boost','jobs','caps','saves','score'])[a[k],player[k]]=[player[k],a[k]];
  if(player!==a)tell('Тебя поймали · играешь за другого разбойника');yaw=player.y<jpos.y?Math.PI:0;pointer=null}
  }
 }
 function tick(dt){
- elapsed+=dt;time=Math.max(0,time-dt);
+ elapsed+=dt;events(dt);time=Math.max(0,time-dt);
  for(let k of ['power','black','wait','reportTime'])round[k]=Math.max(0,round[k]-dt);
- round.dark=rules.kind==='night'||Math.floor(elapsed/55)%2===1;
+ round.dark=round.event==='Лунная ночь'||rules.kind==='night'||Math.floor(elapsed/55)%2===1;
  for(let e of effects)e.life-=dt;
  effects=effects.filter(e=>e.life>0);
  if(round.alarm&&(round.alarm.life-=dt)<=0)round.alarm=null;
@@ -283,10 +409,11 @@ function tick(dt){
  }else hunt(p,dt);
  p.moving=Math.hypot(p.x-x,p.y-y)>.04;
  if(!member&&p!==player&&p.moving)p.face=Math.atan2(p.x-x,p.y-y);
- if(p.dashing&&p.moving){p.noise=1.6;p.camo=0}
+ if((p.dashing||p.ride)&&p.moving&&!p.silent&&round.event!=='Ливень'){p.noise=1.6;p.camo=0}
  if(p.r){
  p.cover=!p.noise&&(dark()||inShade(p))&&(p.sneak||!p.moving)?Math.min(.56,p.cover+dt):0;
- p.hidden=p.cover>=.55||p.camo>0||p.inside>=0||heard(p);
+ if(rules.kind==='prop'&&!p.moving){p.still=(p.still||0)+dt;if(p.still>1)p.prop=1}else p.still=0;
+ p.hidden=p.prop>0||p.silent>0||p.cover>=.55||p.camo>0||p.inside>=0||heard(p);
  if(p.hidden)p.trail=targetCell(p);
  if(!p.hidden&&dist(p,point(p.trail))>74){
  marks.push({n:p.trail,angle:Math.atan2(p.y-Y(p.trail),p.x-X(p.trail)),t:time});p.trail=cell(p)
@@ -295,7 +422,7 @@ function tick(dt){
  let progress=false;
  if(p.inside<0&&objective()){
  for(const o of objects){
- if(dist(p,o)>33||o.taken)continue;
+ if(dist(p,o)>33||o.taken||rules.kind==='vault'&&o.type==='gem'&&o.id!==round.sequence[round.sent])continue;
  const duration=o.type==='exit'&&round.sent===3?5:o.type==='bank'&&p.carry>=0?2:o.type==='key'||o.type==='gem'&&p.carry<0?1.65:0;
  if(!duration)continue;
  if(p.task!==o.id)p.charge=0;
@@ -316,8 +443,8 @@ function tick(dt){
  }
  marks=marks.filter(m=>m.t-time<12).slice(-70);
  if(round.wait>0)return hud();
- if(rules.kind!=='hide'&&gang.some(a=>a.caught)){
- const helper=gang.find(a=>!a.caught&&a.safe<=0&&dist(a,jpos)<46);
+ if(!['hide','prop','solo9'].includes(rules.kind)&&gang.some(a=>a.caught)){
+ const helper=gang.find(a=>!a.caught&&a.safe<=0&&dist(a,jpos)<(a.rescue?125:46));
  if(helper){
  for(const p of gang)if(p.caught){p.caught=false;p.safe=3;p.next=p.trail=base;helper.saves++;helper.score+=90}
  tell(helper.name+' освобождает друзей!')
@@ -328,15 +455,16 @@ function tick(dt){
  const p=cops.find(b=>b.inside<0&&dist(a,b)<27&&clearView(a,b));
  if(p)capture(a,p)
  }
- if(gang.some(a=>a.caught)&&!objective()&&rules.kind!=='hide')reveal+=dt;
- if(round.sent>=3&&rules.kind==='heist')return finish(true,'Все кристаллы доставлены!');
+ if(gang.some(a=>a.caught)&&!objective()&&!['hide','prop','solo9'].includes(rules.kind))reveal+=dt;
+ if(round.sent>=3&&['vault','heist'].includes(rules.kind))return finish(true,'Все кристаллы доставлены!');
  if(!gang.length||gang.every(p=>p.caught))return finish(false,'Все разбойники пойманы.');
  if(reveal>=36)return finish(false,'Пароль раскрыт.');
  if(!time)return finish(!objective(),objective()?'Казаки защитили цель.':'Разбойники продержались до конца.');
  hud()
 }
 function statusText(p){
- if(p.caught)return rules.kind==='hide'?'Тебя нашли · наблюдай':'В штабе · зови на помощь';
+ if(p.spy&&!round.exposed)return 'Ты предатель · помогай казакам';if(p.prop)return 'Маскировка';
+ if(p.caught)return ['hide','prop','solo9'].includes(rules.kind)?'Тебя нашли · наблюдай':'В штабе · зови на помощь';
  if(round.wait)return p.r?'Прячься · '+Math.ceil(round.wait):'Поиск через '+Math.ceil(round.wait)+' с';
  if(p.inside>=0)return 'Укрытие · '+Math.ceil(p.locked)+' с';
  if(p.charge)return 'Оставайся рядом · '+p.progress+'%';
@@ -353,7 +481,7 @@ function hud(){
  $('timer').textContent=Math.floor(Math.ceil(time)/60)+':'+String(Math.ceil(time)%60).padStart(2,'0');
  $('jail').textContent=rules.kind==='virus'?'Осталось '+gang.length:'В штабе '+gang.filter(p=>p.caught).length+' / '+gang.length;
  $('key').textContent=objective()?round.sent+'/3':rules.kind==='hide'||rules.kind==='virus'?'—':secret.slice(0,Math.floor(reveal/9)).padEnd(4,'•');
- $('goalName').textContent=rules.kind==='escape'?'Ключи':rules.kind==='heist'?'Добыча':rules.kind==='hide'||rules.kind==='virus'?modes[rules.kind][0]:'Пароль';
+ $('goalName').textContent=rules.kind==='escape'?'Ключи':['vault','heist'].includes(rules.kind)?'Добыча':rules.kind==='hide'||rules.kind==='virus'?modes[rules.kind][0]:'Пароль';
  $('power').style.width=energy*100+'%';
 }
 
@@ -365,7 +493,7 @@ function initInvite(){
  if(roomId.test(location.hash.slice(1))){$('friends').textContent='Войти в комнату друга';$('pick').prepend($('friends'))}
 }
 function leave(msg=''){
- const old=net;net=null;old?.socket.close();
+ window.dropCity?.();const old=net;net=null;old?.socket.close();
  if(location.hash)history.replaceState(null,'',location.pathname+location.search);
  members.clear();seats=[];$('pick').prepend($('friends'));$('friends').textContent='Играть с друзьями';
  $('launch').insertBefore($('config'),$('pick'));$('room').hidden=true;$('messages').replaceChildren();
@@ -374,7 +502,7 @@ function leave(msg=''){
 function wire(packet){
  if(net?.socket.readyState===1&&net.socket.bufferedAmount<262144)net.socket.send(JSON.stringify(packet))
 }
-function send(id,body){wire({type:'data',id,body})}
+function send(id,body){if(net?.arena)return window.arenaSend(body);wire({type:'data',id,body})}
 function broadcast(body){for(const m of members.values())if(m.conn)send(m.conn,body)}
 function chatLine(text){
  const p=document.createElement('div');p.textContent=text;
@@ -421,7 +549,7 @@ function lobby(id,list){
  $('cop').disabled=!isRed(id)||blueIds.every(i=>seats.includes(i));$('rob').disabled=isRed(id)||redIds.every(i=>seats.includes(i));
  $('info').textContent=net.host?'Отправь ссылку друзьям. Боты займут свободные места. Не закрывай вкладку.':'Выберите команду и дождитесь ведущего.';
  $('hint').textContent='После каждого матча команды меняются сторонами.';
- $('invite').hidden=!net.host;cloud.label();
+ $('invite').hidden=!net.host;cloud.label();$('groupQueue').hidden=!net.host||!cloud.current()||list.length<2||list.length>5;
 }
 function updateLobby(){
  const list=Array.from(members.values(),m=>({id:m.id,name:m.profile.name,host:!m.conn,wins:m.wins}));
@@ -450,9 +578,9 @@ function networkFrame(t){
  for(const [id,m] of members)if(m.conn){
  const viewer=all[id];
  const actors=all.map(p=>{
- const full=p.r===viewer.r||p.caught||round.wait<=0&&(viewer.r?(dist(p,viewer)<(dark()?245:395)||p.flash>0):cops.some(a=>canSee(p,a)));
+ const full=p.r===viewer.r||p.caught||round.wait<=0&&p.prop&&dist(p,viewer)<300||round.wait<=0&&(viewer.r?(dist(p,viewer)<(dark()?245:395)||p.flash>0):cops.some(a=>canSee(p,a)));
  if(!full)return {id:p.id,r:p.r,x:-999,y:-999,name:p.name,score:p.score,safe:0,caught:false};
- const {next,aim,old,trail,last,memory,...rest}=p;
+ const {next,aim,old,trail,last,memory,spy,...rest}=p;if(p.id===id)rest.spy=spy;
  if(p.privateCall&&viewer.r!==p.r){rest.emote=0;rest.emotion=''}
  return rest
  });
@@ -462,6 +590,7 @@ function networkFrame(t){
 }
 function receive(d){
  if(d.type==='radio'&&mode==='guest')return radioLine(d.line);
+ if(d.type==='party'){if(mode==='lobby'&&cloud.current()&&confirm('Ведущий зовёт в открытый матч. Перейти в очередь?'))window.partyMatch(d.key);return}
  if(d.type==='chat')return chatLine(clean(d.line,125));
  if(d.type==='lobby'&&Number.isInteger(d.id)&&d.id>=0&&d.id<10){
  if(mode!=='lobby')setup(null);lobby(d.id,d.list)
@@ -481,6 +610,7 @@ function incoming(m,d){
  if(d.type==='chat'&&mode==='lobby')chat(m,d.msg);
  if(mode!=='run')return;
  if(d.type==='radio')radio(m,d.msg);
+ if(d.type==='vote')vote(all[m.id],d.id);
  if(d.type==='signal')signal(all[m.id],d.j);
  if(d.type==='act')action(all[m.id],d.key);
  if(d.type==='input'&&Number.isFinite(d.x)&&Number.isFinite(d.y)&&Math.abs(d.x)<5000&&Math.abs(d.y)<5000){
@@ -531,10 +661,11 @@ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('link').va
 for(const r of [true,false])$(r?'rob':'cop').onclick=()=>net.host?change(members.get(net.id),r):send(0,{type:'side',r});
 $('start').onclick=()=>{if(!net?.host||members.size<2||mode!=='lobby')return;
  for(const m of members.values())m.input=null;
- const plan=choose();broadcast({type:'begin',plan});begin(plan)};
+ const plan=choose();if(plan.kind==='solo9'&&blueIds.filter(i=>members.has(i)).length!==1)return $('info').textContent='Для этого режима оставьте ровно одного казака';broadcast({type:'begin',plan});begin(plan)};
 $('again').onclick=()=>{
+ if(net?.arena){leave();setTimeout(()=>window.quickGame(),300);return}
  if(net?.host){swap();setup(null);updateLobby()}
- else if(!net){if(mode==='pause')pause();else setup(red)}
+ else if(!net){if(mode==='pause')pause();else if(rules.chapter!=null||rules.daily)setup(red,{...rules});else setup(red)}
 };
 $('chat').onsubmit=e=>{e.preventDefault();if(mode!=='lobby')return;
  const msg=clean($('msg').value,100);$('msg').value='';if(net.host)chat(members.get(net.id),msg);else send(0,{type:'chat',msg})};
@@ -552,14 +683,16 @@ function finish(win,why){
 function present(win,why,table){
  mode='result';
  const id=net?net.id:player.id,me=table.find(p=>p.id===id);
- const won=win===me.r&&!(rules.kind==='virus'&&me.start&&!me.r);
+ const won=win===(player.spy&&!round.exposed?false:me.r)&&!(rules.kind==='virus'&&me.start&&!me.r);
  const bonus=(me.saves>0||me.jobs>0||me.caps>=2)?25:0;
- const gain=(won?40:12)+Math.min(60,Math.floor(me.score/12))+bonus;
+ const earnedDaily=window.afterGame?.(won,me)||0;
+ const gain=earnedDaily+(won?40:12)+Math.min(60,Math.floor(me.score/12))+bonus;
  profile.games++;profile.wins+=+won;profile.coins+=gain;profile.points+=me.score;profile.caps+=me.caps;profile.saves+=me.saves;profile.jobs+=me.jobs;
  for(const [earned,badge] of [[won,'Первая победа'],[me.saves,'Спасатель'],[me.caps>=3,'Следопыт'],[me.jobs,'Искатель'],[net&&won,'Командный игрок'],[won&&rules.diff===2,'Эксперт']])if(earned&&!profile.medals.includes(badge))profile.medals.push(badge);
  save();updateProfile();
  dialog(won?'Победа!':'Раунд окончен',why+' '+(win?'Выиграли разбойники.':'Выиграли казаки.')+' +'+gain+' монет'+(bonus?' · Задание выполнено':'')+(rules.kind==='classic'||rules.kind==='night'?' · Пароль '+secret:''),net?(net.host?'Сменить стороны':'Ждём ведущего'):'Ещё раунд');
  $('again').disabled=!!net&&!net.host;$('endExit').hidden=false;
+ if(net?.arena){$('again').disabled=false;$('again').textContent='Найти ещё матч'}
  const t=$('results');t.replaceChildren();
  for(const [i,p] of table.entries()){
  const row=document.createElement('div');row.className=p.r?'reds':'blues';
@@ -596,7 +729,7 @@ $('advanced').onclick=()=>{$('options').hidden=!$('options').hidden;$('advanced'
 $('call').onclick=()=>{$('calls').hidden=!$('calls').hidden};
 for(const [i,txt] of calls.entries()){
  const b=document.createElement('button');b.textContent=txt;b.onclick=()=>{
- if(net&&!net.host)send(0,{type:'signal',j:i});else signal(player,i);
+ if(mode==='city')window.arenaSend({type:'chat',msg:txt});else if(net&&!net.host)send(0,{type:'signal',j:i});else signal(player,i);
  $('calls').hidden=true
  };$('calls').append(b)
 }
@@ -604,6 +737,7 @@ for(const id of ['a','b','c','d','use'])$('act'+id).onclick=()=>issue(id);
 addEventListener('keydown',e=>{
  if(e.code==='Escape'&&e.target===$('phrase')){$('phrase').blur();$('calls').hidden=true;return}
  if(e.repeat||!active()||e.target.matches('input,select')||document.querySelector('dialog[open]'))return;
+ if(mode==='city'&&e.code==='KeyF')return;
  const key={Digit1:'a',Digit2:'b',Digit3:'c',Digit4:'d',KeyF:'use'}[e.code];if(key)issue(key);
  if(e.code==='KeyT')$('call').click()
 });
@@ -637,6 +771,7 @@ function soundscape(){
  if(s&&s.id!==lastAlert&&s.life>4.7){tone(990,.39,.049,0,1660);lastAlert=s.id}
 }
 function pins(){
+ if(mode==='city')return [];
  const out=objects.filter(o=>!o.taken&&['key','gem','bank','exit','power','tunnel'].includes(o.type));
  return out.concat(effects.filter(e=>e.team==null||e.team===player.r))
 }
@@ -650,6 +785,7 @@ function overlay(ctx,k){
  ctx.beginPath();ctx.arc(o.x,o.y,r,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#192036';ctx.lineWidth=3;ctx.stroke();
  ctx.fillStyle='#15233d';ctx.font='bold '+r*1.5+'px Arial';ctx.textAlign='center';ctx.fillText(o.type==='key'?'К':glyphs[o.type],o.x,o.y+r*.5)
  }
+ if(round.zone){ctx.strokeStyle='#ff603a';ctx.lineWidth=8;ctx.beginPath();ctx.arc(jpos.x,jpos.y,round.zone,0,Math.PI*2);ctx.stroke()}
  if(player.scan>0)for(const m of marks){ctx.fillStyle='#fe4';ctx.fillRect(X(m.n)-6,Y(m.n)-6,12,12)}
  ctx.restore()
 }
@@ -669,6 +805,7 @@ function liveUI(){
  const lines=radioLines.filter(l=>l.until>performance.now()).map(l=>l.text).join('\n');
  if($('comms').textContent!==lines)$('comms').textContent=lines;
  let targets=objects.filter(o=>['gem','key'].includes(o.type)&&!o.taken);
+ if(rules.kind==='vault')targets=targets.filter(o=>o.id===round.sequence[round.sent]);
  if(!targets.length||player.carry>=0)targets=objects.filter(o=>['bank','exit'].includes(o.type));
  let goal=targets.sort((a,b)=>dist(a,player)-dist(b,player))[0];
  if(!goal&&red&&rules.kind!=='hide'&&gang.some(p=>p.caught))goal={...jpos,type:'base'};
@@ -688,17 +825,19 @@ function liveUI(){
  soundscape()
 }
 function render(dt){
+ if(window.playClip?.(dt))return;
+ if(window.cityUI)window.cityUI(dt);
  document.body.classList.toggle('hero',mode==='menu');
  document.body.dataset.mode=mode;
- liveUI();
+ liveUI();if(mode==='city')window.townHUD?.();else for(const k of 'abcd')$('act'+k).hidden=false;
  if(active())yaw+=((keys.KeyQ||0)-(keys.KeyE||0))*dt*2.35;
  if(!renderWorld)return;
- renderWorld({all,player,marks,clock,dt,yaw,active:activeGame(),visible:spot,seats,wide,inShade,menu:mode==='menu',time,tilt,round,rules,objects,effects,tints});
+ renderWorld({all,player,marks,clock,dt,yaw,active:activeGame(),visible:spot,seats,wide,inShade,menu:mode==='menu',time,tilt,lean:(keys.KeyB||0)-(keys.KeyZ||0),round,rules,objects,effects,tints});
  if(!activeGame())return;
  mg.drawImage(bg,0,0,mini.width,mini.height);mg.save();mg.globalAlpha=.48;mg.drawImage(shade,0,0,mini.width,mini.height);mg.restore();
  overlay(mg,1/3);
  mg.save();mg.translate(player.x/3,player.y/3);mg.rotate(yaw);mg.beginPath();mg.moveTo(0,0);mg.lineTo(-28,-38);mg.lineTo(28,-38);mg.closePath();mg.fillStyle='#fff9c997';mg.fill();mg.restore();
- for(const p of all)if(spot(p)&&p.x>=0){
+ for(const p of all)if(spot(p)&&p.x>=0&&(!p.prop||p.r===player.r)){
  mg.beginPath();mg.arc(p.x/3,p.y/3,(p===player?6:4)*Math.max(1,W/23),0,Math.PI*2);mg.fillStyle=p.r?'#fa3938':'#1950ff';mg.fill();mg.lineWidth=p===player?4:2;mg.strokeStyle=p===player?'#fff541':'#fff';mg.stroke()
  }
 }
@@ -706,6 +845,6 @@ setup(null);initInvite();updateProfile();let last=performance.now();
 function frame(t){
  const dt=Math.max(0,Math.min(.45,(t-last)/1000));last=t;clock+=dt;
  for(let left=dt;left>0&&mode==='run';left-=.033)tick(Math.min(.033,left));
- if(net)networkFrame(t);render(dt);requestAnimationFrame(frame)
+ if(net&&!net.arena)networkFrame(t);render(dt);requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame);

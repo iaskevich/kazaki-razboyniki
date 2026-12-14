@@ -27,6 +27,15 @@ const third=await open();await auth(third,0,false);assert(coins>57);assert.equal
 console.log('cross device ok');
 await third.fill('#friendName',names[1]);await third.click('#addFriend button');await third.waitForSelector('.contact');
 await close(g);await g.click('#account');await g.click('text=Принять');await g.waitForSelector('text=Убрать');await close(g);
+const town=(page,body)=>page.evaluate(body=>cloud.town(body),body);
+const guild=await town(third,{cmd:'clan',body:'testclub'});
+assert.equal(guild.u.clan,'testclub');
+assert.equal((await town(g,{cmd:'clan',body:'testclub'})).team.length,2);
+await town(g,{cmd:'msg',who:names[0],body:'Привет'});
+assert.equal((await town(third,{})).mail[0].body,'Привет');
+assert.equal((await town(third,{cmd:'block',who:names[1]})).mail.length,0);
+await town(third,{cmd:'allow',who:names[1]});
+console.log('clan, mail, block ok');
 await close(third);await third.click('#friends');await third.click('#inviteFriends');await third.click('#contacts button:has-text("Позвать")');await third.waitForFunction(()=>$('clubStatus').textContent.includes('2 минуты'));await close(third);
 await g.click('#account');await g.click('#contacts button:has-text("Играть")');await g.waitForFunction(()=>mode==='lobby'&&seats.length===2);
 console.log('friends, invitations ok');

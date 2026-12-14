@@ -7,11 +7,11 @@ const normalize=s=>String(s||'').trim().toLowerCase();
 const day=86400000;
 function sanitize(data){
  const p=data||{},out={};
- for(const k of ['coins','wins','games','points','saves','caps','jobs','look','tint'])
+ for(const k of ['job','chapter','daily','today','streak','coins','wins','games','points','saves','caps','jobs','look','tint'])
  out[k]=Number.isSafeInteger(p[k])&&p[k]>=0&&p[k]<=1e9?p[k]:0;
  out.owned=[0,1,...[2,3].filter(n=>Array.isArray(p.owned)&&p.owned.includes(n))];
  if(!out.owned.includes(out.look))out.look=0;
- out.tint%=5;out.sound=p.sound!==false;out.boost=p.boost===true;
+ out.job%=5;out.tint%=5;out.history=Array.isArray(p.history)?p.history.filter(x=>typeof x==='string').slice(0,8).map(x=>x.slice(0,85)):[];out.sound=p.sound!==false;out.boost=p.boost===true;
  out.medals=['Первая победа','Спасатель','Следопыт','Искатель','Командный игрок','Эксперт'].filter(x=>Array.isArray(p.medals)&&p.medals.includes(x));
  return JSON.stringify(out)
 }
@@ -26,7 +26,7 @@ module.exports=(app,srv)=>{
  const production=process.env.YARD_SECURE==='1',cookie=production?'__Host-yard':'yardLocal';
  const token=req=>digest((req.headers.cookie||'').split(/; */).find(x=>x.startsWith(cookie+'='))?.split('=')[1]||'');
  const identify=req=>get('SELECT uid FROM sessions WHERE token=? AND expires>?',token(req),Date.now())?.uid;
- const rooms=require('./rooms.cjs')(srv,identify);
+ const rooms=require('./rooms.cjs')(srv,identify,db);
  const limits=new Map(),seen=new Map(),invites=new Map();
  function limit(key,max){
  const n=(limits.get(key)||0)+1;limits.set(key,n);return n>max
@@ -88,6 +88,10 @@ module.exports=(app,srv)=>{
  }
  if(!id)return op==='me'?res.json({}):fail('Войди снова',401);
  if(op==='me')return me();
+ if(op==='town'){
+ if(limit('town:'+id,40))return fail('Подожди минуту',429);
+ const result=rooms.town.social(id,b,fail);if(!res.headersSent)return res.json(result);return
+ }
  if(op==='save'){
  if(id!==b.id||!Number.isInteger(b.rev)||!b.profile)return fail('Проверь аккаунт',409);
  if(!run('UPDATE users SET profile=?,rev=rev+1 WHERE id=? AND rev=?',sanitize(b.profile),id,b.rev).changes)return fail('Есть сохранение с другого устройства',409);

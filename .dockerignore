@@ -15,4 +15,7 @@ server/*
 !play.js
 
 !accounts.js
+!city.js
+!server/engine.cjs
+!server/town.cjs
 !server/accounts.cjs

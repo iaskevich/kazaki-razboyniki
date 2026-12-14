@@ -31,7 +31,7 @@ const cloud=(()=>{
  function merge(latest){
  const next=structuredClone(latest),base=user.profile;
  for(const k of ['games','wins','points','caps','saves','jobs','coins'])next[k]=Math.max(0,latest[k]+profile[k]-base[k]);
- for(const k of ['look','tint','boost','sound'])if(profile[k]!==base[k])next[k]=profile[k];
+ for(const k of ['look','tint','boost','sound','job','chapter','daily','today','streak','history'])if(profile[k]!==base[k])next[k]=profile[k];
  for(const k of ['owned','medals'])next[k]=[...new Set([...latest[k],...profile[k]])];
  return next
  }
@@ -148,5 +148,5 @@ const cloud=(()=>{
  setInterval(refresh,9000);window.addEventListener('online',refresh);
  window.addEventListener('beforeunload',e=>{if(dirty||saving){e.preventDefault();e.returnValue=true}})
  }
- return {saveNow,label}
+ return {saveNow,label,current:()=>user?.name,town:body=>api('town',body),open}
 })();

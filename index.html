@@ -190,26 +190,59 @@ body:not(.hero) #world{min-height:210px;height:63vh}body:not(.hero) header{posit
 #syncHint{position:fixed;z-index:8;bottom:2%;left:50%;transform:translateX(-50%);background:#142139ed;color:#ffdc81;padding:9px 15px;text-align:center;border-radius:10px;font-size:14px;max-width:94vw}
 @media(max-width:700px){#topTools{right:2%;left:2%;gap:4px}#topTools button{font-size:11px;padding:7px}#who{max-width:35vw;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}#club{padding:20px}}
 
+#atlas,#queue,#ballot{width:min(92vw,680px);max-height:88dvh;border:1px solid #48648e;color:#fff;background:linear-gradient(135deg,#162947,#101b31 70%);border-radius:22px;padding:clamp(14px,3vw,30px);text-align:left;line-height:1.5}
+#atlas small,#queue small{color:#89eacf;letter-spacing:.14em;font-size:11px}
+#atlas h2,#queue h2{margin:6px 0 16px;line-height:1.1;font-size:clamp(22px,4vw,34px)}
+#exitAtlas{float:right}#atlas nav,#queue nav{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:16px}
+#atlas button,#queue button{margin:2px;padding:8px 11px;font-size:14px}
+#atlas .chosen,#queue .chosen,#pick #city,#topTools #season{color:#102440;background:#7df0cd}
+#panel p,#queue p{color:#cfdef9;font-size:14px;overflow-wrap:anywhere}
+#panel h3{color:#ffda79;margin:15px 0 4px}
+#panel input{width:100%;margin:4px 0;background:#0a162c;color:white;border:1px solid #4c689b;padding:11px;font-size:16px}
+#panel progress{width:100%;accent-color:#72f2ce}
+#panel canvas{width:100%;max-height:48vh;cursor:crosshair;margin:10px 0}
+#feedback{color:#ffdb80}
+#moves{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+#moves button{font-size:13px;flex:1 0 auto;padding:6px 9px;background:#203552}
+#moves button:first-child{color:#92ffdc}
+#district{position:absolute;top:14%;left:1.6%;padding:6px 10px;border-radius:8px;background:#081630cc;font-size:13px;color:#ffdc76;pointer-events:none;max-width:60%}
+.hero #pick #quick{background:#7a57c4}.hero #pick #city{color:#0d2839;background:#85eed1}.hero #pick #red{background:#c84532}.hero #pick #blue{background:#2769d9}
+.hero #pick button{padding:10px 12px}.hero #launch{gap:clamp(7px,1.6vh,20px)}
+.hero #pick #friends{grid-row:1}
+.hero #pick #city,.hero #pick #quick{grid-row:2}
+.hero #pick #blue,.hero #pick #red{grid-row:3}
+body:not(.hero) #world{max-height:calc(100dvh - 300px)}
+@media(max-width:760px){#moves button{font-size:11px;padding:5px}#district{font-size:11px}#topTools button{padding:7px 6px}.hero #pick button{font-size:13px;padding:9px 5px}.hero main{min-height:800px}#atlas button{font-size:12px;padding:7px}}
+@media(max-height:640px) and (orientation:landscape){.hero main{min-height:510px}.hero #pick button{padding:5px}.hero #launch{top:52%}}
+#cinema{position:absolute;z-index:5;top:7%;left:50%;transform:translateX(-50%);background:#ffce63;color:#132039;font-size:13px;padding:7px 15px;border-radius:15px;pointer-events:none}
+#clip{background:#75ecd1;color:#142644}
+#atlas #panel button:disabled{opacity:.55}
+#cover section{max-height:calc(100% - 20px)}
+@media(max-width:760px){#topTools{column-gap:4px}#who{max-width:26vw}#topTools button{padding:7px 5px}#topTools #account{max-width:23vw;overflow:hidden;white-space:nowrap}}
 </style>
-<main><div id="launch"><span id="stamp">Городские игры · 4.0</span><header><h1><b>Казаки</b><span>-</span><i>разбойники</i></h1><div> <button id="pause" hidden>Пауза</button> <button id="home" hidden>В меню</button></div></header>
+<main><div id="launch"><span id="stamp">Лето во дворе · Сезон 1</span><header><h1><b>Казаки</b><span>-</span><i>разбойники</i></h1><div> <button id="pause" hidden>Пауза</button> <button id="home" hidden>В меню</button></div></header>
 <div id="room" hidden>
 <strong id="status" role="status"></strong>
 <div id="invite" hidden><input readonly id="link" aria-label="Ссылка для друзей"> <button id="inviteFriends" hidden>Позвать друзей</button><button id="copy">Скопировать ссылку</button></div>
 <div id="roster"></div>
-<div id="sides" hidden><button id="cop"><b>За казаков</b></button><button id="rob"><i>За разбойников</i></button> <button id="start">Начать раунд</button></div>
+<div id="sides" hidden><button id="cop"><b>За казаков</b></button><button id="rob"><i>За разбойников</i></button> <button id="groupQueue" hidden>В лигу группой</button><button id="start">Начать раунд</button></div>
 <small id="info">До десяти игроков</small>
 <div id="roomSetup"></div><div id="messages" aria-live="polite"></div><form id="chat"><input id="msg" autocomplete="off" maxlength="100" placeholder="Написать друзьям…"><button>Отправить</button></form><button id="leave">Выйти из комнаты</button></div>
 <div id="config">
-<div class="picks"><label>Режим<select id="kind"><option value="heist">Ограбление</option><option value="night">Ночная охота</option><option value="escape">Побег</option><option value="virus">Заражение</option><option value="hide">Прятки</option><option value="classic">Классика</option></select></label>
-<label>Карты<select id="size"><option value="small">Район · 27 × 17</option><option value="medium" selected>Квартал · 35 × 23</option><option value="large">Город · 45 × 29</option><option value="classic">Двор · 19 × 11</option></select></label>
+<div class="picks"><label>Режим<select id="kind"><option value="heist">Ограбление</option><option value="night">Ночная охота</option><option value="escape">Побег</option><option value="virus">Заражение</option><option value="hide">Прятки</option><option value="classic">Классика</option><option value="prop">Маскировка</option><option value="solo9">Один против 9</option><option value="mole">Предатель</option><option value="vault">Большое дело</option></select></label>
+<label>Карты<select id="size"><option value="small">Район · 27 × 17</option><option value="medium" selected>Квартал · 35 × 23</option><option value="large">Город · 45 × 29</option><option value="metro">Метро · 80×80</option><option value="capital">Столица · 120×120</option><option value="region">Область · 200×200</option><option value="classic">Двор · 19 × 11</option></select></label>
 <label>Сложность<select id="diff"><option value="0">Новичок</option><option value="1">Обычная</option><option value="2" selected>Эксперт</option></select></label>
 </div>
 <p id="brief"></p><button id="advanced">Локация и погода ▾</button>
-<div id="options" class="picks" hidden><label>Место<select id="place"><option value="0">Двор</option><option value="1">Деревня</option><option value="2">Парк</option><option value="3">Мегаполис</option></select></label><label>Погода<select id="weather"><option value="0">Ясно</option><option value="1">Дождь</option><option value="2">Туман</option><option value="3">Снег</option></select></label></div>
+<div id="options" class="picks" hidden><label>Место<select id="place"><option value="0">Двор</option><option value="1">Деревня</option><option value="2">Парк</option><option value="3">Мегаполис</option><option value="4">Школа</option><option value="5">Аттракционы</option><option value="6">Завод</option><option value="7">Торговый центр</option><option value="8">Лагерь</option><option value="9">Метро</option></select></label><label>Погода<select id="weather"><option value="0">Ясно</option><option value="1">Дождь</option><option value="2">Туман</option><option value="3">Снег</option></select></label></div>
 </div>
-<div id="pick"><button id="friends">Играть с друзьями</button><button id="blue">За казаков</button><button id="red">За разбойников</button></div>
+<div id="pick"><button id="city">В город</button><button id="quick">Быстрый матч</button><button id="friends">Играть с друзьями</button><button id="blue">За казаков</button><button id="red">За разбойников</button></div>
 <div id="online">До 10 игроков · Случайные карты · Боты</div></div>
-<nav id="topTools"><button id="account">Войти</button><button id="who"></button><button id="sound">Звук</button><button id="help">Правила</button></nav>
+<nav id="topTools"><button id="season">Сезон</button><button id="account">Войти</button><button id="who"></button><button id="sound">Звук</button><button id="help">Правила</button></nav>
+<dialog id="atlas"><button id="exitAtlas" aria-label="Закрыть">×</button><small>КАЗАКИ-РАЗБОЙНИКИ　 /　 СЕЗОН</small>
+<h2 id="atlasTitle">Лето во дворе</h2><nav id="tabs"></nav><div id="panel"></div><p id="feedback" role="status"></p></dialog>
+<dialog id="queue"><small>ОТКРЫТАЯ ИГРА</small><h2>Выбери район</h2><p id="counter">Подключение…</p><nav id="ballots"></nav><p>Один игрок — тренировка. От двух игроков — матч за рейтинг. Свободные места займут боты.</p><button id="cancelQueue">Отменить</button></dialog>
+<dialog id="ballot"><h2>Кто выдаёт команду?</h2><div id="suspects"></div><button onclick="$('ballot').close()">Пропустить</button></dialog>
 <dialog id="club">
 <button class="closeClub" aria-label="Закрыть" onclick="$('club').close()">×</button>
 <div id="entry">
@@ -239,7 +272,7 @@ body:not(.hero) #world{min-height:210px;height:63vh}body:not(.hero) header{posit
 <h3>Образ и цвет аксессуаров</h3><div id="wardrobe"></div><div id="palette"></div><button id="upgrade"></button>
 <h3>Задание на матч · +25 монет</h3><p>Поймай двоих, спаси друга или доставь предмет.</p><div id="badges"></div><p id="storage">Прогресс хранится в этом браузере.</p><button id="saveNick">Готово</button></dialog>
 <dialog id="guide"><h2>Как играть</h2>
-<p>Казаки ловят касанием. Разбойники освобождают пленных у штаба. В прятках спасения отключены. Камера поворачивается мышью или Q/E.</p>
+<p>Для общего города и лиги войди в аккаунт. В «Сезоне» доступны сюжет, классы, клан и редактор. Пробел — прыжок, X — подкат, V — транспорт, G — танец, R — способность класса. Зажми Z или B, чтобы выглянуть в сторону.</p><p>Казаки ловят касанием. Разбойники освобождают пленных у штаба. В прятках спасения отключены. Камера поворачивается мышью или Q/E.</p>
 <p>WASD — движение, Shift — ускорение, C — тихий шаг. Замри в тени. Вблизи тебя всё равно заметят. На телефоне веди пальцем слева для бега, справа для камеры.</p>
 <p>На карте ◆ обозначает кристалл, ★ — тайник, К — ключ, → — выход, ↔ — тоннель, ϟ — щиток. Для захвата предмета задержись у него на 2 секунды.</p><p>Клавиши 1–4 включают способности. Фонарик направлен по камере. Нажми F у двери, лестницы, люка, забора, бака, шкафа или щитка. В укрытии можно провести 12 секунд. Для выхода нажми F ещё раз.</p>
 <p>◆ — кристалл, ★ — тайник, К — ключ, → — ворота, ↔ — тоннель, ϟ — щиток. Подойди к предмету, чтобы взять его. В режиме «Побег» ключи общие для всей команды.</p>
@@ -247,10 +280,10 @@ body:not(.hero) #world{min-height:210px;height:63vh}body:not(.hero) header{posit
 <button id="closeGuide">Понятно</button></dialog>
 
 <div id="bar" hidden><span id="team"></span><span id="timer"></span><span id="jail"></span><span><span id="goalName">Пароль</span> <strong id="key"></strong></span><span>Бег <span id="track"><div id="power"></div></span></span></div>
-<div id="field"><canvas id="world" aria-label="Трёхмерный двор" width="1140" height="660"></canvas><canvas id="mini" width="304" height="176" hidden></canvas><div id="state" hidden></div>
+<div id="field"><div id="cinema" hidden>Повтор · момент матча</div><div id="district" hidden></div><canvas id="world" aria-label="Трёхмерный двор" width="1140" height="660"></canvas><canvas id="mini" width="304" height="176" hidden></canvas><div id="state" hidden></div>
 <div id="ambience" hidden></div><div id="ticker"></div><div id="curtain" hidden></div><div id="compass"></div><div id="comms" aria-live="polite"></div>
-<div id="calls" hidden><form id="radio" hidden><input id="phrase" maxlength="80" placeholder="Написать команде…" autocomplete="off"><button>Отправить</button></form></div><div id="cover" hidden><section><h2 id="title"></h2><p id="summary"></p><div id="results"></div><button id="again"></button> <button id="endExit" hidden>В меню</button></section></div></div>
-<div id="tools" hidden><button id="acta"></button><button id="actb"></button><button id="actc"></button><button id="actd"></button><button id="actuse"></button><button id="call">T · Связь</button></div><footer><span id="controls">WASD / стрелки — идти · Shift — бег · C — тихий шаг · Q/E или перетаскивание — камера · Esc — пауза</span><div id="actions"><button id="sneak" hidden>Тихий шаг</button><button id="dash">Бег</button><button id="zoom">Дальше</button></div></footer>
+<div id="calls" hidden><form id="radio" hidden><input id="phrase" maxlength="80" placeholder="Написать команде…" autocomplete="off"><button>Отправить</button></form></div><div id="cover" hidden><section><h2 id="title"></h2><p id="summary"></p><div id="results"></div><button id="clip" hidden>Повтор</button><button id="again"></button> <button id="endExit" hidden>В меню</button></section></div></div>
+<div id="moves" hidden></div><div id="tools" hidden><button id="acta"></button><button id="actb"></button><button id="actc"></button><button id="actd"></button><button id="actuse"></button><button id="call">T · Связь</button></div><footer><span id="controls">WASD / стрелки — идти · Shift — бег · C — тихий шаг · Q/E или перетаскивание — камера · Esc — пауза</span><div id="actions"><button id="sneak" hidden>Тихий шаг</button><button id="dash">Бег</button><button id="zoom">Дальше</button></div></footer>
 <div id="hint"></div><div id="note"></div></main>
 <script src="world.min.js"></script>
 <script>
@@ -268,7 +301,7 @@ const original=[
 '..HHH....ff...HHH..',
 'T..B..T.....T..B..T'].join('');
 const X=n=>n%W*S+24,Y=n=>Math.floor(n/W)*S+24,cell=p=>Math.floor(p.y/S)*W+Math.floor(p.x/S),walk=n=>'.B'.includes(map[n]||'!');
-const sizes={small:[27,17],medium:[35,23],large:[45,29],classic:[19,11]};
+const sizes={metro:[80,80],capital:[120,120],region:[200,200],small:[27,17],medium:[35,23],large:[45,29],classic:[19,11]};
 let W=19,H=11,base=104,map=original,floor=[],graph={},paths={},mask,spawns=[],cols=[],rows=[];
 const jpos={x:456,y:264},bg=document.createElement('canvas');
 let planKey='',planName='classic';
@@ -309,8 +342,8 @@ function generate(w,h,key){
  placed++;
  }
  }
- place('H',Math.round(w*h/[68,91,156,53][rules.place]),3,2);
- place('T',Math.round(w*h*[.056,.068,.088,.035][rules.place]),1,1);
+ place('H',Math.round(w*h/[68,91,156,53,60,110,52,58,122,80][rules.place]),3,2);
+ place('T',Math.round(w*h*[.056,.068,.088,.035,.04,.065,.02,.025,.1,.025][rules.place]),1,1);
  place('f',Math.round(w*h*.025),2,1);
  place('f',Math.round(w*h*.022),1,1);
  place('B',Math.round(w*h*.061),1,1);
@@ -319,10 +352,10 @@ function generate(w,h,key){
 }
 function loadPlan(plan){
  if(!plan||!Object.hasOwn(sizes,plan.size)||!Number.isInteger(plan.key))plan={size:'classic',key:0};
- const name=plan.size,id=name+'-'+(plan.key>>>0)+'-'+rules.place+'-'+rules.weather;
- if(id===planKey)return;
- planKey=id;planName=name;[W,H]=sizes[name];base=(W*H-1)/2;
- map=name==='classic'?original:generate(W,H,plan.key);
+ const name=plan.size,id=name+'-'+(plan.key>>>0)+'-'+rules.place+'-'+rules.weather+'-'+rules.kind+'-'+(rules.base||0);
+ if(id===planKey&&!rules.custom&&!planKey.includes('edit'))return;
+ planKey=id+(rules.custom?'edit':'');planName=name;[W,H]=sizes[name];base=Math.floor(H/2)*W+Math.floor(W/2);
+ map=rules.custom?.length===W*H?rules.custom:W>=80?buildCity(W,H,plan.key):name==='classic'?original:generate(W,H,plan.key);
  c.width=W*S;c.height=H*S;
  jpos.x=c.width/2;jpos.y=c.height/2;
  spawns=[base-1,base+1,W+1,(H-1)*W-2,(H-2)*W+1];
@@ -332,10 +365,19 @@ function loadPlan(plan){
  if(H>12){for(let i=2;i<H;i+=4)rows.push(i);for(let i=3;i<W;i+=5)cols.push(i)}
  floor=[...map].map((_,i)=>i).filter(walk);graph={};paths={};
  for(const n of floor)graph[n]=[n-W,n+W,n-1,n+1].filter(m=>walk(m)&&Math.abs(X(n)-X(m))<=S);
- for(const n of floor){const q=[n],d=paths[n]=new Uint16Array(W*H);d.fill(65535);d[n]=0;for(const m of q)for(const u of graph[m])if(d[u]===65535){d[u]=d[m]+1;q.push(u)}}
+ if(W>=80)paths=pathCache();else for(const n of floor){const q=[n],d=paths[n]=new Uint16Array(W*H);d.fill(65535);d[n]=0;for(const m of q)for(const u of graph[m])if(d[u]===65535){d[u]=d[m]+1;q.push(u)}}
+ if(W>=80){
+ terrain.width=bg.width=W*10;terrain.height=bg.height=H*10;mini.width=W*16;mini.height=H*16;shade.width=shade.height=1;
+ const t=terrain.getContext('2d'),b=bg.getContext('2d');
+ for(let n=0;n<map.length;n++){let x=n%W,y=Math.floor(n/W);
+ t.fillStyle=x%8<2||y%7<2?'#697586':'#92a576';t.fillRect(x*10,y*10,10,10);
+ if(x%8===0&&y%2){t.fillStyle='#fbd68c';t.fillRect(x*10+9,y*10,1,6)}
+ b.fillStyle=({H:'#b7734c',T:'#164434',f:'#873e32',B:'#386749'})[map[n]]||t.fillStyle;b.fillRect(x*10,y*10,10,10)
+ }
+ }else{
  seed=100;yard();bg.width=c.width;bg.height=c.height;bg.getContext('2d').drawImage(c,0,0);
  terrain.width=c.width*2;terrain.height=c.height*2;shade.width=c.width;shade.height=c.height;
- mini.width=c.width/3;mini.height=c.height/3;mask=paintYard();
+ mini.width=c.width/3;mini.height=c.height/3;mask=paintYard()}
  const retry=renderWorld!==false;
  if(renderWorld)renderWorld.dispose();
  if(retry)try{renderWorld=window.makeWorld(view,terrain,map,W,H,rules);}
@@ -387,7 +429,7 @@ function setup(side,plan){
  secret=['ЛУНА','СОВА','ЛИСА','РОЗА','ЗИМА','ВОЛК','МОРЕ'][Math.floor(Math.random()*7)];
  $('friends').hidden=side!=null||!!net;$('pick').hidden=side!=null;
  for(const id of ['bar','pause','home'])$(id).hidden=side==null;
- $('cover').hidden=$('calls').hidden=true;$('note').textContent=$('ticker').textContent='';
+ window.resetReplay?.();$('cover').hidden=$('calls').hidden=true;$('note').textContent=$('ticker').textContent='';
  seed=100+rules.key%1000000;populate(side);hud();if(side==null)updateProfile()
 }
 function say(t){$('note').textContent=t;notice=3}
@@ -399,7 +441,7 @@ const terrain=document.createElement('canvas');terrain.width=1824;terrain.height
 const shade=document.createElement('canvas');shade.width=912;shade.height=528;
 function paintYard(){
  const a=terrain.getContext('2d',{willReadFrequently:true}),s=shade.getContext('2d',{willReadFrequently:true});
- a.scale(2,2);a.fillStyle=rules.weather===3?'#d6e7ee':['#97b65c','#bdad5b','#679950','#859792'][rules.place];a.fillRect(0,0,c.width,c.height);
+ a.scale(2,2);a.fillStyle=rules.weather===3?'#d6e7ee':['#97b65c','#bdad5b','#679950','#859792','#83a385','#be9b85','#827679','#90a1bc','#819451','#687584'][rules.place];a.fillRect(0,0,c.width,c.height);
  for(let i=0;i<8500;i++){
  a.fillStyle=rnd()<.5?'#527e441f':'#eeed8233';a.fillRect(rnd()*c.width,rnd()*c.height,rnd()*9+1,rnd()*6+1)
  }
@@ -447,7 +489,7 @@ function paintYard(){
  a.restore();return s.getImageData(0,0,c.width,c.height).data
 }
 
-function inShade(p){return map[cell(p)]==='B'||mask[4*(Math.floor(p.x)+c.width*Math.floor(p.y))+3]>120}
+function inShade(p){return map[cell(p)]==='B'||((W>=80||rules.public)?map[cell(p)-1]==='H':mask[4*(Math.floor(p.x)+c.width*Math.floor(p.y))+3]>120)}
 function clearView(a,b){
  const steps=Math.ceil(dist(a,b)/6);
  for(let j=1;j<steps;j++){
@@ -504,9 +546,9 @@ function move(p,x,y,s){
 }
 
 $('blue').onclick=()=>setup(false);$('red').onclick=()=>setup(true);$('pause').onclick=pause;$('home').onclick=()=>setup(null);$('again').onclick=()=>mode=='pause'?pause():setup(red);
-onkeydown=e=>{if(e.target.tagName==='SELECT'||e.target.tagName==='INPUT')return;if(e.code.startsWith('Arrow'))e.preventDefault();if(e.code=='Escape'&&!e.repeat)pause();keys[e.code]=1};onkeyup=e=>keys[e.code]=0;onblur=()=>{if(net){keys={};pointer=null;drag=null}else if(mode=='run')pause()};
+onkeydown=e=>{if(e.target.tagName==='SELECT'||e.target.tagName==='INPUT')return;if(e.code==='Space'&&activeGame())e.preventDefault();if(e.code.startsWith('Arrow'))e.preventDefault();if(e.code=='Escape'&&!e.repeat)pause();keys[e.code]=1};onkeyup=e=>keys[e.code]=0;onblur=()=>{if(net||mode==='city'){keys={};pointer=null;drag=null}else if(mode=='run')pause()};
 
 $('dash').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);keys.ShiftLeft=1};$('dash').onlostpointercapture=()=>keys.ShiftLeft=0;
 if(matchMedia('(pointer:coarse)').matches)$('controls').textContent='Веди пальцем слева для движения, справа — для поворота камеры.';
 
-</script><script src="play.js"></script><script src="accounts.js"></script></html>
+</script><script src="play.js"></script><script src="accounts.js"></script><script src="city.js"></script></html>
