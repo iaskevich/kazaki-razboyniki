@@ -131,7 +131,7 @@ function openArena(type,name){
  atlas.close();if(net||mode==='city')leave();
  const party=partyKey;partyKey='';const ws=channel=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/party');
  ws.watch=type==='watch';$('ballots').replaceChildren();$('queue').showModal();$('counter').textContent='Подключение…';
- if(type==='quick')zones.slice(0,4).forEach((z,i)=>btn(z,e=>{window.arenaSend({type:'voteMap',vote:i});for(const b of $('ballots').children)b.classList.toggle('chosen',b===e.target)},$('ballots'),!i));
+ if(type==='quick')zones.forEach((z,i)=>btn(z,e=>{window.arenaSend({type:'voteMap',vote:i});for(const b of $('ballots').children)b.classList.toggle('chosen',b===e.target)},$('ballots'),!i));
  ws.onopen=()=>ws.send(JSON.stringify({type:'arena',channel:type,party,job:profile.job||0,name}));
  ws.onclose=()=>{if(channel===ws)leave('Соединение с городом закрыто')};
  ws.onmessage=e=>{

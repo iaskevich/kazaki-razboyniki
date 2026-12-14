@@ -69,7 +69,7 @@ function loadPlan(plan){
  const name=plan.size,id=name+'-'+(plan.key>>>0)+'-'+rules.place+'-'+rules.weather+'-'+rules.kind+'-'+(rules.base||0);
  if(id===planKey&&!rules.custom&&!planKey.includes('edit'))return;
  planKey=id+(rules.custom?'edit':'');planName=name;[W,H]=sizes[name];base=Math.floor(H/2)*W+Math.floor(W/2);
- map=rules.custom?.length===W*H?rules.custom:W>=80?buildCity(W,H,plan.key):name==='classic'?original:generate(W,H,plan.key);
+ map=rules.custom?.length===W*H?rules.custom:W>=27?buildCity(W,H,plan.key):name==='classic'?original:generate(W,H,plan.key);
  c.width=W*S;c.height=H*S;
  jpos.x=c.width/2;jpos.y=c.height/2;
  spawns=[base-1,base+1,W+1,(H-1)*W-2,(H-2)*W+1];
@@ -124,15 +124,43 @@ const validate=u=>({name:clean(u?.name)||'Гость',look:[0,1,2,3].includes(u?
 const jobNames=[['Следопыт','Спринтер','Наблюдатель','Капитан','Искатель'],['Ниндзя','Акробат','Хамелеон','Иллюзионист','Спасатель']];
 const happenings=['Блэкаут','Туман','Ливень','Последний поезд','Лунная ночь','Тайник','Смена сторон'];
 function buildCity(w,h,key){
- let z=key>>>0;const rand=()=>((z=(Math.imul(z,1664525)+1013904223)>>>0)/4294967296);
- const a=Array(w*h).fill('.');
- for(let y=2;y<h-5;y+=7)for(let x=2;x<w-6;x+=8){
- if(Math.abs(x-w/2)<9&&Math.abs(y-h/2)<8)continue;
- const n=y*w+x;
- if(rand()<.74)for(const d of [0,1,2,w,w+1,w+2])a[n+d]='H';
- else a[n]=a[n+w+2]='T';
- a[n+5]=rand()<.55?'T':'B';a[n+3*w+5]='B';
- if(rand()<.7)a[n+4*w]=a[n+4*w+1]='f';
+ const p=rules.place;
+ let z=(key^Math.imul(7919,p+1))>>>0;
+ const rand=()=>((z=(Math.imul(z,1664525)+1013904223)>>>0)/4294967296);
+ const a=Array(w*h).fill('.'),mx=w>>1,my=h>>1;
+ const [sx,sy]=[[8,7],[9,8],[9,9],[6,7],[5,5],[7,8],[8,6],[6,7],[8,9],[5,8]][p];
+ const put=(x,y,t)=>{
+ if(x<1||y<1||x>=w-1||y>=h-1||Math.abs(x-mx)<3&&Math.abs(y-my)<2)return;
+ const n=y*w+x;if(a[n]==='.')a[n]=t
+ };
+ // Blocks line up across the main concourse. Every room has at least one exit.
+ for(let y=my-4-sy*Math.ceil(h/2/sy);y<h-2;y+=sy){
+ for(let x=mx-(p===4?1:2)-sx*Math.ceil(w/2/sx);x<w-2;x+=sx){
+ if(x<1||y<1||x>w-4||y>h-3)continue;
+ const hub=Math.abs(x-mx)<8&&Math.abs(y-my)<6;
+ let X=x+((sx>6||p===7)&&!hub?Math.floor(rand()*2):0),Y=y+([1,2,8].includes(p)&&!hub?Math.floor(rand()*2):0);
+ if(Y===my+1)Y++;if(X>w-4||Y>h-3)continue;
+ const house=hub&&Math.abs(x-mx)<6||rand()<[.86,.64,.24,.92,.86,.7,.8,.89,.56,.85][p];
+ if(house&&!((Y>=my-2&&Y<=my+1)&&X<mx+3&&X+2>mx-3)){
+ for(let j=0;j<2;j++)for(let k=0;k<3;k++)put(X+k,Y+j,'H')
+ }else{
+ for(const [dx,dy] of [[0,0],[2,1],[1,2],[4,0],[3,3]])put(x+dx,y+dy,rand()<.67?'T':'B')
+ }
+ if(p===9){put(x+3,y+4,'T');put(x,y+5,rand()<.5?'f':'B');continue}
+ if(p===4){put(x+3,y+1,'T');put(x+3,y+3,rand()>.48?'B':'f');continue}
+ if(p===7){put(x+4,y+1,'T');put(x+1,y+4,'B');put(x+4,y+4,rand()>.45?'f':'T');continue}
+ if(p===6){put(x+5,y,'T');put(x+5,y+1,'T');put(x+5,y+3,'B');put(x,y+4,'f');put(x+1,y+4,'f');continue}
+ if(p===3){put(x+4,y,'T');put(x+4,y+2,'B');put(x,y+4,'f');continue}
+ for(let k=0;k<([2,8].includes(p)?12:4);k++)put(x+Math.floor(rand()*(sx-1)),y+3+Math.floor(rand()*(sy-4)),rand()<.6?'T':'B');
+ put(x+sx-2,y+1,'T');put(x+1,y+3,'f');put(x+2,y+3,'f')
+ }}
+ // Remove isolated trees and railings from any sealed pocket.
+ const n0=my*w+mx,seen=new Set([n0]);
+ for(const n of seen)for(const m of [n-w,n+w,n+1,n-1])if((a[m]==='.'||a[m]==='B')&&Math.abs(n%w-m%w)<2)seen.add(m);
+ if(seen.size<a.filter(t=>t==='.'||t==='B').length){
+ for(let n=0;n<a.length;n++)if(!seen.has(n)&&a[n]!=='H'){
+ for(const m of [n-w,n+w,n+1,n-1])if(a[m]==='T'||a[m]==='f')a[m]='.'
+ }
  }
  return a.join('')
 }
@@ -332,7 +360,7 @@ function context(p){
  for(const step of [1,-1,W,-W])if(map[n+step]==='f'&&walk(n+2*step)&&dist(p,point(n+step))<66&&Math.abs(X(n+step)-p.x)<65&&Math.abs(X(n+2*step)-p.x)<130)return {...point(n+2*step),type:'vault'};
  return null
 }
-const verbs={out:'Выйти',door:'Войти в дом',roof:'На крышу',power:'Щиток',bin:'В бак',closet:'В шкаф',vault:'Перелезть',tunnel:'В тоннель'};
+const verbs={out:'Выйти',door:'Войти',roof:'Наверх',power:'Щиток',bin:'В бак',closet:'В шкаф',vault:'Перелезть',tunnel:'В тоннель'};
 function warp(p,o){
  p.x=o.x;p.y=o.y;p.next=p.trail=cell(p);p.aim=p.next;p.cover=0;p.hidden=false;p.interact=.85
 }

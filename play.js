@@ -26,15 +26,43 @@ const validate=u=>({name:clean(u?.name)||'Гость',look:[0,1,2,3].includes(u?
 const jobNames=[['Следопыт','Спринтер','Наблюдатель','Капитан','Искатель'],['Ниндзя','Акробат','Хамелеон','Иллюзионист','Спасатель']];
 const happenings=['Блэкаут','Туман','Ливень','Последний поезд','Лунная ночь','Тайник','Смена сторон'];
 function buildCity(w,h,key){
- let z=key>>>0;const rand=()=>((z=(Math.imul(z,1664525)+1013904223)>>>0)/4294967296);
- const a=Array(w*h).fill('.');
- for(let y=2;y<h-5;y+=7)for(let x=2;x<w-6;x+=8){
- if(Math.abs(x-w/2)<9&&Math.abs(y-h/2)<8)continue;
- const n=y*w+x;
- if(rand()<.74)for(const d of [0,1,2,w,w+1,w+2])a[n+d]='H';
- else a[n]=a[n+w+2]='T';
- a[n+5]=rand()<.55?'T':'B';a[n+3*w+5]='B';
- if(rand()<.7)a[n+4*w]=a[n+4*w+1]='f';
+ const p=rules.place;
+ let z=(key^Math.imul(7919,p+1))>>>0;
+ const rand=()=>((z=(Math.imul(z,1664525)+1013904223)>>>0)/4294967296);
+ const a=Array(w*h).fill('.'),mx=w>>1,my=h>>1;
+ const [sx,sy]=[[8,7],[9,8],[9,9],[6,7],[5,5],[7,8],[8,6],[6,7],[8,9],[5,8]][p];
+ const put=(x,y,t)=>{
+ if(x<1||y<1||x>=w-1||y>=h-1||Math.abs(x-mx)<3&&Math.abs(y-my)<2)return;
+ const n=y*w+x;if(a[n]==='.')a[n]=t
+ };
+ // Blocks line up across the main concourse. Every room has at least one exit.
+ for(let y=my-4-sy*Math.ceil(h/2/sy);y<h-2;y+=sy){
+ for(let x=mx-(p===4?1:2)-sx*Math.ceil(w/2/sx);x<w-2;x+=sx){
+ if(x<1||y<1||x>w-4||y>h-3)continue;
+ const hub=Math.abs(x-mx)<8&&Math.abs(y-my)<6;
+ let X=x+((sx>6||p===7)&&!hub?Math.floor(rand()*2):0),Y=y+([1,2,8].includes(p)&&!hub?Math.floor(rand()*2):0);
+ if(Y===my+1)Y++;if(X>w-4||Y>h-3)continue;
+ const house=hub&&Math.abs(x-mx)<6||rand()<[.86,.64,.24,.92,.86,.7,.8,.89,.56,.85][p];
+ if(house&&!((Y>=my-2&&Y<=my+1)&&X<mx+3&&X+2>mx-3)){
+ for(let j=0;j<2;j++)for(let k=0;k<3;k++)put(X+k,Y+j,'H')
+ }else{
+ for(const [dx,dy] of [[0,0],[2,1],[1,2],[4,0],[3,3]])put(x+dx,y+dy,rand()<.67?'T':'B')
+ }
+ if(p===9){put(x+3,y+4,'T');put(x,y+5,rand()<.5?'f':'B');continue}
+ if(p===4){put(x+3,y+1,'T');put(x+3,y+3,rand()>.48?'B':'f');continue}
+ if(p===7){put(x+4,y+1,'T');put(x+1,y+4,'B');put(x+4,y+4,rand()>.45?'f':'T');continue}
+ if(p===6){put(x+5,y,'T');put(x+5,y+1,'T');put(x+5,y+3,'B');put(x,y+4,'f');put(x+1,y+4,'f');continue}
+ if(p===3){put(x+4,y,'T');put(x+4,y+2,'B');put(x,y+4,'f');continue}
+ for(let k=0;k<([2,8].includes(p)?12:4);k++)put(x+Math.floor(rand()*(sx-1)),y+3+Math.floor(rand()*(sy-4)),rand()<.6?'T':'B');
+ put(x+sx-2,y+1,'T');put(x+1,y+3,'f');put(x+2,y+3,'f')
+ }}
+ // Remove isolated trees and railings from any sealed pocket.
+ const n0=my*w+mx,seen=new Set([n0]);
+ for(const n of seen)for(const m of [n-w,n+w,n+1,n-1])if((a[m]==='.'||a[m]==='B')&&Math.abs(n%w-m%w)<2)seen.add(m);
+ if(seen.size<a.filter(t=>t==='.'||t==='B').length){
+ for(let n=0;n<a.length;n++)if(!seen.has(n)&&a[n]!=='H'){
+ for(const m of [n-w,n+w,n+1,n-1])if(a[m]==='T'||a[m]==='f')a[m]='.'
+ }
  }
  return a.join('')
 }
@@ -234,7 +262,7 @@ function context(p){
  for(const step of [1,-1,W,-W])if(map[n+step]==='f'&&walk(n+2*step)&&dist(p,point(n+step))<66&&Math.abs(X(n+step)-p.x)<65&&Math.abs(X(n+2*step)-p.x)<130)return {...point(n+2*step),type:'vault'};
  return null
 }
-const verbs={out:'Выйти',door:'Войти в дом',roof:'На крышу',power:'Щиток',bin:'В бак',closet:'В шкаф',vault:'Перелезть',tunnel:'В тоннель'};
+const verbs={out:'Выйти',door:'Войти',roof:'Наверх',power:'Щиток',bin:'В бак',closet:'В шкаф',vault:'Перелезть',tunnel:'В тоннель'};
 function warp(p,o){
  p.x=o.x;p.y=o.y;p.next=p.trail=cell(p);p.aim=p.next;p.cover=0;p.hidden=false;p.interact=.85
 }
@@ -776,11 +804,15 @@ function pins(){
  return out.concat(effects.filter(e=>e.team==null||e.team===player.r))
 }
 const glyphs={key:'⚿',gem:'◆',exit:'→',bank:'★',power:'ϟ',tunnel:'↔',call:'!',stone:'?',pulse:'○',smoke:'●'};
+let overview=false;
+mini.onclick=()=>{
+ if(W>=80){overview=!overview;mini.style.cursor=overview?'zoom-in':'zoom-out'}
+};
 function overlay(ctx,k){
  ctx.save();ctx.scale(k,k);
  for(const o of pins()){
  if(!glyphs[o.type])continue;
- const r=ctx===mg?Math.max(17,W*.86):16;
+ const r=ctx===mg?Math.max(17,W>=80&&!overview?21:W*.86):16;
  ctx.fillStyle=['gem','key','exit','bank'].includes(o.type)?'#ffce47':o.type==='call'?'#77ffc1':'#d0eeff';
  ctx.beginPath();ctx.arc(o.x,o.y,r,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#192036';ctx.lineWidth=3;ctx.stroke();
  ctx.fillStyle='#15233d';ctx.font='bold '+r*1.5+'px Arial';ctx.textAlign='center';ctx.fillText(o.type==='key'?'К':glyphs[o.type],o.x,o.y+r*.5)
@@ -816,7 +848,7 @@ function liveUI(){
  }
  if($('compass').textContent!==guide)$('compass').textContent=guide;
  const o=context(player);
- $('actuse').textContent='F · '+(o?verbs[o.type]:'Действие');$('actuse').disabled=!o||player.interact>0;
+ $('actuse').textContent='F · '+(o?(o.type==='door'?['В дом','В избу','В кафе','В здание','В класс','В павильон','В цех','В магазин','В домик','В вагон'][rules.place]:verbs[o.type]):'Действие');$('actuse').disabled=!o||player.interact>0;
  for(const [i,s] of skills[+red].entries()){
  const b=$('act'+'abcd'[i]),cd=Math.ceil(player.cd?.[i]||0);b.textContent=(i+1)+' · '+s+(cd?' '+cd+'с':'');b.disabled=cd>0||player.caught
  }
@@ -834,12 +866,21 @@ function render(dt){
  if(!renderWorld)return;
  renderWorld({all,player,marks,clock,dt,yaw,active:activeGame(),visible:spot,seats,wide,inShade,menu:mode==='menu',time,tilt,lean:(keys.KeyB||0)-(keys.KeyZ||0),round,rules,objects,effects,tints});
  if(!activeGame())return;
- mg.drawImage(bg,0,0,mini.width,mini.height);mg.save();mg.globalAlpha=.48;mg.drawImage(shade,0,0,mini.width,mini.height);mg.restore();
+ mg.save();
+ const local=W>=80&&!overview;
+ if(local){
+ const sx=Math.max(0,Math.min(W*16-mini.width,player.x/3-mini.width/2));
+ const sy=Math.max(0,Math.min(H*16-mini.height,player.y/3-mini.height/2));
+ mg.translate(-sx,-sy);
+ }else if(W>=80)mg.scale(mini.width/(W*16),mini.height/(H*16));
+ mg.drawImage(bg,0,0,W*16,H*16);
+ if(W<80){mg.save();mg.globalAlpha=.48;mg.drawImage(shade,0,0,mini.width,mini.height);mg.restore()}
  overlay(mg,1/3);
  mg.save();mg.translate(player.x/3,player.y/3);mg.rotate(yaw);mg.beginPath();mg.moveTo(0,0);mg.lineTo(-28,-38);mg.lineTo(28,-38);mg.closePath();mg.fillStyle='#fff9c997';mg.fill();mg.restore();
  for(const p of all)if(spot(p)&&p.x>=0&&(!p.prop||p.r===player.r)){
- mg.beginPath();mg.arc(p.x/3,p.y/3,(p===player?6:4)*Math.max(1,W/23),0,Math.PI*2);mg.fillStyle=p.r?'#fa3938':'#1950ff';mg.fill();mg.lineWidth=p===player?4:2;mg.strokeStyle=p===player?'#fff541':'#fff';mg.stroke()
+ mg.beginPath();mg.arc(p.x/3,p.y/3,(p===player?6:4)*(local?1.45:Math.max(1,W/23)),0,Math.PI*2);mg.fillStyle=p.r?'#fa3938':'#1950ff';mg.fill();mg.lineWidth=p===player?4:2;mg.strokeStyle=p===player?'#fff541':'#fff';mg.stroke()
  }
+ mg.restore();
 }
 setup(null);initInvite();updateProfile();let last=performance.now();
 function frame(t){

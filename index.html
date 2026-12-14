@@ -14,7 +14,7 @@ b{color:#79ccff}i{color:#ff906e}button{border:1px solid #617194;background:#2839
 #bar,#room,section{background:#202e49;border-color:#57637b;color:#fff4dc}
 #bar{margin:9px 0;padding:7px 15px}#field{border:2px solid #57637b;box-shadow:0 9px 36px #060b1c66;isolation:isolate}
 #world{image-rendering:auto;aspect-ratio:19/11;height:auto;max-height:max(345px,calc(100dvh - 226px));cursor:grab}#world:active{cursor:grabbing}
-#mini{width:19%;position:absolute;right:1.5%;top:2.5%;border:2px solid #fff2c7a8;border-radius:8px;pointer-events:none;opacity:.94;image-rendering:auto}
+#mini{width:16%;position:absolute;right:1.5%;top:2.5%;border:2px solid #fff2c7a8;border-radius:8px;cursor:zoom-out;opacity:.94;image-rendering:auto}
 #state{position:absolute;top:2.5%;left:1.5%;border-radius:9px;background:#0c1835e0;padding:8px 13px;font-size:14px;pointer-events:none}
 #note{color:#ffda87}#hint,footer{color:#c9d7eb}footer{margin-top:13px}#hint{font-size:14px;line-height:1.35}
 #actions{display:flex;gap:7px}#actions button{font-size:13px;padding:6px 12px}
@@ -230,7 +230,7 @@ body:not(.hero) #world{max-height:calc(100dvh - 300px)}
 <div id="roomSetup"></div><div id="messages" aria-live="polite"></div><form id="chat"><input id="msg" autocomplete="off" maxlength="100" placeholder="Написать друзьям…"><button>Отправить</button></form><button id="leave">Выйти из комнаты</button></div>
 <div id="config">
 <div class="picks"><label>Режим<select id="kind"><option value="heist">Ограбление</option><option value="night">Ночная охота</option><option value="escape">Побег</option><option value="virus">Заражение</option><option value="hide">Прятки</option><option value="classic">Классика</option><option value="prop">Маскировка</option><option value="solo9">Один против 9</option><option value="mole">Предатель</option><option value="vault">Большое дело</option></select></label>
-<label>Карты<select id="size"><option value="small">Район · 27 × 17</option><option value="medium" selected>Квартал · 35 × 23</option><option value="large">Город · 45 × 29</option><option value="metro">Метро · 80×80</option><option value="capital">Столица · 120×120</option><option value="region">Область · 200×200</option><option value="classic">Двор · 19 × 11</option></select></label>
+<label>Карты<select id="size"><option value="small">Район · 27 × 17</option><option value="medium" selected>Квартал · 35 × 23</option><option value="large">Город · 45 × 29</option><option value="metro">Округ · 80×80</option><option value="capital">Столица · 120×120</option><option value="region">Область · 200×200</option><option value="classic">Двор · 19 × 11</option></select></label>
 <label>Сложность<select id="diff"><option value="0">Новичок</option><option value="1">Обычная</option><option value="2" selected>Эксперт</option></select></label>
 </div>
 <p id="brief"></p><button id="advanced">Локация и погода ▾</button>
@@ -280,7 +280,7 @@ body:not(.hero) #world{max-height:calc(100dvh - 300px)}
 <button id="closeGuide">Понятно</button></dialog>
 
 <div id="bar" hidden><span id="team"></span><span id="timer"></span><span id="jail"></span><span><span id="goalName">Пароль</span> <strong id="key"></strong></span><span>Бег <span id="track"><div id="power"></div></span></span></div>
-<div id="field"><div id="cinema" hidden>Повтор · момент матча</div><div id="district" hidden></div><canvas id="world" aria-label="Трёхмерный двор" width="1140" height="660"></canvas><canvas id="mini" width="304" height="176" hidden></canvas><div id="state" hidden></div>
+<div id="field"><div id="cinema" hidden>Повтор · момент матча</div><div id="district" hidden></div><canvas id="world" aria-label="Трёхмерный двор" width="1140" height="660"></canvas><canvas id="mini" title="Нажми для смены масштаба" width="304" height="176" hidden></canvas><div id="state" hidden></div>
 <div id="ambience" hidden></div><div id="ticker"></div><div id="curtain" hidden></div><div id="compass"></div><div id="comms" aria-live="polite"></div>
 <div id="calls" hidden><form id="radio" hidden><input id="phrase" maxlength="80" placeholder="Написать команде…" autocomplete="off"><button>Отправить</button></form></div><div id="cover" hidden><section><h2 id="title"></h2><p id="summary"></p><div id="results"></div><button id="clip" hidden>Повтор</button><button id="again"></button> <button id="endExit" hidden>В меню</button></section></div></div>
 <div id="moves" hidden></div><div id="tools" hidden><button id="acta"></button><button id="actb"></button><button id="actc"></button><button id="actd"></button><button id="actuse"></button><button id="call">T · Связь</button></div><footer><span id="controls">WASD / стрелки — идти · Shift — бег · C — тихий шаг · Q/E или перетаскивание — камера · Esc — пауза</span><div id="actions"><button id="sneak" hidden>Тихий шаг</button><button id="dash">Бег</button><button id="zoom">Дальше</button></div></footer>
@@ -355,7 +355,7 @@ function loadPlan(plan){
  const name=plan.size,id=name+'-'+(plan.key>>>0)+'-'+rules.place+'-'+rules.weather+'-'+rules.kind+'-'+(rules.base||0);
  if(id===planKey&&!rules.custom&&!planKey.includes('edit'))return;
  planKey=id+(rules.custom?'edit':'');planName=name;[W,H]=sizes[name];base=Math.floor(H/2)*W+Math.floor(W/2);
- map=rules.custom?.length===W*H?rules.custom:W>=80?buildCity(W,H,plan.key):name==='classic'?original:generate(W,H,plan.key);
+ map=rules.custom?.length===W*H?rules.custom:W>=27?buildCity(W,H,plan.key):name==='classic'?original:generate(W,H,plan.key);
  c.width=W*S;c.height=H*S;
  jpos.x=c.width/2;jpos.y=c.height/2;
  spawns=[base-1,base+1,W+1,(H-1)*W-2,(H-2)*W+1];
@@ -367,7 +367,7 @@ function loadPlan(plan){
  for(const n of floor)graph[n]=[n-W,n+W,n-1,n+1].filter(m=>walk(m)&&Math.abs(X(n)-X(m))<=S);
  if(W>=80)paths=pathCache();else for(const n of floor){const q=[n],d=paths[n]=new Uint16Array(W*H);d.fill(65535);d[n]=0;for(const m of q)for(const u of graph[m])if(d[u]===65535){d[u]=d[m]+1;q.push(u)}}
  if(W>=80){
- terrain.width=bg.width=W*10;terrain.height=bg.height=H*10;mini.width=W*16;mini.height=H*16;shade.width=shade.height=1;
+ terrain.width=bg.width=W*10;terrain.height=bg.height=H*10;mini.width=mini.height=384;shade.width=shade.height=1;
  const t=terrain.getContext('2d'),b=bg.getContext('2d');
  for(let n=0;n<map.length;n++){let x=n%W,y=Math.floor(n/W);
  t.fillStyle=x%8<2||y%7<2?'#697586':'#92a576';t.fillRect(x*10,y*10,10,10);
