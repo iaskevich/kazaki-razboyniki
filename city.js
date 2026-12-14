@@ -192,7 +192,7 @@ window.playClip=dt=>{
 function remember(){
  if(clock-recordAt<.1||mode==='city'||!renderWorld)return;
  recordAt=clock;
- highlight.push({all:all.map(p=>spot(p)?{...p}:{id:p.id,x:-999}),id:player.id,time,yaw,round:{...round},effects:effects.map(e=>({...e}))});
+ highlight.push({all:all.map(p=>spot(p)?{...p,auto:p.auto&&{...p.auto}}:{id:p.id,x:-999}),id:player.id,time,yaw,round:{...round},effects:effects.map(e=>({...e}))});
  if(highlight.length>42)highlight.shift();
  const gain=player.score-previous;
  if(gain>0&&gain>=bestScore&&highlight.length>3){best=highlight.slice();bestScore=gain}
@@ -209,7 +209,7 @@ addEventListener('keydown',e=>{
 });
 window.cityUI=dt=>{
  const live=active(),city=mode==='city',watch=channel?.watch;
- $('moves').hidden=!live||watch;$('district').hidden=!live;
+ $('moves').hidden=!live||watch||!!player?.auto;$('district').hidden=!live;
  if(!live)return;remember();
  const role=jobNames[+player.r][player.job||0],cls='R · '+role+(player.talent?' '+Math.ceil(player.talent)+'с':'');
  if(jobBar!==cls){$('moves').firstChild.textContent=cls;jobBar=cls}

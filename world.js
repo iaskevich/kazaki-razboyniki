@@ -124,9 +124,9 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const drawTraffic=atlas&&streets({scene,ground,atlas,settings,box,ball,shape,flush,cylinder,renderer,cam});
  const drawPlace=atlas?drawAtlas:themed?makePlace({scene,cam,layout,W,H,settings,box,ball,shape,flush,cylinder,cone,orb,lit,ground,sun,renderer,rim}):null;
  let current=null;
- function drawAtlas(pos,match,clock,room,railway,player){
+ function drawAtlas(pos,match,clock,room,railway,player,all,effects,visible){
  const under=current.place===9;
- drawTraffic(pos,match.transit,under);
+ drawTraffic(pos,match,under,all.filter(visible),effects,player);
  for(const [s,v] of cache)v.group.visible=false;
  for(const s of atlas.sectors){
  if((s.place===9)!==under)continue;
@@ -589,6 +589,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  for(const p of all){
  const r=runners[p.id],q=r.root;
  r.light.visible=false;if(!visible(p)||p.x<0){q.visible=r.cast.visible=false;continue}
+ if(p.auto){q.position.set(p.x/16,0,p.y/16);q.visible=r.cast.visible=false;continue}
  r.cast.visible=true;
  r.cloth.color.set(!menu&&inShade(p)?'#adbffd':'#ffffff');
  const hero=menu&&(p.id===0||p.id===2);
@@ -656,8 +657,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(active){
  const pos=runners[player.id].root.position;
  if(player.id!==prevId||focus.distanceTo(pos)>5)focus.copy(pos);
- if(player.trip||player.lift)focus.copy(pos);else focus.lerp(pos,1-Math.exp(-dt*12));prevId=player.id;
- zoom+=((wide?1.75:1)-zoom)*(1-Math.exp(-7*dt));pitch+=((themed?Math.max(.14,tilt-.13):tilt)-pitch)*k;
+ if(player.auto||player.trip||player.lift)focus.copy(pos);else focus.lerp(pos,1-Math.exp(-dt*12));prevId=player.id;
+ zoom+=((player.auto?1.56:wide?1.75:1)-zoom)*(1-Math.exp(-7*dt));pitch+=((player.auto?.51:themed?Math.max(.14,tilt-.13):tilt)-pitch)*k;
  const distance=6.85*zoom+(time>round.total-1.4?(time-round.total+1.4)*3:0);
  const back=Math.cos(pitch)*distance;
  cam.position.set(focus.x+Math.sin(yaw)*back+Math.cos(yaw)*(.73+lean*1.65),focus.y+1.55+Math.sin(pitch)*distance,focus.z+Math.cos(yaw)*back-Math.sin(yaw)*(.73+lean*1.65));
@@ -687,7 +688,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(m){a.position.set((m.n%W+.5)*3,.045+level(player),(Math.floor(m.n/W)%H+.5)*3);a.rotation.y=-m.angle;a.scale.setScalar(player.scan?1.4:Math.min(1,7-m.t+time))}
  }
  if(drawPlace){
- drawPlace(active?focus:vec(cx,0,cz),round,clock,objects[player.inside],railway,player);
+ drawPlace(active?focus:vec(cx,0,cz),round,clock,objects[player.inside],railway,player,all,effects,visible);
  if(insideVenue&&active)cam.lookAt(focus.x-Math.sin(yaw)*2.4,focus.y+1.14,focus.z-Math.cos(yaw)*2.4);
  motes.visible=!insideVenue;
  }

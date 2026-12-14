@@ -164,7 +164,7 @@ function buildAtlas(key){
  }
  sectors.push({x:0,y:0,w:W,h:11,data:track.join(''),place:9});
  for(let j=0;j<track.length;j++)a[area+j]=track[j];
- atlas={sectors,stops,gates,labels,index,road,width:W,height:H};
+ atlas={fleet:trafficPlan(rules.key),sectors,stops,gates,labels,index,road,width:W,height:H};
  return a.join('')
 }
 function underground(p){return !!atlas&&p.deck===1&&p.y<11*S}
@@ -202,7 +202,131 @@ function cityPlatform(p){
  return {type:'train',origin,y:5,...t,ready:!k,arrival:(leg+k)*6,stop:s.x}
  }
 }
+// Coordinates here are metres, actor coordinates are 16 units per metre.
+// Shared by the offline game, room host, match server and street renderer.
+function trafficPlan(key){
+ const cars=[],pi=Math.PI,mod=(a,b)=>((a%b)+b)%b;
+ function add(x,z,yaw,route){
+ const id=cars.length,model=mod((key|0)+id*31,7);
+ cars.push({id,model,x,z,yaw,v:0,route})
+ }
+ for(let axis=0;axis<2;axis++){
+ const span=axis?87:123;
+ for(let row=0;row<4;row++){
+ const lane=9+row*(axis?123:87);
+ for(const dir of [-1,1]){
+ const yaw=axis?(dir>0?0:pi):dir*pi/2;
+ for(let i=0;i<4;i++)for(let j=0;j<3;j++)add(0,0,yaw,{axis,lane,span,dir,i,j});
+ for(let i=0;i<3;i++){
+ const d=9+i*span+(axis?(dir>0?24:span-24):dir<0?40:span-40);
+ add(axis?lane-dir*3.23:d,axis?d:lane+dir*3.23,yaw)
+ }
+ }
+ }
+ }
+ let lastTime,lastRound;
+ return function fleet(match,actors=[]){
+ const time=match.transit;
+ if(lastRound!==match||lastTime!==time){
+ lastTime=time;lastRound=match;
+ const obstacles=actors.filter(p=>p.auto).map(p=>p.auto);
+ for(const base of cars){
+ const o=match.cars?.[base.id]??base;
+ if(o!==true&&!o.route)obstacles.push(o)
+ }
+ for(const c of cars){
+ if(!c.route)continue;
+ const {axis,lane,span,dir,i,j}=c.route;
+ const dt=time-axis*9-j*.28,lap=Math.floor(dt/26),t=mod(dt,26);
+ const ramp=2.1,cruise=span/(14-ramp);
+ const distance=t<ramp?t*t/(2*ramp):t<14-ramp?t-ramp/2:t<14?14-ramp-(14-t)**2/(2*ramp):14-ramp;
+ const along=9+mod((i+dir*lap)*span+dir*(cruise*distance-11.7-j*7.25)+span/2,4*span)-span/2;
+ // Ease around cars parked or driven along this lane. Scale the
+ // deviation with the distance to the obstacle, then rejoin the lane.
+ let offset=2.02,closest=13;
+ for(const o of obstacles){
+ const gap=Math.abs((axis?o.z:o.x)-along);
+ if(gap>=closest)continue;
+ const side=((axis?o.x:o.z)-lane)*(axis?-dir:dir);
+ if(side<-.28||side>4.6)continue;
+ const t=Math.min(1,(13-gap)/8);
+ const pass=side<.9?3.28:side-2.55;
+ offset=2.02+(pass-2.02)*t*t*(3-2*t);closest=gap
+ }
+ c.x=axis?lane-dir*offset:along;c.z=axis?along:lane+dir*offset;
+ c.v=cruise*Math.max(0,Math.min(1,t/ramp,(14-t)/ramp))
+ }
+ }
+ return cars
+ }
+}
+function nearbyCar(p){
+ if(!atlas||p.deck||p.caught||p.inside>=0)return;
+ let best,range=5.25;
+ for(const base of atlas.fleet(round,all)){
+ const c=round.cars[base.id]??base;
+ if(c===true||c.v>.45||c.x<3||c.z<3||c.x>W*3-3||c.z>H*3-3)continue;
+ const d=Math.hypot(c.x-p.x/16,c.z-p.y/16);
+ if(d<range){range=d;best=c}
+ }
+ return best
+}
+function boardCar(p,c){
+ if(!c||round.cars[c.id]===true)return;
+ const {id,x,z,yaw,model}=c;
+ round.cars={...round.cars,[id]:true};
+ p.auto={id,x,z,yaw,model,v:0,horn:0};p.face=yaw;p.x=x*16;p.y=z*16;
+ p.ride=p.dance=p.jump=p.slide=p.prop=p.silent=p.camo=p.scope=p.cover=p.charge=p.progress=0;
+ p.sneak=p.hidden=p.dashing=false;p.noise=1;p.next=cell(p)
+}
+function leaveCar(p){
+ const c=p.auto;if(!c)return;
+ round.cars={...round.cars,[c.id]:{...c,v:0,horn:0}};
+ p.auto=null;p.interact=.55;p.moving=false;
+ const dx=Math.cos(c.yaw)*34,dy=-Math.sin(c.yaw)*34;
+ for(const sign of [1,-1]){
+ const x=p.x+sign*dx,y=p.y+sign*dy;
+ if(x>14&&x<W*S-14&&y>14&&y<H*S-14&&walk(cell({x,y,deck:0}))){
+ p.x=x;p.y=y;break
+ }
+ }
+ p.next=p.trail=cell(p)
+}
+function driveCar(p,a,dt){
+ const c=p.auto,clamp=x=>Math.max(-1,Math.min(1,x));
+ const steer=clamp(a.x),gas=-clamp(a.y);
+ c.horn=Math.max(0,c.horn-dt);
+ const goal=a.sprint?0:gas*(gas<0?6:17);
+ const rate=a.sprint?24:gas*c.v<0?18:gas?8:6;
+ c.v+=clamp((goal-c.v)/(rate*dt||1))*rate*dt;
+ const n=Math.max(1,Math.ceil(Math.abs(c.v)*dt/.38));
+ for(let i=0;i<n;i++){
+ // Straighten small deviations when the steering control is released.
+ const correction=Math.round(c.yaw/(Math.PI/2))*Math.PI/2-c.yaw;
+ const align=!steer&&Math.abs(correction)<.35?correction*Math.min(5,Math.abs(c.v)):0;
+ const turn=(align-steer*Math.sign(c.v)*Math.min(2.35,Math.abs(c.v)*.43))*dt/n;
+ const yaw=c.yaw+turn,x=c.x+Math.sin(yaw)*c.v*dt/n,z=c.z+Math.cos(yaw)*c.v*dt/n;
+ const onRoad=(x,z)=>x>2&&x<W*3-2&&z>2&&z<H*3-2&&atlas.road(x/3,z/3)===2;
+ const blocked=o=>{
+ if(!o||o.id===c.id||Math.abs(o.x-x)>5||Math.abs(o.z-z)>5)return false;
+ // Two overlapping circles approximate each car, allowing side-by-side travel.
+ for(const a of [-1.22,1.22])for(const b of [-1.22,1.22]){
+ const ox=o.x+b*Math.sin(o.yaw),oz=o.z+b*Math.cos(o.yaw);
+ const gap=Math.hypot(x+a*Math.sin(yaw)-ox,z+a*Math.cos(yaw)-oz);
+ if(gap<2.34&&gap<Math.hypot(c.x+a*Math.sin(c.yaw)-ox,c.z+a*Math.cos(c.yaw)-oz))return true
+ }
+ return false
+ };
+ if(!onRoad(x,z)||![-1.75,1.75].every(d=>onRoad(x+d*Math.sin(yaw),z+d*Math.cos(yaw)))||
+ all.some(q=>blocked(q.auto))||atlas.fleet(round,all).some(base=>{
+ const parked=round.cars[base.id];return blocked(parked===true?null:parked||(!base.route&&base))
+ })){c.v=0;break}
+ c.x=x;c.z=z;c.yaw=yaw
+ }
+ p.x=c.x*16;p.y=c.z*16;p.face=c.yaw;p.next=cell(p);p.noise=2;p.hidden=false
+}
 function cityTravel(p){
+ if(p.auto)return (p.auto.v<-.1?'R · ':'')+Math.round(Math.abs(p.auto.v)*3.6)+' км/ч';
  if(p.trip)return 'Выход · '+stationName(p.trip.to)+' · '+Math.ceil((p.trip.leg+1)*6-round.transit)+' с';
  const s=stationNear(p);
  if(p.lift)return 'Эскалатор';
@@ -411,7 +535,7 @@ function populate(side){
  const {kind,diff}=rules;
  const total=atlas?360:rules.public?110:W>=80?W*4:rules.size==='classic'?125:rules.size==='small'?150:rules.size==='large'?230:185;
  const wait=kind==='hide'?30:0;
- round={transit:0,total:total+wait,wait,black:0,power:0,dark:kind==='night',sent:0,alarm:null,report:'',reportTime:0};
+ round={cars:{},transit:0,total:total+wait,wait,black:0,power:0,dark:kind==='night',sent:0,alarm:null,report:'',reportTime:0};
  time=round.total;marks=[];const w=c.width,h=c.height;
  function put(type,x,y,group=0){
  const upstairs=['key','gem'].includes(type)?objects.length===1:type==='power'||(y>.65&&type!=='tunnel');
@@ -422,7 +546,7 @@ function populate(side){
  const blue=blueIds[i],r=redIds[i],n=atlas?nearestFree((82.5+(i%2)*.6)*S,(40.5+Math.floor(i/2)*2)*S,used):nearestFree(jpos.x+[-48,48,0,-48,48][i],jpos.y+[0,0,-48,48,48][i],used);
  slots[blue]=n;used.push(n);
  const pos=[[.06,.08],[.94,.91],[.07,.92],[.93,.07],[.5,.08]][i];
- slots[r]=atlas?nearestFree([6.5,122.5,47.5,81.5,88.5][i]*S,[29.5,63.5,87.5,5.5,63.5][i]*S,used):nearestFree(w*pos[0],h*pos[1],used,mall?i%2:0);used.push(slots[r])
+ slots[r]=atlas?nearestFree([16.5,112.5,57.5,71.5,98.5][i]*S,[29.5,63.5,87.5,5.5,63.5][i]*S,used):nearestFree(w*pos[0],h*pos[1],used,mall?i%2:0);used.push(slots[r])
  }
  if(kind==='heist'||kind==='vault'||kind==='escape'){
  for(const [x,y] of [[.28,.25],[.73,.28],[.56,.73]])put(['vault','heist'].includes(kind)?'gem':'key',x,y);
@@ -456,7 +580,7 @@ function populate(side){
  warp(player,point(rules.startAt===9?stop.exit:stop.entrance))
  }
  yaw=atlas&&!red?-.38:player.y<jpos.y&&red?Math.PI:0;
- $('hint').textContent=({10:'Иди к знаку М и нажми F. На жёлтой полосе нажми F при открытых дверях. Выбери район кнопкой или клавишами 1–9. Клавиша M или нажатие на мини-карту откроет схему.',4:'Входи в классы через открытые двери. ',7:'Подойди к эскалатору и нажми F или шагни вперёд. ',9:'Подойди к жёлтой метке на платформе и нажми F, когда поезд остановится. Выбери выход кнопкой или клавишами 1–3. '}[rules.place]||'')+modes[kind][1];
+ $('hint').textContent=({10:'F у стоящей машины — за руль. WASD — ехать, Shift — тормоз, 1 — сигнал. Для выхода остановись и нажми F. Иди к знаку М и нажми F. На жёлтой полосе нажми F при открытых дверях. Выбери район кнопкой или клавишами 1–9. Клавиша M или нажатие на мини-карту откроет схему.',4:'Входи в классы через открытые двери. ',7:'Подойди к эскалатору и нажми F или шагни вперёд. ',9:'Подойди к жёлтой метке на платформе и нажми F, когда поезд остановится. Выбери выход кнопкой или клавишами 1–3. '}[rules.place]||'')+modes[kind][1];
  $('results').replaceChildren();$('again').disabled=false;$('endExit').hidden=true;
 }
 function regroup(){cops=all.filter(a=>!a.r);gang=all.filter(a=>a.r)}
@@ -492,6 +616,7 @@ function spot(p){
 }
 function context(p){
  if(p.lift||p.trip)return null;
+ if(p.auto)return {type:'park'};
  if(p.inside>=0)return {type:'out'};
  if(stairs.has(cell(p)))return {type:'stairs'};
  const train=platform(p);if(train?.ready)return train;
@@ -501,12 +626,14 @@ function context(p){
  }
  const by=objects.filter(o=>dist(o,p)<48&&!['bank','exit','gem','key'].includes(o.type)).sort((a,b)=>dist(a,p)-dist(b,p))[0];
  if(by)return by;
+ const car=nearbyCar(p);if(car)return {type:'car',car};
  const n=cell(p);
  for(const step of [1,-1,W,-W])if(map[n+step]==='f'&&walk(n+2*step)&&dist(p,point(n+step))<66&&Math.abs(X(n+step)-p.x)<65&&Math.abs(X(n+2*step)-p.x)<130)return {...point(n+2*step),type:'vault'};
  return null
 }
-const verbs={metro:'В метро',stairs:'Эскалатор',train:'Сесть в поезд',out:'Выйти',door:'Войти',roof:'Наверх',power:'Щиток',bin:'В бак',closet:'В шкаф',vault:'Перелезть',tunnel:'В тоннель'};
+const verbs={car:'За руль',park:'Выйти',metro:'В метро',stairs:'Эскалатор',train:'Сесть в поезд',out:'Выйти',door:'Войти',roof:'Наверх',power:'Щиток',bin:'В бак',closet:'В шкаф',vault:'Перелезть',tunnel:'В тоннель'};
 function warp(p,o){
+ if(p.auto)leaveCar(p);
  p.x=o.x;p.y=o.y;p.deck=o.deck||0;p.next=p.trail=cell(p);p.aim=p.next;p.cover=0;p.hidden=false;p.interact=.85
 }
 function exitPlace(p){
@@ -515,6 +642,7 @@ function exitPlace(p){
 function use(p,o){
  if(!o||p.interact>0||p.caught)return;
  p.interact=.75;
+ if(o.type==='car')return boardCar(p,o.car);
  if(o.type==='metro'){warp(p,point(atlas.gates.get(o.n)));p.interact=.32;return}
  if(o.type==='stairs')return takeStairs(p,cell(p));
  if(o.type==='train')return board(p,o);
@@ -537,6 +665,12 @@ function use(p,o){
 const skills=[['Фонарик','Следы','Свисток','Бинокль'],['Дым','Ложный след','Камешек','Камуфляж']];
 function action(p,key){
  if(!p||p.lift||p.caught||round.wait>0&&!p.r)return;
+ if(p.auto){
+ if(key==='use'&&!p.interact&&Math.abs(p.auto.v)<1)return leaveCar(p);
+ if(key==='b')p.auto.v=0;
+ if(key==='a'&&!p.auto.horn){p.auto.horn=1.6;p.noise=2}
+ return
+ }
  if(p.trip)return chooseStation(p,key);
  if(['jump','slide','ride','dance','class'].includes(key))return stunt(p,key);
  if(key==='use')return use(p,context(p));
@@ -659,6 +793,7 @@ function hunt(p,dt){
  move(p,X(p.next)-p.x,Y(p.next)-p.y,Math.min(dt*speed,44))
 }
 function capture(a,p){
+ if(a.auto)leaveCar(a);
  if(a.carry>=0){const o=objects[a.carry];Object.assign(o,point(nearestFree(a.x,a.y,objects.filter(x=>x.type==='bank').map(x=>x.n),a.deck)),{taken:false});a.carry=-1}
  a.charge=a.progress=0;p.caps++;p.score+=120;a.hidden=false;a.camo=0;a.cover=0;
  effect('pulse',a,1.3,46);tell(p.name+' ловит '+a.name);
@@ -693,22 +828,23 @@ function tick(dt){
  const member=net&&members.get(p.id);
  if(member||!net&&p===player){
  let a=member?.conn?(performance.now()-member.last<650?member.input:null):input();
- driveHuman(p,a||{x:0,y:0},dt)
+ if(p.auto)driveCar(p,a||{x:0,y:0},dt);
+ else driveHuman(p,a||{x:0,y:0},dt)
  }else hunt(p,dt);
  p.moving=Math.hypot(p.x-x,p.y-y)>.04;
  if(!member&&p!==player&&p.moving)p.face=Math.atan2(p.x-x,p.y-y);
  if((p.dashing||p.ride)&&p.moving&&!p.silent&&round.event!=='Ливень'){p.noise=1.6;p.camo=0}
  if(p.r){
  p.cover=!p.noise&&(dark()||inShade(p))&&(p.sneak||!p.moving)?Math.min(.56,p.cover+dt):0;
- if(rules.kind==='prop'&&!p.moving){p.still=(p.still||0)+dt;if(p.still>1)p.prop=1}else p.still=0;
- p.hidden=p.prop>0||p.silent>0||p.cover>=.55||p.camo>0||p.inside>=0||heard(p);
+ if(rules.kind==='prop'&&!p.moving&&!p.auto){p.still=(p.still||0)+dt;if(p.still>1)p.prop=1}else p.still=0;
+ p.hidden=p.auto?false:p.prop>0||p.silent>0||p.cover>=.55||p.camo>0||p.inside>=0||heard(p);
  if(p.hidden)p.trail=targetCell(p);
  if(!p.hidden&&dist(p,point(p.trail))>74){
  marks.push({n:p.trail,angle:Math.atan2(p.y-Y(p.trail),p.x-X(p.trail)),t:time});p.trail=cell(p)
  }
  if(cops.some(a=>canSee(p,a))){p.memory=3.5;p.last=targetCell(p)}
  let progress=false;
- if(p.inside<0&&objective()){
+ if(!p.auto&&p.inside<0&&objective()){
  for(const o of objects){
  if(dist(p,o)>33||o.taken||rules.kind==='vault'&&o.type==='gem'&&o.id!==round.sequence[round.sent])continue;
  const duration=o.type==='exit'&&round.sent===3?5:o.type==='bank'&&p.carry>=0?2:o.type==='key'||o.type==='gem'&&p.carry<0?1.65:0;
@@ -936,7 +1072,7 @@ function connect(code){
  const m=[...members.values()].find(a=>a.conn===id);if(!m)return;
  if(packet.type==='left'){
  members.delete(m.id);seats=[...members.keys()];
- if(mode==='lobby')updateLobby();else if(mode==='run'){const p=all[m.id];if(p.inside>=0)exitPlace(p);p.next=cell(p);p.dashing=false;tell(p.name+' заменён ботом')}
+ if(mode==='lobby')updateLobby();else if(mode==='run'){const p=all[m.id];if(p.auto)leaveCar(p);if(p.inside>=0)exitPlace(p);p.next=cell(p);p.dashing=false;tell(p.name+' заменён ботом')}
  }else if(packet.type==='data')incoming(m,packet.body)
  }
  }catch(err){console.warn('Сообщение пропущено',err.message)}
@@ -1056,13 +1192,18 @@ function tone(hz,len,vol,pan=0,to=50){
  amp.gain.setValueAtTime(vol,t);amp.gain.exponentialRampToValueAtTime(.0001,t+len);
  o.connect(amp).connect(side).connect(audio.destination);o.start(t);o.stop(t+len)
 }
+const horns=new Map();
 function soundscape(){
+ for(const p of all)if(p.deck===player.deck&&p.auto?.horn>1.15&&dist(player,p)<410&&clock-(horns.get(p.id)??-10)>1){
+ horns.set(p.id,clock);const gain=.15*(1-dist(player,p)/410);
+ tone(372,.5,gain,0,370);tone(464,.48,gain,0,460)
+ }
  if(!active()||!profile.sound||round.wait>0)return;
  const nearby=all.filter(p=>p!==player&&p.x>=0&&!p.caught).sort((a,b)=>dist(player,a)-dist(player,b));
  const threat=nearby.find(a=>a.r!==player.r&&dist(player,a)<160);
  if(threat&&clock-lastBeat>.43+dist(player,threat)/440){tone(105,.26,.12);lastBeat=clock}
  if(clock-lastStep>.21){
- for(const p of [player,...nearby.slice(0,3)])if(p.moving&&!p.sneak&&dist(p,player)<190){
+ for(const p of [player,...nearby.slice(0,3)])if(!p.auto&&p.moving&&!p.sneak&&dist(p,player)<190){
  const x=(p.x-player.x)*Math.cos(yaw)-(p.y-player.y)*Math.sin(yaw);
  tone(p.dashing?227:146,.092,(p.dashing?.11:.054)*(1-dist(player,p)/190),x/95)
  }
@@ -1199,7 +1340,15 @@ function liveUI(){
  const b=$('act'+'abcd'[i]),cd=Math.ceil(player.cd?.[i]||0);b.textContent=(i+1)+' · '+s+(cd?' '+cd+'с':'');b.disabled=!!player.trip||!!player.lift||cd>0||player.caught
  }
  const ping=effects.slice().reverse().find(e=>e.type==='call'&&(e.team==null||e.team===red));
- $('ticker').textContent=round.reportTime>0?round.report:ping?ping.txt:'';
+ if(player.auto){
+ const stopped=Math.abs(player.auto.v)<1;
+ $('actuse').disabled=!stopped||player.interact>0;
+ $('actuse').textContent=stopped?'F · Выйти':'Остановись';
+ $('acta').textContent='1 · Сигнал';$('acta').disabled=player.auto.horn>0;
+ $('actb').textContent='2 · Стоп';$('actb').disabled=false;
+ $('actc').disabled=$('actd').disabled=true;
+ }
+ $('ticker').textContent=player.auto?(matchMedia('(pointer: coarse)').matches?'Веди пальцем слева · Газ и руль':'W/S · Газ / назад　A/D · Руль　Shift · Тормоз'):round.reportTime>0?round.report:ping?ping.txt:'';
  soundscape()
 }
 function render(dt){
@@ -1211,8 +1360,11 @@ function render(dt){
  if(below&&!wasBelow)yaw=0;
  if(below&&player.trip&&!wasRiding)overview=false;
  wasBelow=below;wasRiding=!!player?.trip;
- liveUI();if(mode==='city')window.townHUD?.();else for(const k of 'abcd')$('act'+k).hidden=false;
- if(active())yaw+=((keys.KeyQ||0)-(keys.KeyE||0))*dt*2.35;
+ liveUI();if(mode==='city')window.townHUD?.();else for(const k of 'abcd')$('act'+k).hidden=!!player?.auto&&'cd'.includes(k);
+ if(active()&&player.auto){
+ const delta=player.auto.yaw+Math.PI-yaw;
+ yaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*12))
+ }else if(active())yaw+=((keys.KeyQ||0)-(keys.KeyE||0))*dt*2.35;
  if(!renderWorld)return;
  renderWorld({railway,all,player,marks,clock,dt,yaw,active:activeGame(),visible:spot,seats,wide,inShade,menu:mode==='menu',time,tilt,lean:(keys.KeyB||0)-(keys.KeyZ||0),round,rules,objects,effects,tints});
  if(!activeGame())return;

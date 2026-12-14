@@ -25,7 +25,7 @@ return {all,step(dt){if(mode!=='run')return;tick(dt);elapsedServer+=dt*1000;netw
  }
  if(d.type==='act'&&typeof d.key==='string')action(p,d.key);
  if(d.type==='signal')signal(p,d.j);
-},drop(id){const p=all[id];if(p.inside>=0)exitPlace(p);p.next=cell(p);p.dashing=false;members.delete(id)}}
+},drop(id){const p=all[id];if(p.auto)leaveCar(p);if(p.inside>=0)exitPlace(p);p.next=cell(p);p.dashing=false;members.delete(id)}}
 }
 """
 engine=engine.replace(",bg=document.createElement('canvas')","")

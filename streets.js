@@ -150,14 +150,13 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  }}
  }}
  // Cars on each axis start in waves. Braking and acceleration share the same ramp.
- const cycle=26,traffic=[],pedestrians=[];
+ const cycle=26,pedestrians=[];
  for(let axis=0;axis<=1;axis++){
  const roads=axis?X:Z,span=axis?87:123;
  for(const lane of roads)for(const dir of [-1,1]){
- for(let i=0;i<4;i++)for(let j=0;j<3;j++)traffic.push({axis,lane,span,dir,i,j,model:Math.floor(rand()*7)});
  for(let i=0;i<3;i++){
  const origin=9+i*span;
- for(let j=0;j<9;j++)pedestrians.push({axis,side:lane+dir*(5.85+1.92*rand()),origin:origin+9,length:span-18,phase:rand()*span*2,speed:1.28+rand()*.7,model:Math.floor(rand()*8),size:.79+rand()*.18})
+ for(let j=0;j<9;j++)pedestrians.push({axis,refuge:lane+dir*8.26,side:lane+dir*(5.85+1.92*rand()),origin:origin+9,length:span-18,phase:rand()*span*2,speed:1.28+rand()*.7,model:Math.floor(rand()*8),size:.79+rand()*.18})
  }
  }}
  let refresh=-1;
@@ -170,12 +169,84 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  stamp('arm'+i,x+.357*dx,y+.584*s,z+.357*dz,yaw,s,dir*swing*.84);
  stamp('leg',x+.143*dx,y,z+.143*dz,yaw,s,-dir*swing)
  }}
- return function drawStreets(pos,time,below){
+ // Keep each walker on its own pavement or crossing. Remember the retreat
+ // target briefly so the walker does not oscillate when the danger passes.
+ const walkers=new Map();
+ lit(0,2.42,0,.085,.32,.085,'#ffb432');lit(0,2.16,0,.095,.09,.095,'#ffb432');save('alert');
+ for(const [id,col] of [['driver','#fff166'],['ally','#55e6e4'],['other','#fa8368']]){
+ box(0,0,0,.37,.37,.37,col,0,0,pi/4,true);save(id)
+ }
+ function react(id,x,z,yaw,i,s,phase,motion,axis,start,end,side,cross,time,hazards){
+ let r=walkers.get(id);
+ const u=axis?z:x,b=axis?x:z;
+ if(!r||time<r.t||time-r.t>.6){
+ r={t:time,u,b,angle:yaw,until:-1,pace:phase};walkers.set(id,r)
+ }
+ const dt=Math.min(.1,time-r.t);r.t=time;
+ let risk=0;
+ for(const h of hazards){
+ const dx=(axis?r.b:r.u)-h.x,dz=(axis?r.u:r.b)-h.z;
+ const score=1-(dx*dx+dz*dz)/(h.radius*h.radius);
+ if(score<=risk)continue;
+ risk=score;
+ const sign=cross?(r.u<(start+end)/2?-1:1):(axis?dz:dx)>=0?1:-1;
+ r.goal=cross?(sign<0?start:end):Math.max(start,Math.min(end,r.u+sign*4.5));
+ r.until=time+1.15;r.warn=time+.58
+ }
+ const panic=time<r.until,target=panic?r.goal:u;
+ const advance=(a,b,v)=>a+Math.max(-v,Math.min(v,b-a));
+ const before=r.u,prev=r.b;
+ r.u=advance(r.u,target,dt*(panic?5.4:2.65));
+ r.b=advance(r.b,panic&&!cross?side:b,dt*3.4);
+ const du=r.u-before,db=r.b-prev,walk=Math.hypot(du,db);
+ if(walk>.0001)r.angle=Math.atan2(axis?db:du,axis?du:db);
+ else if(!panic&&motion)r.angle=yaw;
+ r.pace+=walk*4.2;
+ const a=axis?r.b:r.u,d=axis?r.u:r.b;
+ pedestrian(a,d,r.angle,i,s,r.pace,walk>.0001?(panic?1.4:1):0);
+ if(r.warn>time)stamp('alert',a,.08*Math.sin(time*13),d,0,s)
+ }
+ return function drawStreets(pos,match,below,actors,effects,player){
+ const time=match.transit,hazards=[];
  root.visible=!below;
  if(below)return;
  if(time<refresh||time-refresh>.12){refresh=time;renderer.shadowMap.needsUpdate=true}
  for(const group of templates.values())for(const mesh of group)mesh.count=0;
- for(const item of items)if(near(item.x,item.z,pos))stamp(item.id,item.x,0,item.z,item.yaw);
+ for(const p of actors){
+ if(p.deck||p.x<0||p.caught||p.inside>=0)continue;
+ if(p.auto){
+ const c=p.auto;
+ if(near(c.x,c.z,pos,65)){
+ stamp('car'+c.model,c.x,0,c.z,c.yaw);
+ stamp(p===player?'driver':p.r===player.r?'ally':'other',c.x,2.88+.09*Math.sin(time*4),c.z,time*2);
+ if(c.horn>1||Math.abs(c.v)>1){
+ hazards.push({x:c.x,z:c.z,radius:c.horn>1?14:5});
+ hazards.push({x:c.x+Math.sin(c.yaw)*c.v*.58,z:c.z+Math.cos(c.yaw)*c.v*.58,radius:6})
+ }
+ }
+  }else if(p.dashing||p.noise>0||p.slide||p.ride&&p.moving||
+ p.moving&&actors.some(q=>q.r!==p.r&&!q.caught&&q.deck===p.deck&&Math.hypot(q.x-p.x,q.y-p.y)<150))
+ hazards.push({x:p.x/16,z:p.y/16,radius:p.dashing?5:3.6})
+ }
+ for(const e of effects)if(!e.deck&&['smoke','pulse','stone','decoy'].includes(e.type))
+ hazards.push({x:e.x/16,z:e.y/16,radius:Math.max(5,e.r/16+3)});
+ for(const base of atlas.fleet(match,actors)){
+ const car=match.cars?.[base.id]??base;
+ if(car===true||!near(car.x,car.z,pos,68))continue;
+ const {x,z,yaw,model}=car;
+ if(x<0||z<0||x>w||z>h)continue;
+ if(car.v>1)hazards.push({x:x+Math.sin(yaw)*car.v*.58,z:z+Math.cos(yaw)*car.v*.58,radius:4.35})
+ if(Math.hypot(x-cam.position.x,z-cam.position.z)<2.1&&cam.position.y<2.7)continue;
+ stamp('car'+model,x,0,z,yaw)
+ }
+ for(const item of items)if(near(item.x,item.z,pos)){
+ if(player.auto){
+ const dx=cam.position.x-pos.x,dz=cam.position.z-pos.z;
+ const t=Math.max(0,Math.min(1,((item.x-pos.x)*dx+(item.z-pos.z)*dz)/(dx*dx+dz*dz||1)));
+ if(Math.hypot(item.x-pos.x-t*dx,item.z-pos.z-t*dz)<3.4)continue
+ }
+ stamp(item.id,item.x,0,item.z,item.yaw)
+ }
  for(const m of labels){
  const {x,z}=m.position;m.visible=near(x,z,pos)&&Math.hypot(cam.position.x-x,cam.position.z-z)>3.5;
  if(m.visible)stamp('sign',x,0,z,m.rotation.y)
@@ -191,26 +262,15 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  const way=dir*(Math.floor(time/cycle)%2?-1:1),d=way*(progress*13-6.5);
  const a=x+(axis?dir*7.35:d),b=z+(axis?d:-dir*5.9);
  const i=mod(Math.floor(x+z)+axis*2+dir,8);
- if(near(a,b,pos,42)&&Math.hypot(a-pos.x,b-pos.z)>1)pedestrian(a,b,axis?(way>0?0:pi):way*pi/2,i,.9,progress*53,phase>0&&phase<7.45?1:0)
+ const mid=axis?z:x;
+ if(near(a,b,pos,42))react([x,z,axis,dir].join(),a,b,axis?(way>0?0:pi):way*pi/2,i,.9,progress*53,phase>0&&phase<7.45?1:0,axis,mid-6.5,mid+6.5,0,true,time,hazards)
  }
  }}
- for(const car of traffic){
- const {axis,lane,span,dir,i,j,model}=car;
- const dt=time-axis*9-j*.28,lap=Math.floor(dt/cycle),t=mod(dt,cycle);
- const duration=14,ramp=2.1;
- const distance=t<ramp?t*t/(2*ramp):t<duration-ramp?t-ramp/2:t<duration?duration-ramp-(duration-t)**2/(2*ramp):duration-ramp;
- const along=9+mod((i+dir*lap)*span+dir*(span*distance/(duration-ramp)-11.7-j*7.25)+span/2,4*span)-span/2;
- const x=axis?lane-dir*2.02:along,z=axis?along:lane+dir*2.02;
- if(x<0||z<0||x>w||z>h||!near(x,z,pos,65))continue;
- // Cut away foreground vehicles when the camera is inside their silhouette.
- if(Math.hypot(x-cam.position.x,z-cam.position.z)<2.1&&cam.position.y<2.7)continue;
- stamp('car'+model,x,0,z,axis?(dir>0?0:pi):dir*pi/2)
- }
  for(const p of pedestrians){
  const u=mod(p.phase+time*p.speed,p.length*2),dir=u<p.length?1:-1;
  const d=p.origin+Math.min(u,p.length*2-u),x=p.axis?p.side:d,z=p.axis?d:p.side;
- if(near(x,z,pos,38)&&Math.hypot(x-pos.x,z-pos.z)>1.1)
- pedestrian(x,z,p.axis?(dir>0?0:pi):dir*pi/2,p.model,p.size,(time*p.speed+p.phase)*4,1)
+ if(near(x,z,pos,38))
+ react(p,x,z,p.axis?(dir>0?0:pi):dir*pi/2,p.model,p.size,(time*p.speed+p.phase)*4,1,p.axis,p.origin,p.origin+p.length,p.refuge,false,time,hazards)
  }
  for(const group of templates.values())for(const mesh of group)if(mesh.count)mesh.instanceMatrix.needsUpdate=true;
  }
