@@ -172,6 +172,9 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  // Keep each walker on its own pavement or crossing. Remember the retreat
  // target briefly so the walker does not oscillate when the danger passes.
  const walkers=new Map();
+ for(const [i,color] of ['#62cbff','#ff5647'].entries()){
+ lit(0,.085,0,.59,.17,.29,color);save('beacon'+i)
+ }
  lit(0,2.42,0,.085,.32,.085,'#ffb432');lit(0,2.16,0,.095,.09,.095,'#ffb432');save('alert');
  for(const [id,col] of [['driver','#fff166'],['ally','#55e6e4'],['other','#fa8368']]){
  box(0,0,0,.37,.37,.37,col,0,0,pi/4,true);save(id)
@@ -216,9 +219,14 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  if(p.deck||p.x<0||p.caught||p.inside>=0)continue;
  if(p.auto){
  const c=p.auto;
+ if(c.driver!==p.id)continue;
  if(near(c.x,c.z,pos,65)){
  stamp('car'+c.model,c.x,0,c.z,c.yaw);
- stamp(p===player?'driver':p.r===player.r?'ally':'other',c.x,2.88+.09*Math.sin(time*4),c.z,time*2);
+ stamp(player.auto?.id===c.id?'driver':p.r===player.r?'ally':'other',c.x,2.88+.09*Math.sin(time*4),c.z,time*2);
+ if(c.chasing){
+ const side=Math.floor(time*5)%2;
+ stamp('beacon'+side,c.x+(side-.5)*.77*Math.cos(c.yaw),[1.72,2.03,1.91,1.72,1.91,1.72,2.29][c.model],c.z-(side-.5)*.77*Math.sin(c.yaw),c.yaw)
+ }
  if(c.horn>1||Math.abs(c.v)>1){
  hazards.push({x:c.x,z:c.z,radius:c.horn>1?14:5});
  hazards.push({x:c.x+Math.sin(c.yaw)*c.v*.58,z:c.z+Math.cos(c.yaw)*c.v*.58,radius:6})
