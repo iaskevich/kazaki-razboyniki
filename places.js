@@ -589,22 +589,29 @@ function outdoor(v){
  const main=!settings.sector||scene.main;
  const outside=settings.sector&&!metro&&(pos.x<0||pos.z<0||pos.x>w||pos.z>h);
  if(main&&outside){
- scene.fog.color.setHex(night?0x282d62:0xc58f93);
- scene.fog.density=round.event==='Туман'||settings.weather===2?.066:night?.029:.0205;
- hemi.color.setHex(night?0x9bb8ff:0xb9daff);hemi.groundColor.setHex(night?0x8b669f:0xcea1aa);sun.color.setHex(night?0x829fff:0xffcc91);
- sun.intensity=night?.93:2.83;hemi.intensity=round.black?.34:night?.88:1.53;rim.intensity=night?.45:.59
+ scene.fog.color.setHex(night?0x192636:0xc58f93);
+ scene.fog.density=round.event==='Туман'||settings.weather===2?.066:night?.022:.0205;
+ hemi.color.setHex(night?0xa5bfe3:0xb9daff);hemi.groundColor.setHex(night?0x786959:0xcea1aa);sun.color.setHex(night?0xa3bfdd:0xffcc91);
+ sun.intensity=night?.65:2.73;hemi.intensity=round.black?.34:night?.63:1.42;rim.intensity=night?.15:.42
  }else if(main){mood();
- scene.fog.color.setHex(night?0x1b2b47:moods[1]);scene.fog.density=round.event==='Туман'||settings.weather===2?.07:night?.046:p===9?.042:indoor?.024:.025;
- sun.intensity=night?.32:indoor?1.27:p===3?1.43:2.42;
+ scene.fog.color.setHex(night?0x162535:moods[1]);scene.fog.density=round.event==='Туман'||settings.weather===2?.07:night?.031:p===9?.042:indoor?.024:.025;
+ sun.intensity=night?indoor?.47:.64:indoor?1.27:p===3?1.43:2.42;
  hemi.intensity=round.black?.27:night?.61:indoor?1.46:1.34;
- rim.intensity=night?.39:indoor?.56:.89;}
+ rim.intensity=night?.13:indoor?.48:.65;}
+ if(main&&night&&!outside){
+ hemi.color.setHex(indoor?0xffecd5:0x9fb9d5);hemi.groundColor.setHex(indoor?0x827062:0x615d62);
+ sun.color.setHex(indoor?0xece8d9:0xa2bedf)
+ }
  for(let j=0;j<2;j++){
- const l=lights[j];l.visible=main&&!outside;l.color.setHex(p===7?(j?0xff9070:0x77ddff):p===6?0xff9e45:p===9?0x95eaff:0xffdfad);
+ const l=lights[j];l.visible=main&&!outside;l.color.setHex(p===7?(j?0xffd2a1:0xb9e1ff):p===6?0xffbb72:p===9?0xc3e6ff:0xffe5c8);
  l.intensity=round.black?0:indoor?31:night?17:0;
  l.position.set(Math.round(pos.x/9)*9+(j?4:-4),4.3+pos.y,Math.round(pos.z/9)*9-3)
  }
  if(indoor&&!outside)cam.position.y=Math.min(cam.position.y,p===9?7.06:p===4?8.45:split?player.deck||player.lift?15.5:5.55:9.66);
-  for(const group of templates.values())for(const {mesh} of group)mesh.count=0;
+  for(const group of templates.values())for(const {mesh} of group){
+ mesh.count=0;
+ if(mesh.material.userData.power)mesh.material.userData.power.value=night&&!round.black?1:0
+ }
  const ax=Math.floor(pos.x/3),az=Math.floor(pos.z/3);
  eye.copy(pos);eye.y+=1.15;ray.origin.copy(eye);ray.direction.subVectors(cam.position,eye).normalize();
  const cameraDistance=eye.distanceTo(cam.position);

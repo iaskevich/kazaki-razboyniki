@@ -40,22 +40,23 @@ export function horizon(){
  vec3 sky=mix(vec3(1.,.55,.33),vec3(.65,.32,.52),smoothstep(.0,.22,h));
  sky=mix(sky,vec3(.075,.29,.67),smoothstep(.1,.48,h));
  sky=mix(sky,vec3(.025,.08,.28),smoothstep(.4,.96,h));
- vec3 twilight=mix(vec3(.095,.071,.23),vec3(.009,.024,.105),smoothstep(0.,.34,h));
+ vec3 twilight=mix(vec3(.025,.043,.065),vec3(.001,.005,.016),smoothstep(0.,.34,h));
  vec2 star=d.xz/(.5+h)*330.;float spark=hash(floor(star));
  twilight+=smoothstep(.992,1.,spark)*exp(-20.*dot(fract(star)-.5,fract(star)-.5))*smoothstep(.06,.29,h);
  sky=mix(sky,twilight,dim);
  vec2 uv=d.xz/(.14+h)*vec2(1.45,3.2)+phase*.005;
  float f=noise(uv)*.51+noise(uv*2.25)*.28+noise(uv*5.)*.14+noise(uv*11.)*.07;
  float clouds=smoothstep(.45,.68,f)*smoothstep(.01,.2,h);
- sky=mix(sky,mix(mix(vec3(1.,.56,.43),vec3(.86,.73,.92),h),vec3(.13,.13,.32),dim),clouds*.59);
+ sky=mix(sky,mix(mix(vec3(1.,.56,.43),vec3(.86,.73,.92),h),vec3(.043,.059,.086),dim),clouds*.59);
  float s=distance(d,normalize(vec3(.245,.27,-1.)));
- sky+=mix(vec3(1.,.48,.14),vec3(.16,.35,.76),dim)*(.49*exp(-3.6*s)+1.4*exp(-19.*s));
+ sky+=mix(vec3(1.,.48,.14),vec3(.042,.079,.141),dim)*(.49*exp(-3.6*s)+1.4*exp(-19.*s));
  sky+=mix(vec3(1.,.9,.58),vec3(.79,.93,1.),dim)*(1.-smoothstep(.045,.047,s));
  vec4 buildings=texture2D(city,vec2(atan(d.x,d.z)/6.283185+.5,clamp((d.y+.02)*2.08,0.,1.)));
- vec3 facade=mix(mix(vec3(.75,.41,.37),vec3(.195,.155,.275),buildings.r),mix(vec3(.078,.09,.218),vec3(.014,.028,.087),buildings.r),dim);
- facade+=buildings.g*mix(vec3(.25,.13,.06),vec3(1.,.61,.24),dim);
+ vec3 facade=mix(mix(vec3(.75,.41,.37),vec3(.195,.155,.275),buildings.r),mix(vec3(.026,.042,.067),vec3(.004,.011,.021),buildings.r),dim);
+ facade+=buildings.g*mix(vec3(.25,.13,.06),vec3(.79,.51,.26),dim);
  sky=mix(sky,facade,buildings.a*.94);
- sky=mix(sky,mix(vec3(.63,.32,.32),vec3(.031,.037,.133),dim),.75*(1.-smoothstep(-.04,.058,d.y)));
+ sky=mix(sky,mix(vec3(.63,.32,.32),vec3(.011,.021,.035),dim),.75*(1.-smoothstep(-.04,.058,d.y)));
+ sky=mix(sky,vec3(.008,.015,.026),dim*(1.-smoothstep(-.026,.034,d.y))*.89);
  gl_FragColor=vec4(sky,1.);
  #include <colorspace_fragment>
  }`
@@ -96,11 +97,11 @@ export function finishFrame(renderer){
  dir=mat2(.362,.932,-.932,.362)*dir;
  }
  base*=1.-min(.47,shade*.14)*(1.-smoothstep(26.,52.,z));
- base+=halo*mix(.032,.068,night);
+ base+=halo*mix(.029,.081,night);
  float lum=dot(base,vec3(.2126,.7152,.0722));
- base=mix(vec3(lum),base,1.115);
+ base=mix(vec3(lum),base,mix(1.025,.947,night));
  base=max(vec3(0.),base*1.055-vec3(.019,.013,.005)*(1.-night*.68));
- base+=vec3(.005,.008,.017)*exp(-lum*6.);
+ base+=vec3(.002,.003,.004)*exp(-lum*6.);
  base*=1.-.38*dot(at-.5,at-.5);
  gl_FragColor=vec4(base,1.);
  #include <colorspace_fragment>

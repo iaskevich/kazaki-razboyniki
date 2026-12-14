@@ -1,3 +1,4 @@
+import {roadMirror} from './night.js';
 import {walker} from './models.js';
 import {streets} from './streets.js';
 import {makePlace} from './places.js';
@@ -103,7 +104,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  }
   const large=W>=80;
  const atlas=settings.atlas,cache=new Map();
- const drawTraffic=atlas&&streets({scene,ground,atlas,settings,box,ball,shape,flush,cylinder,renderer,cam});
+ const mirror=atlas&&roadMirror(renderer,ground);
+ const drawTraffic=atlas&&streets({scene,ground,mirror,atlas,settings,box,ball,shape,flush,cylinder,renderer,cam});
  const drawPlace=atlas?drawAtlas:themed?makePlace({scene,cam,layout,W,H,settings,box,ball,shape,flush,cylinder,cone,orb,lit,ground,sun,renderer,rim}):null;
  let current=null;
  function drawAtlas(pos,match,clock,room,railway,player,all,effects,visible){
@@ -257,7 +259,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const actor=walker(root);
  const ring=new T.Mesh(new T.RingGeometry(.56,.64,36),new T.MeshBasicMaterial({color:'#fff574',side:T.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.033;root.add(ring);
  const shadow=new T.Mesh(new T.PlaneGeometry(1.96,1.58),new T.MeshBasicMaterial({map:glowMap,color:'#1c102b',transparent:true,opacity:.89,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.022;root.add(shadow);
- const marker=new T.Mesh(new T.OctahedronGeometry(.155),new T.MeshBasicMaterial({color:'#ffffc1'}));root.add(marker);
+ const marker=new T.Mesh(new T.OctahedronGeometry(.155),new T.MeshBasicMaterial({color:'#ffffc1'}));root.add(marker);marker.userData.noMirror=ring.userData.noMirror=true;
  const cast=new T.Mesh(new T.PlaneGeometry(1.25,3.4),new T.MeshBasicMaterial({map:glowMap,color:'#21163c',transparent:true,opacity:.66,depthWrite:false}));
  cast.rotation.order='YXZ';cast.rotation.x=-Math.PI/2;cast.rotation.y=.84;scene.add(cast);
  return {...actor,marker,ring,cast,phase:0,walking:0}
@@ -307,7 +309,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  flush(landmark)
  }
  const puddles=[];
- if(!insideVenue&&settings.weather===1){
+ if(!atlas&&!insideVenue&&settings.weather===1){
  for(let j=0;j<28;j++){
  const n=Math.floor(R()*layout.length);if(layout[n]!=='.')continue;
  const p=new T.Mesh(new T.CircleGeometry(1,20),new T.MeshPhongMaterial({color:0x789fc5,shininess:90,specular:0xfff7d2,transparent:true,opacity:.6}));
@@ -391,7 +393,11 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  for(let i=0;i<particles.length;i++)particles[i]=R()*28-14;
  drops.setAttribute('position',new T.BufferAttribute(particles,3));
  const weather=new T.Points(drops,new T.PointsMaterial({size:settings.weather===3?.083:.045,color:0xe4f6ff,transparent:true,opacity:.78,depthWrite:false}));
- scene.add(weather);
+ const streaks=new T.BufferGeometry(),ends=new Float32Array(particles.length*2);
+ streaks.setAttribute('position',new T.BufferAttribute(ends,3).setUsage(T.DynamicDrawUsage));
+ const shower=new T.LineSegments(streaks,new T.LineBasicMaterial({color:0xc9d5dc,transparent:true,opacity:.19,depthWrite:false}));
+ shower.frustumCulled=false;shower.userData.noMirror=true;
+ scene.add(weather,shower);
  function decorate(player,objects,effects,clock,dt,round,rules){
  if(festival||hub||atlas)landmark.rotation.z=clock*.125;
  if(settings.place===9)landmark.position.set((clock*12)%(width+56)-37,0,-3);
@@ -407,11 +413,20 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  lit.color.set(round.black?'#68698c':'#ffffff');
  torch.visible=!!player.flash;torch.position.set(player.x/16,player.roof?7.5:1.5+level(player),player.y/16);
  torch.target.position.copy(torch.position).add(vec(10*Math.sin(player.face),-1,10*Math.cos(player.face)));
- weather.visible=!insideVenue&&(round.event==='Ливень'||rules.weather===1||rules.weather===3);
- if(weather.visible){
- weather.position.copy(focus);for(let i=1;i<particles.length;i+=3){
- particles[i]-=dt*(rules.weather===1?21:2.1);if(particles[i]<-14)particles[i]+=28
- }drops.attributes.position.needsUpdate=true
+ shower.visible=!insideVenue&&(round.event==='Ливень'||rules.weather===1);
+ weather.visible=!insideVenue&&!shower.visible&&rules.weather===3;
+ if(weather.visible||shower.visible){
+ weather.position.copy(focus);shower.position.copy(focus);
+ for(let i=0;i<particles.length;i+=3){
+ particles[i+1]-=dt*(shower.visible?21:2.1);if(particles[i+1]<-14)particles[i+1]+=28;
+ if(shower.visible){
+ const j=i*2;
+ ends[j]=particles[i];ends[j+1]=particles[i+1];ends[j+2]=particles[i+2];
+ ends[j+3]=ends[j]+.036;ends[j+4]=ends[j+1]-.24;ends[j+5]=ends[j+2]-.017
+ }
+ }
+ if(shower.visible)streaks.attributes.position.needsUpdate=true;
+ else drops.attributes.position.needsUpdate=true
  }
  const room=objects[player.inside];interior.visible=room?.type==='door';
  if(interior.visible)interior.position.set(room.hx/16,level(room),room.hy/16);
@@ -556,7 +571,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  }
 
  r.cast.position.set(q.position.x+.63,.024+level(p),q.position.z+.56);
- r.cast.material.opacity=inShade(p)?.16:.65;
+ r.cast.material.opacity=useShadows?.07:inShade(p)?.16:.43;
  r.ring.material.color.set(p.hidden?'#64ffc0':'#fff373');
  r.torso.position.y=Math.abs(Math.sin(r.phase))*.064*r.walking+Math.sin(clock*3+p.id)*.015-(p.sneak?.19:0);
  r.torso.rotation.x=.09*r.walking+(p.sneak?.18:0);r.torso.rotation.y=hero?Math.sin(clock*1.5)*.08:Math.sin(r.phase)*.12*r.walking;r.ring.visible=active&&p===player;
@@ -622,16 +637,18 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  else if(Math.abs(pt.x-center.x)*ratio<.58)r.label.visible=false;
  }
  }
+ mirror?.capture(scene,cam,active&&!insideVenue,!!(round.dark||round.black),rules.weather===1||round.event==='Ливень',quality);
  finish(scene,cam,!!(round.dark||round.black),active?quality:1)
  }
  draw.dispose=()=>{
  const resources=new Set();
  scene.traverse(part=>{
+ if(part.isSpotLight)part.shadow.dispose();
  if(part.isSkinnedMesh)part.skeleton.dispose();if(part.isInstancedMesh)part.dispose();if(part.geometry)resources.add(part.geometry);
  if(part.material){resources.add(part.material);if(part.material.map)resources.add(part.material.map);if(part.material.normalMap)resources.add(part.material.normalMap)}
  });
  for(const object of resources)object.dispose();
- sky.material.uniforms.city.value.dispose();finish.dispose();sun.shadow.dispose();renderer.renderLists.dispose()
+ sky.material.uniforms.city.value.dispose();mirror?.dispose();finish.dispose();sun.shadow.dispose();renderer.renderLists.dispose()
  };
  return draw
 }

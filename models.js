@@ -57,7 +57,29 @@ export function sycamore(variant){
 
 export function building(id){
  const m=new T.MeshStandardMaterial({map:texture(id),normalMap:texture(id+"Normal"),roughness:.71,side:T.DoubleSide});
- return new T.Mesh(geometry(id),m)
+ const geo=geometry(id);
+ // The baked vertex ranges correspond to the lit primitives in each GLB.
+ if(!geo.attributes.windowLight){
+ const a=new Uint8Array(geo.attributes.position.count);
+ if(id==='flat')a.fill(1,8762);else a.fill(1,0,108);
+ geo.setAttribute('windowLight',new T.BufferAttribute(a,1))
+ }
+ m.userData.power={value:0};
+ m.onBeforeCompile=s=>{
+ s.uniforms.power=m.userData.power;
+ s.vertexShader='attribute float windowLight;varying float glow;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+ #include <begin_vertex>
+ glow=windowLight;
+ #ifdef USE_INSTANCING
+ glow*=.61+.38*fract(sin(dot(instanceMatrix[3].xz,vec2(.18,.46)))*416.);
+ #endif
+ `);
+ s.fragmentShader='uniform float power;varying float glow;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',`
+ #include <emissivemap_fragment>
+ totalEmissiveRadiance+=glow*power*diffuseColor.rgb*vec3(3.1,2.29,1.54);
+ `)
+ };
+ return new T.Mesh(geo,m)
 }
 
 export function walker(root,crowd=false){
@@ -102,18 +124,22 @@ export function vehicleShape(model,paint){
  return g
 }
 export function enamel(){
- const m=new T.MeshStandardMaterial({vertexColors:true,metalness:.18,roughness:.29,side:T.DoubleSide});
+ const m=new T.MeshStandardMaterial({vertexColors:true,metalness:.21,roughness:.265,side:T.DoubleSide});
+ m.userData.dark={value:0};
  m.onBeforeCompile=s=>{
- s.uniforms.rubber={value:texture('asphalt_02')};s.uniforms.streetView={value:texture('env')};
+ s.uniforms.dark=m.userData.dark;s.uniforms.rubber={value:texture('asphalt_02')};s.uniforms.streetView={value:texture('env')};
  s.vertexShader='attribute float surface; varying float finish; varying vec3 local;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfinish=surface;local=position;');
- s.fragmentShader='uniform sampler2D streetView,rubber;varying float finish;varying vec3 local;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+ s.fragmentShader='uniform float dark;uniform sampler2D streetView,rubber;varying float finish;varying vec3 local;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
  if(finish>.5&&finish<2.5){
  vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
  vec2 st=equirectUv(ray);st.y=1.-st.y;
  vec3 env=texture2D(streetView,st).rgb;
+ env=mix(env,env*vec3(.041,.071,.12)+vec3(.006,.013,.029)*max(ray.y,0.),dark);
  float fres=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
- if(finish>1.5)outgoingLight=vec3(.012,.03,.053)+env*(.31+.47*fres)+smoothstep(.35,.37,vColor.g)*vec3(.17,.29,.31);
+ if(finish>1.5)outgoingLight=reflectedLight.directSpecular+vec3(.008,.016,.025)*(1.-.66*dark)+env*(.31+.47*fres)+smoothstep(.35,.37,vColor.g)*vec3(.17,.29,.31);
  else outgoingLight+=env*(.082+.32*fres);
+ float peak=max(max(outgoingLight.r,outgoingLight.g),outgoingLight.b);
+ outgoingLight/=1.+.94*max(peak-.54,0.);
  }else if(finish>2.5&&finish<3.5)outgoingLight=vec3(1.,.91,.69);
  else if(finish>3.5&&finish<4.5)outgoingLight=vec3(.94,.017,.009);
  else if(finish>4.5)outgoingLight+=.019*texture2D(rubber,local.zy*4.).rgb;

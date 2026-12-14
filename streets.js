@@ -4,7 +4,7 @@ import {streetLighting} from './street-light.js';
 import * as T from 'three';
 
 // Road centres in metres. Each block has an 8 m carriageway and two 5 m sidewalks.
-export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylinder,renderer,cam}){
+export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylinder,renderer,cam,mirror}){
  const X=[9,132,255,378],Z=[9,96,183,270],w=atlas.width*3,h=atlas.height*3;
  const root=new T.Group(),library=new T.Group();library.visible=false;
  scene.add(root);root.add(library);
@@ -46,7 +46,7 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  for(let i=0;i<85000;i++)rect(rand()*w,rand()*h,.13,.11,i%2?'#04091b1f':'#ffebd225');
  const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
  ground.material.map.dispose();ground.material.dispose();ground.material=new T.MeshStandardMaterial({map:tex,roughness:.9});
- const lights=streetLighting(root,ground,cam);
+ const lights=streetLighting(root,ground,cam,renderer,mirror);
  const templates=new Map(),mat=new T.Matrix4(),axis=new T.Matrix4(),size=new T.Vector3();
  const lacquer=enamel(),wheel=new T.CylinderGeometry(1,1,1,28);
  function save(id,count=100,part=null){
@@ -59,6 +59,7 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
 
  templates.set(id,group.children.map(m=>{
  const mesh=new T.InstancedMesh(m.geometry,m.material,count);mesh.position.copy(m.position);
+ mesh.userData.noMirror=['driver','ally','other','alert'].includes(id);
  mesh.frustumCulled=false;mesh.castShadow=m.castShadow||!m.material.isMeshBasicMaterial;mesh.receiveShadow=true;
  mesh.count=0;root.add(mesh);return mesh
  }))
@@ -383,8 +384,8 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  const time=match.transit,hazards=[];
  root.visible=!below;
  if(below)return;
- lights.begin(match);count=0;for(const a of people)a.root.visible=false;
- if(time<refresh||time-refresh>.12){refresh=time;renderer.shadowMap.needsUpdate=true}
+ lights.begin(match,pos,player.auto);lacquer.userData.dark.value=match.dark||match.black>0?1:0;count=0;for(const a of people)a.root.visible=false;
+ if(time<refresh||time-refresh>(match.dark?.045:.085)){refresh=time;renderer.shadowMap.needsUpdate=true}
  for(const group of templates.values())for(const mesh of group)mesh.count=0;
  for(const d of damaged.values())d.group.visible=false;
  drawShops(pos,actors,time);

@@ -1,7 +1,8 @@
+import {headlights} from './night.js';
 import {texture} from './models.js';
 import * as T from 'three';
 
-function paving(material){
+function paving(material,mirror){
  // World scale keeps grain independent of the resolution of the road atlas.
  const data=new Uint8Array(256*256);
  let seed=713;
@@ -11,12 +12,16 @@ function paving(material){
  grit.wrapS=grit.wrapT=T.RepeatWrapping;grit.needsUpdate=true;
  material.addEventListener('dispose',()=>grit.dispose());
  material.onBeforeCompile=shader=>{
+ Object.assign(shader.uniforms,mirror.uniforms);
  shader.uniforms.pavers={value:texture('concrete_pavement')};
  shader.uniforms.roadMap={value:texture('asphalt_02')};
  shader.uniforms.grit={value:grit};
  shader.vertexShader='varying vec3 street;\n'+shader.vertexShader.replace('#include <worldpos_vertex>',
  '#include <worldpos_vertex>\n street=(modelMatrix*vec4(transformed,1.)).xyz;');
- shader.fragmentShader='varying vec3 street;uniform sampler2D grit,roadMap,pavers;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+ shader.fragmentShader='varying vec3 street;uniform sampler2D grit,roadMap,pavers,reflection;uniform mat4 reflectedVP;uniform float hasMirror,wetness,dusk;\n'+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+ #include <roughnessmap_fragment>
+ roughnessFactor=mix(.78,.49-.23*wetness,dusk*.62+wetness*(1.-dusk*.62));
+ `).replace('#include <opaque_fragment>',`
  vec2 blocks=abs(mod(street.xz-9.+vec2(61.5,43.5),vec2(123.,87.))-vec2(61.5,43.5));
  float edge=min(blocks.x,blocks.y);
  float road=1.-smoothstep(4.18,4.31,edge);
@@ -34,15 +39,39 @@ function paving(material){
  vec3 stripe=mix(vec3(.61),vec3(1.),scuffed)*(.68+asphalt.r);
  outgoingLight*=mix(paving*paving*2.22,mix(tar*7.9,stripe,paint),road);
  outgoingLight*=(1.+grain*.26+wear*.25)*(1.-.39*gutter);
-  float gloss=pow(1.-abs(normalize(cameraPosition-street).y),4.);
- outgoingLight+=vec3(.055,.07,.115)*gloss*road*(1.+wear*.66);
+ // Keep hard reflections off paint stripes and give wet tarmac a softer shoulder.
+ float intensity=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
+ outgoingLight*=1./(1.+.59*max(intensity-.38,0.));
+ float angle=1.-abs(normalize(cameraPosition-street).y);
+ float gloss=pow(angle,4.);
+ outgoingLight+=mix(vec3(.045,.058,.08),vec3(.006,.013,.023),dusk)*gloss*road*(1.+wear*.66);
+ if(hasMirror>.5){
+ vec4 projected=reflectedVP*vec4(street,1.);
+ vec2 p=projected.xy/projected.w*.5+.5;
+ float pooling=smoothstep(-.19,.18,wear*.87+texture2D(grit,street.xz*.0024).r-.41+grain*.085);
+ float wet=wetness*(.24+.76*pooling);
+ float ripple=asphalt.g-.27+grain*.22;
+ vec2 jitter=vec2(grain*.007,ripple*.12+wear*.017);
+ p+=jitter*(1.-wet*.76);
+ vec2 blur=vec2(.0018,.019)*(1.-wet*.81);
+ vec3 sceneLight=texture2D(reflection,p).rgb*.32;
+ sceneLight+=.22*(texture2D(reflection,p+blur).rgb+texture2D(reflection,p-blur).rgb);
+ sceneLight+=.12*(texture2D(reflection,p+blur*2.).rgb+texture2D(reflection,p-blur*2.).rgb);
+ float sheen=(.065+.22*gloss+.52*wet)*mix(.26+.41*wet,1.,road);
+ vec3 flare=max(sceneLight-.19,vec3(0.));
+ sceneLight+=flare*(.6+wet);
+ float fade=1.-smoothstep(28.,64.,distance(street,cameraPosition));
+ outgoingLight*=1.-wet*.52;
+ outgoingLight+=sceneLight*sheen*fade*(1.+grain*.54);
+ }
  #include <opaque_fragment>`);
  };
 }
 
 // Two batches for all nearby lights and contact shadows, including traffic.
-export function streetLighting(root,ground,cam){
- paving(ground.material);
+export function streetLighting(root,ground,cam,renderer,mirror){
+ paving(ground.material,mirror);
+ const rig=headlights(root,renderer);
  const canvas=document.createElement('canvas');canvas.width=canvas.height=128;
  const g=canvas.getContext('2d'),grad=g.createRadialGradient(64,64,0,64,64,64);
  for(const [r,a] of [[0,1],[.25,.74],[.55,.32],[.82,.06],[1,0]])grad.addColorStop(r,'rgba(255,255,255,'+a+')');
@@ -72,31 +101,35 @@ export function streetLighting(root,ground,cam){
  mark(x+Math.sin(a)*1.75,z+Math.cos(a)*1.75,1.32,8,a,col,k)
  }
  return {
- begin(match){
+ begin(match,pos,driver){
  night=match.dark||match.black>0;power=night&&!match.black;
- lights.count=shade.count=0
+ rig.start(pos,driver,night);lights.count=shade.count=0
  },
  shadow(x,z,yaw){mark(x,z,1.56,1.2,yaw)},
  lamp(x,z){
  if(!power)return;
- mark(x,z,13,13,0,0xffaa59,.25);
- mark(x,z,3.4,3.4,0,0xffc46b,.43,5.04);
- gleam(x,z,0xffb762,.14)
+ rig.light(x,z);
+ mark(x,z,13,13,0,0xffb063,.044);
+ mark(x,z,2.35,2.35,0,0xffc473,.23,5.04);
+ gleam(x,z,0xffb762,.055)
  },
- shop(x,z){if(power)mark(x,z,10,10,0,0x34ffe7,.21)},
- car({x,z,yaw,hp}){
+ shop(x,z){if(power){rig.light(x,z,true);mark(x,z,10,10,0,0x34ffe7,.08)}},
+ car(c){
+ const {x,z,yaw,hp}=c;
  mark(x,z,3.9,7,yaw);
  if(!night||hp===0)return;
+ rig.car(c);
  const f=Math.sin(yaw),d=Math.cos(yaw);
  for(const s of [-.74,.74]){
  const a=x+s*d,b=z-s*f;
- mark(a+5*f,b+5*d,3.9,8.6,yaw,0xffe6b6,.24);
- mark(a+2.4*f,b+2.4*d,1.6,1.3,0,0xffe7b2,.42,.91);
- mark(a-2.4*f,b-2.4*d,1.6,1.3,0,0xff3228,.65,.94);
- gleam(a-2.4*f,b-2.4*d,0xff2417,.19)
+ mark(a+5*f,b+5*d,3.9,8.6,yaw,0xffe6b6,.089);
+ mark(a+2.4*f,b+2.4*d,1.2,.95,0,0xffefc9,.32,.81);
+ mark(a-2.4*f,b-2.4*d,1.14,.92,0,0xff2518,.45,.86);
+ gleam(a-2.4*f,b-2.4*d,0xff2417,.093)
  }
  },
  end(){
+ rig.update();
  for(const mesh of [shade,lights])if(mesh.count){
  mesh.instanceMatrix.needsUpdate=true;
  if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true
