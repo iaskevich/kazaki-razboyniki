@@ -1,11 +1,13 @@
 import * as T from 'three';
-import models from './meshes.js';
+import original from './meshes.js';
+import surfaces from './surfaces.js';
+const models={...original,...surfaces};
 
 // Bundled models work offline too. Decode each shared mesh only once.
 const maps=new Map(),geometries=new Map();
 export function texture(id){
  if(!maps.has(id)){
- const t=new T.TextureLoader().load((id==='leaves'?'data:image/webp;base64,':'data:image/jpeg;base64,')+(models[id].tex||models[id]));
+ const t=new T.TextureLoader().load((id==='leaves'||id==='shrub'?'data:image/webp;base64,':'data:image/jpeg;base64,')+(models[id].tex||models[id]));
  t.flipY=false;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;
  if(models[id].tex||id==='env')t.colorSpace=T.SRGBColorSpace;
  maps.set(id,t)
@@ -140,4 +142,12 @@ export function breakWindows(g,panels){
  keep.push(a,b,c)
  }
  g.setIndex(keep)
+}
+
+// Local offsets are copied into instance matrices by each district.
+export function prop(id,x=0,y=0,z=0,w=1,h=w,d=w,yaw=0){
+ const mat=new T.MeshStandardMaterial({map:texture(id),side:T.DoubleSide,roughness:.65,alphaTest:id==='shrub'?.42:0});
+ const m=new T.Mesh(geometry(id),mat);
+ m.position.set(x,y,z);m.scale.set(w,h,d);m.rotation.y=yaw;m.updateMatrix();
+ return m
 }

@@ -1,4 +1,4 @@
-# Модели и текстуры версии 17
+# Модели и текстуры города
 
 Модели [tevy](https://tevy.dev/models/casual-walker) версии v1 и материалы [Poly Haven](https://polyhaven.com/license) распространяются на условиях [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
 
@@ -17,3 +17,12 @@
 ## Формат
 
 В meshes.js встроены данные моделей, текстуры JPEG и листва WebP с альфа-каналом. Позиции вершин хранятся в Int16 с масштабом 4000, UV с масштабом 4096, нормали в знаковом байте, индексы в Uint16. Распаковка и материалы находятся в models.js. Сборка работает без внешних запросов за моделями.
+
+## Версия 18
+
+Файл surfaces.js содержит дополнительные текстуры и модели CC0. У моделей tevy использован уровень детализации LOD1 версии v1. Для игры геометрия объединена, а текстуры сжаты и встроены в сборку.
+
+- На улице установлены [люки](https://tevy.dev/models/anti-slip-manhole-cover), [ливневые решётки](https://tevy.dev/models/street-gully-grate), [скамьи](https://tevy.dev/models/park-bench) и [кустарники](https://tevy.dev/models/hazel-shrub).
+- В интерьерах используются [шкафчики](https://tevy.dev/models/locker-room-tall-lockers), [стеллажи](https://tevy.dev/models/bookshelf), [лавки](https://tevy.dev/models/empty-mall-bench) и [кашпо](https://tevy.dev/models/empty-mall-planter).
+- Для метро добавлены [стены](https://tevy.dev/models/metro-platform-back-wall), [колонны](https://tevy.dev/models/metro-platform-column), [сиденья](https://tevy.dev/models/metro-platform-bench) и [урны](https://tevy.dev/models/metro-platform-litter-bin).
+- Из коллекции Poly Haven взяты [трава](https://polyhaven.com/a/grass_ground), [бетонные плиты](https://polyhaven.com/a/concrete_pavement), [брусчатка](https://polyhaven.com/a/pavement_03), [паркет](https://polyhaven.com/a/herringbone_parquet), [терраццо](https://polyhaven.com/a/terrazzo_tiles), [плитка](https://polyhaven.com/a/interior_tiles), [штукатурка](https://polyhaven.com/a/painted_plaster_wall) и [древесина](https://polyhaven.com/a/wood_table_001).

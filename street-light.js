@@ -11,21 +11,30 @@ function paving(material){
  grit.wrapS=grit.wrapT=T.RepeatWrapping;grit.needsUpdate=true;
  material.addEventListener('dispose',()=>grit.dispose());
  material.onBeforeCompile=shader=>{
+ shader.uniforms.pavers={value:texture('concrete_pavement')};
  shader.uniforms.roadMap={value:texture('asphalt_02')};
  shader.uniforms.grit={value:grit};
  shader.vertexShader='varying vec3 street;\n'+shader.vertexShader.replace('#include <worldpos_vertex>',
  '#include <worldpos_vertex>\n street=(modelMatrix*vec4(transformed,1.)).xyz;');
- shader.fragmentShader='varying vec3 street;uniform sampler2D grit,roadMap;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+ shader.fragmentShader='varying vec3 street;uniform sampler2D grit,roadMap,pavers;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
  vec2 blocks=abs(mod(street.xz-9.+vec2(61.5,43.5),vec2(123.,87.))-vec2(61.5,43.5));
- float road=1.-smoothstep(4.14,4.32,min(blocks.x,blocks.y));
- vec2 tile=abs(fract(street.xz/1.5+.5)-.5)*1.5;
- vec2 aa=max(fwidth(street.xz),vec2(.012));
- vec2 seam=(1.-smoothstep(vec2(0.),aa,tile))*min(vec2(1.),.018/aa);
+ float edge=min(blocks.x,blocks.y);
+ float road=1.-smoothstep(4.18,4.31,edge);
+ vec2 uv=blocks.x>blocks.y?street.xz:street.zx;
+ vec3 paving=texture2D(pavers,uv*vec2(.238,.28)).rgb;
  float grain=texture2D(grit,street.xz*.123).r-.5;
  float wear=texture2D(grit,street.xz*.008).r-.5;
- outgoingLight*=mix(vec3(1.),.42+texture2D(roadMap,street.xz*.176).rgb*1.36,road);
- outgoingLight*=1.+grain*.29+wear*.13-.29*(1.-road)*max(seam.x,seam.y);
- float gloss=pow(1.-abs(normalize(cameraPosition-street).y),4.);
+ vec3 asphalt=texture2D(roadMap,street.xz*.21).rgb;
+ float track=abs(abs(edge-2.03)-.79);
+ float rub=1.-smoothstep(.017,.31,track+.042*wear);
+ float gutter=exp(-abs(edge-4.17)*4.6);
+ float paint=smoothstep(.21,.63,diffuseColor.r);
+ float scuffed=smoothstep(.14,.36,asphalt.r+grain*.36);
+ vec3 tar=asphalt*asphalt*vec3(1.02,1.08,1.16)*(1.-.145*rub);
+ vec3 stripe=mix(vec3(.61),vec3(1.),scuffed)*(.68+asphalt.r);
+ outgoingLight*=mix(paving*paving*2.22,mix(tar*7.9,stripe,paint),road);
+ outgoingLight*=(1.+grain*.26+wear*.25)*(1.-.39*gutter);
+  float gloss=pow(1.-abs(normalize(cameraPosition-street).y),4.);
  outgoingLight+=vec3(.055,.07,.115)*gloss*road*(1.+wear*.66);
  #include <opaque_fragment>`);
  };

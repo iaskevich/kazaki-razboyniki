@@ -1,4 +1,5 @@
-import {building,sycamore} from './models.js';
+import {floorFinish,verge} from './terrain.js';
+import {building,sycamore,prop} from './models.js';
 import {cladding} from './architecture.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 const rounded=new RoundedBoxGeometry(1,1,1,1,.105);
@@ -24,11 +25,14 @@ export function makePlace({scene,cam,layout,W,H,settings,box:B,ball,shape,flush,
  }
  function save(id,capacity=160,asset=null){
  const group=flush(root);
- if(asset)group.add(...asset.children.slice());
+ if(asset?.children.length)group.add(...asset.children.slice());
  for(const plane of decals)group.add(plane);decals=[];
  templates.set(id,group.children.map(m=>{
  const wall=!m.material.map&&p!==9&&/^(H[0-3]|upper|highWindow|[WLKD]$)/.test(id)&&m.material.isMeshStandardMaterial;
  const mesh=new T.InstancedMesh(m.geometry,wall?facade:m.material,capacity);
+ if(id==='slab'){
+ mesh.material=m.material.clone();mesh.material.roughness=.34;floorFinish(mesh.material,7,true)
+ }
  mesh.count=0;mesh.frustumCulled=false;mesh.receiveShadow=true;mesh.castShadow=m.material!==lit&&(!m.material.map||m.material.isMeshStandardMaterial)&&id!=='ceiling';
  scene.add(mesh);return {mesh,offset:m.matrix.clone()}
  }))
@@ -38,21 +42,12 @@ export function makePlace({scene,cam,layout,W,H,settings,box:B,ball,shape,flush,
  for(const {mesh,offset} of templates.get(id))if(mesh.count<mesh.instanceMatrix.count)mesh.setMatrixAt(mesh.count++,temp.multiplyMatrices(matrix,offset))
  }
  const metro=p===9&&layout.includes('R');
+ let updateGrass;
  function pave(){
+ const paths=new Set(),grass=new Set(),snowy=settings.weather===3&&!indoor;
  const canvas=document.createElement('canvas'),g=canvas.getContext('2d'),s=Math.min(80,Math.floor(4000/Math.max(W,H)));
  canvas.width=W*s;canvas.height=H*s;
- const tile=document.createElement('canvas');tile.width=tile.height=256;const a=tile.getContext('2d');
- a.fillStyle=settings.weather===3&&!indoor?'#dce9ee':['#9cbd6a','#bab865','#81ae55','#7a8796','#d8bb87','#dc9781','#848890','#e6dfda','#8ca650','#7f8995'][p];a.fillRect(0,0,256,256);
- if(indoor||p===3||p===5){
- const nx=p===4?4:p===7?3:2,ny=p===4?12:nx;
- for(let x=0;x<nx;x++)for(let y=0;y<ny;y++){
- a.fillStyle=(x+y)%2?'#0c254311':'#ffffff12';a.fillRect(x*256/nx,y*256/ny,256/nx,256/ny);
- a.strokeStyle='#1b2d3e40';a.lineWidth=2;a.strokeRect(x*256/nx,y*256/ny,256/nx,256/ny);
- if(p===4)for(let j=0;j<4;j++){a.fillStyle='#72391920';a.fillRect(x*64+j*7,y*256/ny+4*j,34,1)}
- }}
- for(let i=0;i<3200;i++){a.fillStyle=i%2?'#ffffff1a':'#20202c17';a.fillRect(hash(i)*256,hash(i+134)*256,indoor?2:5,indoor?2:4)}
- const pattern=g.createPattern(tile,'repeat');pattern.setTransform(new DOMMatrix().scale(s/256));
- g.fillStyle=pattern;g.fillRect(0,0,canvas.width,canvas.height);g.scale(s,s);
+ g.fillStyle=settings.weather===3&&!indoor?'#dce9ee':['#9cbd6a','#98a45e','#81ae55','#7a8796','#c5c3bf','#dc9781','#848890','#e6dfda','#8ca650','#7f8995'][p];g.fillRect(0,0,canvas.width,canvas.height);g.scale(s,s);
  function rect(x,y,w,h,c){g.fillStyle=c;g.fillRect(x,y,w,h)}
  const mx=W>>1,my=H>>1,mod=(v,k)=>(v%k+k)%k;
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
@@ -77,9 +72,17 @@ export function makePlace({scene,cam,layout,W,H,settings,box:B,ball,shape,flush,
  }else{
  const interval=[8,9,9,6,5,7,8,6,8][p],row=[7,8,9,7,5,8,6,7,9][p];
  if(mod(dx,interval)===interval-3||mod(dy,row)===row-1||dx===0||dy===0){
- rect(x,y,1,1,p===8?'#b48c5f':p===5?'#ffd493':'#e7c68d');if(p!==8&&p!==1)for(let j=0;j<3;j++)rect(x,y+j/3,1,.013,'#60411c33')
- }else if(hash(n)<.26)rect(x,y,1,1,'#3235140a')
+ paths.add(n);rect(x,y,1,1,p===8?'#b48c5f':p===5?'#ffd493':'#e7c68d');
+ }else if(!snowy&&p!==5&&layout[n]==='.')grass.add(n)
  }}
+ // Dark stone edging is continuous through intersections.
+ if(!snowy)for(const n of paths){
+ const x=n%W,y=Math.floor(n/W);
+ for(const k of sides){
+ if(!paths.has(n+k))rect(x+(k>0?.944:0),y,.056,1,'#a57c54');
+ if(!paths.has(n+k*W))rect(x,y+(k>0?.944:0),1,.056,'#a57c54')
+ }
+ }
  const shade=document.createElement('canvas');shade.width=shade.height=96;const q=shade.getContext('2d'),gr=q.createRadialGradient(48,48,0,48,48,48);
  gr.addColorStop(0,'#142336ab');gr.addColorStop(.52,'#1d254458');gr.addColorStop(1,'#12192600');q.fillStyle=gr;q.fillRect(0,0,96,96);
  for(let n=0;n<W*H;n++)if(layout[n]!=='.'){
@@ -92,6 +95,8 @@ export function makePlace({scene,cam,layout,W,H,settings,box:B,ball,shape,flush,
  }
  const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
  ground.material.map.dispose();ground.material.dispose();ground.material=new T.MeshStandardMaterial({map:tex,roughness:p===7?.24:p===9?.38:.88,metalness:p===7?.13:0});
+ if(!snowy)floorFinish(ground.material,p,false,w,h);
+ updateGrass=verge(scene,W,H,grass,hash);
  }
  pave();
  function lockers(x,z,count,col){
@@ -104,11 +109,6 @@ export function makePlace({scene,cam,layout,W,H,settings,box:B,ball,shape,flush,
  function plant(x,y,z){
  post(x,y+.31,z,.47,.62,'#c87b5c');post(x,y+.62,z,.5,.11,'#f3be89');
  for(let j=0;j<7;j++){const a=j*.9;ball(x+.32*Math.cos(a),y+.96+.16*(j%3),z+.32*Math.sin(a),.21,.58,.2,['#207463','#69a74b','#498657'][j%3],.34,a)}
- }
- function bench(col){
- for(let j=0;j<3;j++)B(0,.52,.19*j,2.35,.1,.17,col);
- for(let j=0;j<2;j++)B(0,.87+j*.24,-.13,2.35,.19,.08,col);
- for(let s of sides){B(s*.95,.51,-.14,.08,1.06,.1,iron);B(s*.95,.25,.3,.1,.5,.1,iron)}
  }
 function school(v){
  const col=['#34818e','#ca6344','#4684b7','#e3a936'][v];
@@ -344,16 +344,14 @@ function outdoor(v){
  if(p===0||p===2||p===3&&!v||p===1&&v!==1)save('T'+v,350,sycamore(v));
  else{street(v);save('T'+v,350)}
  }
- if([4,7,9].includes(p))plant(0,0,0);
- else if(p===6){post(0,.54,0,.51,1.08,'#b75132');post(0,.49,0,.53,.14,brass)}
- else for(let i=0;i<7;i++){let a=i*2.4;foliage(.61*Math.cos(a),.56+i*.06,.61*Math.sin(a),.83,.88,.82,i%2?'#61903a':'#32663e')}
- save('B',470);
- if([4,7,9,2,5].includes(p))bench(p===9?'#367db2':p===7?'#ba7963':timber);
+ if([4,7,9].includes(p))save('B',470,new T.Group().add(prop('planter',0,0,0,.57,.72,.57)));
+ else if(p===6){post(0,.54,0,.51,1.08,'#b75132');post(0,.49,0,.53,.14,brass);save('B',470)}
+ else save('B',470,new T.Group().add(prop('shrub',0,0,0,.411,.36,.41),prop('twigs',0,0,0,.411,.36,.41)));
+ if([4,7,9,2,5].includes(p))save('f',420,new T.Group().add(prop(p===9?'metroSeat':p===7?'mallSeat':'parkSeat',0,.012,0,1.24,1.18,1.18)));
  else{
  for(let k=0;k<6;k++)B(-1.25+.5*k,.68,0,.44,1.36,.16,p===6||p===3?k%2?brass:coal:timber);
- B(0,1.22,0,3,.14,.24,iron);B(0,.23,0,3,.14,.24,iron)
+ B(0,1.22,0,3,.14,.24,iron);B(0,.23,0,3,.14,.24,iron);save('f',420)
  }
- save('f',420);
  const split=p===7&&layout.length===2*W*H;
  if(p===4&&layout.includes('L')){
  for(const id of ['W','L','K']){
@@ -376,9 +374,12 @@ function outdoor(v){
  B(0,3.293,.681*s,2.67,.058,.087,snow);
  B(0,3.02,.6*s,2.69,1.26,.12,'#80adbb');
  for(let k of [-1,0,1])B(k*1.27,3.02,.68*s,.07,1.36,.08,snow);
- if(s===1)lockers(0,.96,5,'#486c90')
+ B(0,.1,s*.597,3,.19,.072,iron);
+ B(0,4.52,s*.641,3,.112,.1,snow);
  }}
- save(id,450)
+ const row=new T.Group();
+ if(id==='L')for(const side of sides)row.add(prop('lockers',side*.693,0,.54,1.145,1,.98));
+ save(id,450,row)
  }
  for(let i=0;i<4;i++){
  for(const s of sides){
@@ -387,18 +388,20 @@ function outdoor(v){
  }
  B(0,4.75,0,3.02,2.54,1.2,'#ffe7bd');L(0,3.49,0,2.83,.09,.38,'#ffedc0');save(String(i))
  }
- B(0,.96,0,2.49,.13,1.05,'#c78d54');
+ soft(0,.96,0,2.49,.107,1.05,'#b18a68');
+ B(0,.766,-.36,2.27,.267,.045,'#72553b');
+ for(let i=0;i<3;i++)B(.72,.996+i*.046,.095,.49,.045,.36,['#833e33','#364f59','#d0ba97'][i],0,.16*i);
  for(const s of sides){
  for(const k of sides)B(s*1,.49,.41*k,.08,.98,.09,iron);
- B(s*.62,.58,.95,.8,.16,.67,'#4376a0');B(s*.62,.3,.95,.11,.59,.11,iron);
- B(s*.62,.99,1.24,.8,.71,.1,'#32658a');B(s*.61,1.05,0,.59,.06,.42,snow,0,.28)
+ soft(s*.62,.572,.95,.69,.084,.61,'#416070');
+ for(const j of sides)for(const k of sides)B(s*.62+j*.254,.277,.95+k*.217,.047,.58,.045,iron,k*.09,0,-j*.1);
+ for(const j of sides)B(s*.62+j*.256,.847,1.229,.045,.64,.046,iron,.116);
+ soft(s*.62,1.04,1.27,.694,.376,.084,'#375a6a',.12);B(s*.61,1.05,0,.59,.06,.42,snow,0,.28)
  }
  save('D',250);
- for(let i=0;i<5;i++){
- B(0,i*.61+.1,0,2.56,.09,1.5,timber);
- for(let j=-5;j<=5;j++)B(j*.215,i*.61+.37,0,.19,.46,.96,['#cf6744','#3a7289','#edb447','#498171'][(j+i+5)%4])
- }
- save('S')
+ const bookcases=new T.Group();
+ for(const k of sides)for(const j of [-1,0,1])bookcases.add(prop('shelf',j*.87,0,k*.239,.93,1.31,1.58,k===1?0:Math.PI));
+ save('S',160,bookcases)
  }
  if(split){
  // Tile the slab around true openings. The underside is the ground-floor ceiling.
@@ -442,9 +445,23 @@ function outdoor(v){
  }
 
  if(metro){
+ // Back-wall bays line the two outside edges, beyond the boarding areas.
+ const bay=new T.Group();
+ bay.add(prop('stationWall',0,0,4,1,1.48,1),prop('pillar',-2.83,0,.39,1.1,1.19,1.1));
+ tube(0,4.77,.33,.115,6,iron);tube(0,5.09,.33,.073,6,timber);
+ B(0,5.42,.34,6,.36,.73,iron);
+ L(0,5.209,.648,5.07,.088,.148,'#f7f3d4');
+ B(0,3.65,.183,6,.43,.184,'#1d574f');
+ L(0,3.42,.29,5.99,.033,.067,'#94e7ce');
+ save('platformBay',120,bay);
+ save('platformSeats',48,new T.Group().add(prop('metroSeat',0,0,.94,1.22,1.13,1.16),prop('bin',1.97,0,.91)));
  B(0,.024,0,3.01,.05,6,coal);
  for(let j=-1;j<=1;j++)B(j,.09,0,.22,.1,4.85,timber);
- for(let s of sides){B(0,.15,s*1.67,3,.19,.17,iron);B(0,.04,s*3.25,3,.07,.34,'#ffca45')}
+ for(let s of sides){
+ B(0,.15,s*1.67,3,.19,.17,iron);B(0,.258,s*1.67,3,.041,.123,'#a3aeb6');
+ B(0,.04,s*3.25,3,.07,.34,'#d69e2b');
+ for(let j=-8;j<=8;j++)for(const k of sides)post(j*.174,.084,s*3.25+.077*k,.036,.029,'#f0c34f')
+ }
  save('track',300);
  for(let i=0;i<(settings.sector?9:3);i++){
  B(0,.063,0,2.97,.09,1.73,'#ffb82f');
@@ -567,6 +584,7 @@ function outdoor(v){
  const aabb=new T.Box3(),ray=new T.Ray(),hit=new T.Vector3(),eye=new T.Vector3();
  let lastX=-1e3,lastZ=-1e3;
  return (pos,round,clock,room,railway,player)=>{
+ updateGrass?.(pos);
  const night=round.dark||round.black>0;
  const main=!settings.sector||scene.main;
  const outside=settings.sector&&!metro&&(pos.x<0||pos.z<0||pos.x>w||pos.z>h);
@@ -609,6 +627,16 @@ function outdoor(v){
  const lift=split?6.6:0;
  stamp('ceiling',u,lift,v);
  if(!metro&&(!split||player.deck)&&(x+z)%2===0&&Math.hypot(u-cam.position.x,v-7-cam.position.z)>5)stamp('board'+Math.abs((x+2*z)%3),u,lift,v-7)
+ }
+ }
+ if(metro){
+ for(let i=Math.max(0,Math.floor(pos.x/6)-9);i<Math.min(Math.ceil(w/6),pos.x/6+9);i++){
+ for(const side of sides){
+ const u=3+i*6,v=side>0?.22:h-.22,angle=side>0?0:Math.PI;
+ if(Math.abs(cam.position.z-v)<1.9&&Math.abs(cam.position.x-u)<5)continue;
+ stamp('platformBay',u,0,v,angle);
+ if(i%2===0)stamp('platformSeats',u,0,v,angle)
+ }
  }
  }
  if(metro&&settings.sector){

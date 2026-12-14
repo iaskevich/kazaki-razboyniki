@@ -1,4 +1,4 @@
-import {sycamore,walker,vehicleShape,enamel,breakWindows} from './models.js';
+import {prop,sycamore,walker,vehicleShape,enamel,breakWindows} from './models.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {streetLighting} from './street-light.js';
 import * as T from 'three';
@@ -17,9 +17,9 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  const canvas=document.createElement('canvas'),g=canvas.getContext('2d'),unit=10;
  canvas.width=w*unit;canvas.height=h*unit;g.scale(unit,unit);
  function rect(x,z,a,b,col){g.fillStyle=col;g.fillRect(x,z,a,b)}
- rect(0,0,w,h,'#b7ac9e');
+ rect(0,0,w,h,'#d4d2ca');
  for(let z=0;z<h;z+=1.5)for(let x=0;x<w;x+=1.5)
- rect(x+.04,z+.04,1.41,1.41,['#d4cabe','#dcd2c5','#d1c6b7','#cfc7bb'][Math.floor(rand()*4)]);
+ rect(x+.04,z+.04,1.41,1.41,['#d2d2d0','#dad8d1','#d1ceca','#cecfc9'][Math.floor(rand()*4)]);
  function road(centers,len,other){
  for(const z of centers){
  rect(0,z-4.4,len,8.8,'#717989');rect(0,z-4.18,len,8.36,'#495465');
@@ -49,8 +49,8 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  const lights=streetLighting(root,ground,cam);
  const templates=new Map(),mat=new T.Matrix4(),axis=new T.Matrix4(),size=new T.Vector3();
  const lacquer=enamel(),wheel=new T.CylinderGeometry(1,1,1,28);
- function save(id,count=100){
- const group=flush(library);
+ function save(id,count=100,part=null){
+ const group=flush(library);if(part)group.add(part);
  if(id.startsWith('tree')){
  for(const part of sycamore(Number(id.slice(-1))).children.slice()){
  part.position.y=.3;part.updateMatrix();group.add(part)
@@ -156,7 +156,23 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  }}
  for(const side of [-1,1])post(side*3,2,0,.085,4,steel);
  box(0,4.32,-.11,6.48,1.26,.19,ink);save('sign');
+ // Low bevelled kerbs stop before crossings. Drain covers are flush with the road.
+ smooth(0,.044,0,1.465,.109,.262,'#a6a5a0');
+ box(0,.036,0,1.494,.074,.25,'#65645f');save('curb',660);
+ save('drain',80,prop('drain'));save('cover',60,prop('cover'));
  const items=[];
+ for(const axis of [0,1]){
+ const span=axis?87:123,angle=axis?pi/2:0;
+ for(const center of axis?X:Z)for(let i=0;i<3;i++){
+ const start=9+i*span;
+ const add=(id,d,k)=>items.push({id,yaw:angle,x:axis?center+k:start+d,z:axis?start+d:center+k});
+ for(const s of [-1,1]){
+ for(let d=9;d<span-8.5;d+=1.5)add('curb',d,4.34*s);
+ for(let d=11;d<span-9;d+=22.5)add('drain',d,3.93*s)
+ }
+ add('cover',span*.303,.86);add('cover',span*.723,-.7)
+ }
+ }
  for(let axis=0;axis<=1;axis++){
  const roads=axis?X:Z;
  for(const center of roads)for(const side of [-1,1]){
@@ -413,13 +429,13 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  vehicle(car,time)
  }
  for(const item of items)if(near(item.x,item.z,pos)){
- if(player.auto){
+ if(player.auto&&item.id!=='curb'&&item.id!=='drain'&&item.id!=='cover'){
  const dx=cam.position.x-pos.x,dz=cam.position.z-pos.z;
  const t=Math.max(0,Math.min(1,((item.x-pos.x)*dx+(item.z-pos.z)*dz)/(dx*dx+dz*dz||1)));
  if(Math.hypot(item.x-pos.x-t*dx,item.z-pos.z-t*dz)<3.4)continue
  }
  if(item.id==='lamp')lights.lamp(item.x+Math.sin(item.yaw)*1.45,item.z+Math.cos(item.yaw)*1.45);
- stamp(item.id,item.x,0,item.z,item.yaw)
+ stamp(item.id,item.x,item.id==='drain'||item.id==='cover'?.009:0,item.z,item.yaw)
  }
  for(const m of labels){
  const {x,z}=m.position;m.visible=near(x,z,pos)&&Math.hypot(cam.position.x-x,cam.position.z-z)>3.5;
