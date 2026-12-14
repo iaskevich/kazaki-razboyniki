@@ -329,7 +329,7 @@ function trafficPlan(key){
  const lane=9+row*(axis?123:87);
  for(const dir of [-1,1]){
  const yaw=axis?(dir>0?0:pi):dir*pi/2;
- for(let i=0;i<4;i++)for(let j=0;j<3;j++)add(0,0,yaw,{axis,lane,span,dir,i,j});
+ for(let i=0;i<4;i++)for(let j=0;j<2;j++)add(0,0,yaw,{axis,lane,span,dir,i,j});
  for(let i=0;i<3;i++){
  const d=9+i*span+(axis?(dir>0?24:span-24):dir<0?40:span-40);
  add(axis?lane-dir*3.23:d,axis?d:lane+dir*3.23,yaw)
@@ -342,7 +342,7 @@ function trafficPlan(key){
  const time=match.transit;
  if(lastRound!==match||lastTime!==time){
  lastTime=time;lastRound=match;
- const obstacles=actors.filter(p=>p.auto&&!isRider(p)).map(p=>p.auto);
+ const obstacles=actors.filter(p=>p.auto&&!isRider(p)&&Math.abs(p.auto.v)<1).map(p=>p.auto);
  for(const base of cars){
  const o=match.cars?.[base.id]??base;
  if(o!==true&&!o.route)obstacles.push(o)
@@ -356,7 +356,7 @@ function trafficPlan(key){
  const along=9+mod((i+dir*lap)*span+dir*(cruise*distance-11.7-j*7.25)+span/2,4*span)-span/2;
  // Ease around cars parked or driven along this lane. Scale the
  // deviation with the distance to the obstacle, then rejoin the lane.
- let offset=2.02,closest=13;
+ let offset=2.65,closest=13;
  for(const o of obstacles){
  const gap=Math.abs((axis?o.z:o.x)-along);
  if(gap>=closest)continue;
@@ -364,7 +364,7 @@ function trafficPlan(key){
  if(side<-.28||side>4.6)continue;
  const t=Math.min(1,(13-gap)/8);
  const pass=side<.9?3.28:side-2.55;
- offset=2.02+(pass-2.02)*t*t*(3-2*t);closest=gap
+ offset=2.65+(pass-2.65)*t*t*(3-2*t);closest=gap
  }
  c.x=axis?lane-dir*offset:along;c.z=axis?along:lane+dir*offset;
  c.v=cruise*Math.max(0,Math.min(1,t/ramp,(14-t)/ramp))
@@ -378,7 +378,7 @@ function nearbyCar(p){
  let best,range=5.25;
  for(const base of atlas.fleet(round,all)){
  const c=round.cars[base.id]??base;
- if(c===true||c.v>.45||c.x<3||c.z<3||c.x>W*3-3||c.z>H*3-3)continue;
+ if(c===true||c.hp===0||c.slideAxis||c.v>.45||c.x<3||c.z<3||c.x>W*3-3||c.z>H*3-3)continue;
  const d=Math.hypot(c.x-p.x/16,c.z-p.y/16);
  if(d<range){range=d;best=c}
  }
@@ -394,7 +394,7 @@ function seatOffer(p){
  dist(a,p)<88&&crew(a.auto).length<capacity)
 }
 function sit(p,c){
- p.auto=c;p.face=c.yaw;p.x=c.x*16;p.y=c.z*16;
+ p.auto=c;p.engineTrail=null;p.brokenUntil=0;p.face=c.yaw;p.x=c.x*16;p.y=c.z*16;
  p.ride=p.dance=p.jump=p.slide=p.prop=p.silent=p.camo=p.scope=p.cover=p.charge=p.progress=0;
  p.sneak=p.hidden=p.dashing=false;p.noise=1;p.next=cell(p)
 }
@@ -405,35 +405,108 @@ function syncRiders(c){
  }
 }
 function boardCar(p,c){
- if(!c||p.auto||round.cars[c.id]===true)return;
+ if(!c||c.hp===0||p.auto||round.cars[c.id]===true)return;
  const {id,x,z,yaw,model}=c;
  round.cars={...round.cars,[id]:true};
- sit(p,{id,x,z,yaw,model,v:0,horn:0,driver:p.id})
+ sit(p,{id,x,z,yaw,model,v:0,horn:0,driver:p.id,hp:c.hp??100,hit:c.hit})
 }
 function leaveCar(p){
  const c=p.auto;if(!c)return;
  if(!isRider(p)){
  const next=crew(c).find(q=>q!==p);
  if(next){
- c.driver=next.id;c.v=c.horn=c.request=0;c.chasing=false;
+ c.driver=next.id;c.v=c.horn=c.request=0;c.chasing=c.cutting=false;
  next.interact=.55;syncRiders(c)
- }else round.cars={...round.cars,[c.id]:{id:c.id,x:c.x,z:c.z,yaw:c.yaw,model:c.model,v:0}}
+ }else round.cars={...round.cars,[c.id]:{id:c.id,x:c.x,z:c.z,yaw:c.yaw,model:c.model,v:0,hp:c.hp,hit:c.hit}}
  }
- p.auto=null;p.interact=.55;p.moving=false;p.motor=null;p.search=null;p.footUntil=round.transit+5;
+ p.auto=null;p.engineTrail=null;p.interact=.55;p.moving=false;p.motor=null;p.search=null;p.footUntil=round.transit+5;
  const dx=Math.cos(c.yaw)*34,dy=-Math.sin(c.yaw)*34;
- for(const sign of [1,-1]){
- const x=p.x+sign*dx,y=p.y+sign*dy;
- if(x>14&&x<W*S-14&&y>14&&y<H*S-14&&walk(cell({x,y,deck:0}))){
- p.x=x;p.y=y;break
+ exitSeat: for(const offset of [0,25,-25])for(const sign of [1,-1]){
+ const x=p.x+sign*dx+Math.sin(c.yaw)*offset,y=p.y+sign*dy+Math.cos(c.yaw)*offset;
+ if(x>14&&x<W*S-14&&y>14&&y<H*S-14&&walk(cell({x,y,deck:0}))&&!all.some(q=>q!==p&&!q.deck&&!q.auto&&Math.hypot(x-q.x,y-q.y)<19)){
+ p.x=x;p.y=y;break exitSeat
  }
  }
  p.next=p.trail=p.aim=cell(p)
+}
+// Each body uses two circles. Compare relative speed along the contact
+// normal, so a glancing scrape costs less than a head-on collision.
+function carContact(c,o,x,z,yaw){
+ if(!o||o.id===c.id||Math.abs(o.x-x)>5||Math.abs(o.z-z)>5)return false;
+ const ux=Math.sin(yaw),uz=Math.cos(yaw),vx=Math.sin(o.yaw),vz=Math.cos(o.yaw);
+ let best=null;
+ for(const a of [-1.22,1.22])for(const b of [-1.22,1.22]){
+ const ox=o.x+b*vx,oz=o.z+b*vz;
+ const dx=ox-x-a*ux,dz=oz-z-a*uz,d2=dx*dx+dz*dz;
+ if(d2>=2.28**2)continue;
+ const before=Math.hypot(c.x+a*Math.sin(c.yaw)-ox,c.z+a*Math.cos(c.yaw)-oz);
+ const gap=Math.sqrt(d2)||.001;
+ const nc=(dx*ux+dz*uz)/gap,no=(dx*vx+dz*vz)/gap;
+ const closing=c.v*nc-o.v*no;
+ if(gap>=before&&(!o.route||closing<=0))continue;
+ if(!best||closing>best.closing)best={closing,nc,no,x:ox-dx/2,z:oz-dz/2}
+ }
+ if(!best)return false;
+ const {closing,nc,no}=best,now=round.transit;
+ if(closing<1.75){c.v=0;return true}
+ atlas.impacts??=new Map();
+ const pair=Math.min(c.id,o.id)*1024+Math.max(c.id,o.id);
+ if(now-(atlas.impacts.get(pair)??-10)<.65){c.v=0;return true}
+ atlas.impacts.set(pair,now);
+ const damage=Math.min(85,Math.max(1,Math.round((closing-1.5)*2.8)));
+ const impulse=closing*.68;
+ function hit(body,delta){
+ const hp=Math.max(0,(body.hp??100)-damage);
+ if(body.driver!=null){
+ body.hp=hp;body.hit=now;body.v=hp?Math.max(-6,Math.min(10,(body.v+delta)*.62)):0;
+ body.stun=now+Math.min(.55,.08+closing*.015)
+ }else if(body.hp!==0){
+ const {id,model,x,z,yaw}=body;
+ // An impacted traffic car leaves its timetable and becomes a real parked car.
+ const stopped={id,model,x,z,yaw,v:0,hp,hit:now};
+ if(body.route){
+ const {axis,lane,dir}=body.route;
+ stopped.slideAxis=axis?'x':'z';
+ stopped.curb=lane+(axis?-dir:dir)*3.18;
+ const along=axis?z:x,span=axis?87:123;
+ const cross=9+Math.round((along-9)/span)*span;
+ if(Math.abs(along-cross)<6){
+ stopped.slideAxis=axis?'z':'x';stopped.curb=cross+dir*6.8
+ }
+ }
+ round.cars={...round.cars,[id]:stopped}
+ }
+ }
+ hit(c,-impulse*nc);hit(o,impulse*no);
+ effect('crash',{x:best.x*16,y:best.z*16},.72,39,'−'+damage+'%');
+ return true
+}
+function clearWrecks(dt){
+ for(const a of all){
+ if(!a.auto||a.auto.hp!==0)continue;
+ const car=a.auto;
+ for(const q of crew(car)){
+ leaveCar(q);q.brokenUntil=round.transit+3
+ }
+ }
+ for(const car of Object.values(round.cars)){
+ if(car.hp===0&&round.transit-car.hit>24)round.cars={...round.cars,[car.id]:true};
+ else if(car.slideAxis){
+ const k=car.slideAxis,delta=car.curb-car[k];
+ const next={...car,[k]:car[k]+Math.sign(delta)*Math.min(Math.abs(delta),dt*5.5)};
+ if(Math.abs(delta)<.05)delete next.slideAxis;
+ round.cars={...round.cars,[car.id]:next}
+ }
+ }
 }
 function driveCar(p,a,dt){
  const c=p.auto,clamp=x=>Math.max(-1,Math.min(1,x));
  const steer=clamp(a.x),gas=-clamp(a.y);
  c.horn=Math.max(0,c.horn-dt);
- const goal=a.sprint?0:gas*(gas<0?6:17);
+ if(c.hp===0)return;
+ if(Math.abs(c.v)>1&&!heard(p))p.engineTrail={x:c.x,z:c.z,until:round.transit+6};
+ const stunned=c.stun>round.transit;
+ const goal=stunned?c.v:a.sprint?0:gas*(gas<0?6:c.hp<35?11.5:17);
  const rate=a.sprint?24:gas*c.v<0?18:gas?8:6;
  c.v+=clamp((goal-c.v)/(rate*dt||1))*rate*dt;
  const n=Math.max(1,Math.ceil(Math.abs(c.v)*dt/.38));
@@ -444,26 +517,17 @@ function driveCar(p,a,dt){
  const turn=(align-steer*Math.sign(c.v)*Math.min(2.35,Math.abs(c.v)*.43))*dt/n;
  const yaw=c.yaw+turn,x=c.x+Math.sin(yaw)*c.v*dt/n,z=c.z+Math.cos(yaw)*c.v*dt/n;
  const onRoad=(x,z)=>x>2&&x<W*3-2&&z>2&&z<H*3-2&&atlas.road(x/3,z/3)===2;
- const blocked=o=>{
- if(!o||o.id===c.id||Math.abs(o.x-x)>5||Math.abs(o.z-z)>5)return false;
- // Two overlapping circles approximate each car, allowing side-by-side travel.
- for(const a of [-1.22,1.22])for(const b of [-1.22,1.22]){
- const ox=o.x+b*Math.sin(o.yaw),oz=o.z+b*Math.cos(o.yaw);
- const gap=Math.hypot(x+a*Math.sin(yaw)-ox,z+a*Math.cos(yaw)-oz);
- if(gap<2.34&&gap<Math.hypot(c.x+a*Math.sin(c.yaw)-ox,c.z+a*Math.cos(c.yaw)-oz))return true
- }
- return false
- };
- if(!onRoad(x,z)||![-1.75,1.75].every(d=>onRoad(x+d*Math.sin(yaw),z+d*Math.cos(yaw)))||
- all.some(q=>blocked(q.auto))||atlas.fleet(round,all).some(base=>{
- const parked=round.cars[base.id];return blocked(parked===true?null:parked||(!base.route&&base))
- })){c.v=0;break}
+ if(!onRoad(x,z)||![-1.75,1.75].every(d=>onRoad(x+d*Math.sin(yaw),z+d*Math.cos(yaw)))){c.v=0;break}
+ if(all.some(q=>q.auto&&!isRider(q)&&carContact(c,q.auto,x,z,yaw))||atlas.fleet(round,all).some(base=>{
+ const other=round.cars[base.id]??base;
+ return other!==true&&carContact(c,other,x,z,yaw)
+ }))break;
  c.x=x;c.z=z;c.yaw=yaw
  }
  p.x=c.x*16;p.y=c.z*16;p.face=c.yaw;p.next=cell(p);p.noise=2;p.hidden=false;syncRiders(c)
 }
 function cityTravel(p){
- if(p.auto)return crew(p.auto).length+'/'+capacity+' · '+(p.auto.v<-.1?'R · ':'')+Math.round(Math.abs(p.auto.v)*3.6)+' км/ч';
+ if(p.auto)return 'Прочность '+p.auto.hp+'% · '+crew(p.auto).length+'/'+capacity+' · '+(p.auto.v<-.1?'R · ':'')+Math.round(Math.abs(p.auto.v)*3.6)+' км/ч';
  if(p.trip)return 'Выход · '+stationName(p.trip.to)+' · '+Math.ceil((p.trip.leg+1)*6-round.transit)+' с';
  const s=stationNear(p);
  if(p.lift)return 'Эскалатор';
@@ -672,6 +736,7 @@ function populate(side){
  const {kind,diff}=rules;
  const total=atlas?360:rules.public?110:W>=80?W*4:rules.size==='classic'?125:rules.size==='small'?150:rules.size==='large'?230:185;
  const wait=kind==='hide'?30:0;
+ if(atlas)atlas.impacts=new Map();
  round={cars:{},transit:0,total:total+wait,wait,black:0,power:0,dark:kind==='night',sent:0,alarm:null,report:'',reportTime:0};
  time=round.total;marks=[];const w=c.width,h=c.height;
  function put(type,x,y,group=0){
@@ -922,26 +987,35 @@ function streetsForBots(){
 function seekVehicle(p,dt){
  if(!atlas||p.inside>=0||p.deck||p.carry>=0||p.charge>0||p.footUntil>round.transit)return false;
  const pilots=(p.r?gang:cops).filter(a=>!human(a)&&!a.caught).slice(0,p.r?1:2);
- if(!pilots.includes(p)||round.transit<1.1+p.id*.1)return false;
+ if(!pilots.includes(p))return false;
+ if(round.transit<1.1+p.id*.1)return true;
  if(!p.r&&gang.some(a=>!a.auto&&canSee(a,p)&&dist(p,a)<165))return false;
  if(p.r&&objective()&&objects.some(o=>!o.taken&&['key','gem'].includes(o.type)&&dist(p,o)<330))return false;
  const n=cell(p);
  if(!p.search||p.search.until<round.transit||round.cars[p.search.id]===true){
  const reach=paths[n];let best=25,choice;
+ const runner=!p.r&&gang.find(a=>human(a)&&a.auto&&!a.caught&&!a.hidden&&Math.abs(a.auto.v)>1);
  for(const base of atlas.fleet(round,all)){
  const car=round.cars[base.id]??base;
- if(car===true||car.v>.2||car.x<4||car.z<4||car.x>W*3-4||car.z>H*3-4)continue;
+ if(car===true||car.hp===0||car.slideAxis||car.v>.2||car.x<4||car.z<4||car.x>W*3-4||car.z>H*3-4)continue;
  if(all.some(a=>a!==p&&!a.auto&&human(a)&&!a.deck&&Math.hypot(car.x-a.x/16,car.z-a.y/16)<6))continue;
  if(all.some(a=>a!==p&&!a.auto&&a.search?.id===car.id&&a.search.until>round.transit))continue;
  const dest=cell({x:car.x*16,y:car.z*16,deck:0});
- const score=reach[dest]+(car.route?2:0);
+ // Prefer the first car in a queue, with a clear lane towards the pursuit.
+
+ let bias=0;
+ if(runner){
+ const dx=runner.x/16-car.x,dz=runner.y/16-car.z;
+ bias=-(Math.sign(dx)*Math.sin(car.yaw)+Math.sign(dz)*Math.cos(car.yaw))*4
+ }
+ const score=reach[dest]+(car.route?.j?6:0)+bias;
  if(score<best){best=score;choice={id:car.id,dest,until:round.transit+1}}
  }
  p.search=choice||{until:round.transit+1}
  }
  if(p.search.id==null)return false;
  const car=round.cars[p.search.id]??atlas.fleet(round,all)[p.search.id];
- if(car===true||car.v>.45){p.search=null;return false}
+ if(car===true||car.hp===0||car.slideAxis||car.v>.45){p.search=null;return false}
  if(Math.hypot(car.x-p.x/16,car.z-p.y/16)<4.6){
  boardCar(p,car);p.search=null;
  p.motor={since:round.transit,replan:0,stuck:0};return true
@@ -953,6 +1027,46 @@ function seekVehicle(p,dt){
  move(p,X(p.next)-p.x,Y(p.next)-p.y,Math.min(dist(p,point(p.next)),dt*132));
  return true
 }
+// Choose one interceptor using a sampled heading, not future player inputs.
+// Other patrols follow the trail. A turn or a missed rendezvous cancels the block.
+function planIntercept(p,m,now){
+ const c=p.auto,t=m.trace;
+ c.cutting=false;
+ if(!t||!t.speed||t.speed<3||now-t.at>2.1)return;
+ const alongX=Math.abs(t.dx)>Math.abs(t.dz);
+ const step=alongX?123:87,across=alongX?87:123;
+ const heading=alongX?t.dx:t.dz;
+ if(Math.abs(heading)<.83)return;
+ const u=(alongX?t.x:t.z)+(now-t.at)*heading*t.speed;
+ const lateral=alongX?t.z:t.x;
+ const lane=9+across*Math.round((lateral-9)/across);
+ if(Math.abs(lateral-lane)>5)return;
+ const units=cops.filter(q=>q.auto&&!isRider(q)&&!human(q)&&q.auto.hp>0&&
+ (q===p||q.motor?.target===m.target&&q.auto.chasing));
+ atlas.route??=streetsForBots();
+ for(let i=0;i<4;i++){
+ const junction=9+step*(heading>0?i:3-i);
+ const eta=(junction-u)/(heading*t.speed);
+ if(eta<-.3||eta>13)continue;
+ const side=lane+Math.max(-2.2,Math.min(2.2,lateral-lane));
+ const goal=alongX?{x:junction,z:side}:{x:side,z:junction};
+ let winner,best=Infinity;
+ for(const q of units){
+ const car=q.auto;
+ const path=atlas.route(car,goal);
+ const length=(path.length-1)*3;
+ const speed=[13,16,17][rules.diff]*(car.hp<35?.68:1);
+ const arrival=length/speed+Math.max(0,1-Math.abs(car.v)/speed)*Math.min(1,length/9);
+ if(arrival>eta+.85)continue;
+ const cost=arrival+(q.auto.cutting?-.7:0)+q.id*.001;
+ if(cost<best){best=cost;winner=q}
+ }
+ if(winner){
+ if(winner!==p)return;
+ c.cutting=true;return goal
+ }
+ }
+}
 function motorGoal(p,m){
  const c=p.auto,now=round.transit;
  if(!p.r){
@@ -960,17 +1074,26 @@ function motorGoal(p,m){
  // a hidden player into a building or carry the trail into the subway.
  const targets=gang.filter(a=>!a.caught&&!a.deck&&!a.trip&&!a.lift&&a.inside<0&&!a.hidden&&!isRider(a)&&!a.safe);
  const score=a=>dist(a,p)-(a.auto?1800:0)-(human(a)?3600:0);
- const a=targets.filter(a=>canSee(a,p)||a.memory>0||a.auto&&Math.abs(a.auto.v)>1&&!heard(a))
+ const a=targets.filter(a=>canSee(a,p)||a.memory>0||a.auto&&(a.engineTrail?.until>now||Math.abs(a.auto.v)>1||now-a.auto.hit<2)&&!heard(a))
  .sort((a,b)=>score(a)-score(b))[0];
  if(a&&(canSee(a,p)||now>=(m.listen||0))&&(!m.trace||now>=m.until||a.id===m.target||human(a)||!human(all[m.target]))){
- const seen=canSee(a,p),noise=a.auto&&Math.abs(a.auto.v)>1&&!heard(a);
- const last=seen||noise?a:point(a.last);
- m.listen=now+1.6;m.until=now+(noise?26:7);m.target=a.id;
- m.trace={x:last.x/16,z:last.y/16}
+ const seen=canSee(a,p),noise=a.auto&&(Math.abs(a.auto.v)>1||now-a.auto.hit<2)&&!heard(a);
+ const trail=!seen&&!noise&&a.engineTrail?.until>now;
+ const last=seen||noise?a:trail?{x:a.engineTrail.x*16,y:a.engineTrail.z*16}:point(a.last);
+ m.listen=now+1.6;m.until=now+(noise||trail?26:7);m.target=a.id;
+ m.trace={x:last.x/16,z:last.y/16,at:now};
+ if(a.auto&&(seen||noise)){
+ const sign=Math.sign(a.auto.v);
+ Object.assign(m.trace,{speed:Math.abs(a.auto.v),dx:Math.sin(a.auto.yaw)*sign,dz:Math.cos(a.auto.yaw)*sign})
  }
- if(m.trace&&now<m.until){c.chasing=true;return m.trace}
  }
- c.chasing=false;
+ if(m.trace&&now<m.until){
+ c.chasing=true;
+ if(now>=m.replan)m.block=planIntercept(p,m,now);
+ return m.block||m.trace
+ }
+ }
+ c.chasing=c.cutting=false;m.block=null;
  if(!m.destination||Math.hypot(c.x-m.destination.x,c.z-m.destination.z)<6){
  const items=objects.filter(o=>!o.taken&&o.deck===0&&['key','gem'].includes(o.type));
  const o=items[p.id%items.length];
@@ -989,20 +1112,23 @@ function motorPilot(p,dt){
  const target=all[m.target];
  const close=c.chasing&&target&&!target.deck&&!target.caught&&dist(p,target)<126&&canSee(target,p);
  if((c.request>now&&crew(c).length>1)||m.stuck>2.2||now-m.since>45||close&&(!target.auto||Math.abs(target.auto.v)<2)||
- gap(end)<4&&(!c.chasing||gap(goal)>5||!target?.auto)){
+ gap(end)<4&&!c.cutting&&(!c.chasing||gap(goal)>5||!target?.auto)){
  c.v=0;leaveCar(p);return
  }
  if(c.chasing&&target&&dist(p,target)<320&&now>=(m.beep||0)){c.horn=1.6;m.beep=now+4}
+ if(c.cutting&&gap(goal)<2.65){
+ driveCar(p,{x:0,y:0,sprint:true},dt);m.stuck=0;return
+ }
  // Follow a point several metres ahead. Back up if the next street is behind us.
  const look=Math.min(8,4+Math.abs(c.v)*.23);
- const next=m.path.find(n=>gap(n)>look)||end;
+ const next=c.cutting&&gap(goal)<9?goal:m.path.find(n=>gap(n)>look)||end;
  const theta=Math.atan2(next.x-c.x,next.z-c.z)-c.yaw;
  const delta=Math.atan2(Math.sin(theta),Math.cos(theta));
  const reverse=Math.abs(delta)>(m.backing?1.92:2.35);
  m.backing=reverse;
  const angle=reverse?Math.sign(delta)*Math.PI-delta:delta;
  const turn=Math.max(-1,Math.min(1,angle*1.65));
- const limit=reverse?-6:Math.abs(delta)>.55?5:Math.abs(delta)>.24?9:(c.chasing?[13,16,17][rules.diff]:12);
+ const limit=reverse?-6:c.cutting&&gap(goal)<10?6:Math.abs(delta)>.55?5:Math.abs(delta)>.24?9:(c.chasing?[13,16,17][rules.diff]:12);
  const x=c.x,z=c.z;
  driveCar(p,{x:-turn,y:limit<0?-limit/6:-limit/17},dt);
  m.stuck=Math.hypot(c.x-x,c.z-z)<dt*.3?m.stuck+dt:0
@@ -1104,7 +1230,7 @@ function tick(dt){
  for(const p of all){
  for(const k of ['scan','safe','scope','flash','camo','noise','interact','jump','emote','memory','locked'])p[k]=Math.max(0,(p[k]||0)-dt);
  p.cd=p.cd.map(t=>Math.max(0,t-dt));
- if(p.caught||(!p.r&&round.wait>0))continue;
+ if(p.caught||(!p.r&&round.wait>0)||p.auto?.hp===0)continue;
  if(p.trip){passenger(p);continue}
  if(p.lift){climb(p,dt);continue}
  if(p.inside>=0&&p.locked<=0)exitPlace(p);
@@ -1151,6 +1277,7 @@ function tick(dt){
  if(!progress){p.charge=0;p.progress=0}
  }
  }
+ if(atlas)clearWrecks(dt);
  marks=marks.filter(m=>m.t-time<12).slice(-70);
  if(round.wait>0)return hud();
  if(!['hide','prop','solo9'].includes(rules.kind)&&gang.some(a=>a.caught)){
@@ -1181,7 +1308,7 @@ function networkFrame(t){
  const actors=all.map(p=>{
  const full=p.r===viewer.r||p.caught||(!mall||p.deck===viewer.deck)&&(round.wait<=0&&p.prop&&dist(p,viewer)<300||round.wait<=0&&(viewer.r?(dist(p,viewer)<(dark()?245:395)||p.flash>0):cops.some(a=>canSee(p,a))));
  if(!full)return {id:p.id,r:p.r,x:-999,y:-999,name:p.name,score:p.score,safe:0,caught:false};
- const {next,aim,old,trail,last,memory,spy,motor,search,footUntil,...rest}=p;if(p.id===id)rest.spy=spy;
+ const {next,aim,old,trail,last,memory,spy,motor,search,engineTrail,footUntil,...rest}=p;if(p.id===id)rest.spy=spy;
  if(p.privateCall&&viewer.r!==p.r){rest.emote=0;rest.emotion=''}
  return rest
  });

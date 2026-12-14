@@ -209,6 +209,34 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  pedestrian(a,d,r.angle,i,s,r.pace,walk>.0001?(panic?1.4:1):0);
  if(r.warn>time)stamp('alert',a,.08*Math.sin(time*13),d,0,s)
  }
+ // Sparks expand from the shared contact point, then fall under gravity.
+ lit(0,0,0,.079,.084,.53,'#ffcb5b');save('spark',256);
+ for(const [k,color] of ['#a9a6a3','#515563','#282733'].entries()){
+ ball(0,0,0,.51,.48,.55,color);save('soot'+k,180)
+ }
+ for(const s of [-1,1]){
+ box(s*1.076,.79,.6,.026,.09,1.28,'#544e53',s*.17);
+ box(s*1.078,.7,.38,.027,.035,.88,'#b5a698',s*.17)
+ }
+ box(-.38,1.2,1.81,.72,.046,.46,'#393947');save('scrape');
+ box(0,1.24,1.92,1.84,.18,1.08,'#453f46',-.24);
+ box(0,.52,2.49,1.94,.24,.28,'#262732',.32);save('wreck');
+ function vehicle(c,time){
+ const {x,z,yaw,model,hp=100}=c;
+ const age=time-(c.hit??-3),jolt=Math.max(0,1-age*3);
+ stamp('car'+model,x,hp===0?-.17:0,z,yaw,1,hp===0?.082:.069*jolt*Math.sin(age*31));
+ if(hp<85)stamp('scrape',x,0,z,yaw);
+ if(!hp)stamp('wreck',x,0,z,yaw);
+ if(hp>=65)return;
+ const density=hp===0?10:hp<35?7:4;
+ for(let i=0;i<density;i++){
+ const f=mod(time*(hp===0?.71:.97)+i/density,1),angle=i*3.81+c.id;
+ const a=x+Math.sin(yaw)*1.72+Math.sin(angle+f*4)*(.19+f*.27)+f*.56;
+ const b=z+Math.cos(yaw)*1.72+Math.cos(angle+f*4)*.26;
+ stamp('soot'+(hp===0?2:hp<35?1:0),a,1.28+f*(hp===0?3.4:1.9),b,angle+time,(.36+Math.sin(f*pi)*.72)*(1-f*f)*(hp===0?1.32:.72))
+ }
+ }
+
  return function drawStreets(pos,match,below,actors,effects,player){
  const time=match.transit,hazards=[];
  root.visible=!below;
@@ -221,7 +249,7 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  const c=p.auto;
  if(c.driver!==p.id)continue;
  if(near(c.x,c.z,pos,65)){
- stamp('car'+c.model,c.x,0,c.z,c.yaw);
+ vehicle(c,time);
  stamp(player.auto?.id===c.id?'driver':p.r===player.r?'ally':'other',c.x,2.88+.09*Math.sin(time*4),c.z,time*2);
  if(c.chasing){
  const side=Math.floor(time*5)%2;
@@ -236,8 +264,16 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  p.moving&&actors.some(q=>q.r!==p.r&&!q.caught&&q.deck===p.deck&&Math.hypot(q.x-p.x,q.y-p.y)<150))
  hazards.push({x:p.x/16,z:p.y/16,radius:p.dashing?5:3.6})
  }
- for(const e of effects)if(!e.deck&&['smoke','pulse','stone','decoy'].includes(e.type))
+ for(const e of effects)if(!e.deck&&['smoke','pulse','stone','decoy','crash'].includes(e.type))
  hazards.push({x:e.x/16,z:e.y/16,radius:Math.max(5,e.r/16+3)});
+ for(const e of effects)if(e.type==='crash'){
+ const t=e.dur-e.life;
+ for(let i=0;i<21;i++){
+ const angle=i*2.4+e.id,speed=4+(i%6)*1.76;
+ const y=.91+t*(3.2+i%5)-11*t*t;
+ if(y>0)stamp('spark',e.x/16+Math.sin(angle)*speed*t,y,e.y/16+Math.cos(angle)*speed*t,angle,Math.max(.1,1-t*1.36),Math.atan2(22*t-3.2-i%5,speed))
+ }
+ }
  for(const base of atlas.fleet(match,actors)){
  const car=match.cars?.[base.id]??base;
  if(car===true||!near(car.x,car.z,pos,68))continue;
@@ -245,7 +281,7 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  if(x<0||z<0||x>w||z>h)continue;
  if(car.v>1)hazards.push({x:x+Math.sin(yaw)*car.v*.58,z:z+Math.cos(yaw)*car.v*.58,radius:4.35})
  if(Math.hypot(x-cam.position.x,z-cam.position.z)<2.1&&cam.position.y<2.7)continue;
- stamp('car'+model,x,0,z,yaw)
+ vehicle(car,time)
  }
  for(const item of items)if(near(item.x,item.z,pos)){
  if(player.auto){
