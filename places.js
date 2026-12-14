@@ -72,7 +72,7 @@ export function makePlace({scene,cam,layout,W,H,settings,box:B,ball,shape,flush,
  }}
  const shade=document.createElement('canvas');shade.width=shade.height=96;const q=shade.getContext('2d'),gr=q.createRadialGradient(48,48,0,48,48,48);
  gr.addColorStop(0,'#142336ab');gr.addColorStop(.52,'#1d254458');gr.addColorStop(1,'#12192600');q.fillStyle=gr;q.fillRect(0,0,96,96);
- for(let n=0;n<layout.length;n++)if(layout[n]!=='.'){
+ for(let n=0;n<W*H;n++)if(layout[n]!=='.'){
  const x=n%W,y=Math.floor(n/W),r=layout[n]==='H'?1.3:layout[n]==='T'?1:.72;
  g.drawImage(shade,x+.5-r,y+.5-r,r*2,r*2)
  }
@@ -122,13 +122,13 @@ function school(v){
  }
  lockers(-3,3.05,5,col);lockers(-3,-3.05,5,'#59799e')
  }
- function mall(v){
- const col=['#ba366a','#173e65','#228b82','#be5626'][v];
+ function mall(v,upper=false){
+ const col=upper?['#6d459c','#125957','#982e59','#aa5919'][v]:['#ba366a','#173e65','#228b82','#be5626'][v];
  B(0,2.94,0,8.8,5.88,5.62,'#faf3df');
  for(const s of sides){
  B(0,2.08,2.84*s,8.3,3.98,.1,coal);
  B(0,4.41,2.93*s,8.86,1.09,.24,col);
- sign(['ЛИНИЯ','ОРБИТА','МЯТА','ПЕКАРНЯ'][v],0,4.42,3.07*s,5.3,.83,col,snow,s<0?Math.PI:0);
+ sign((upper?['АТЕЛЬЕ','ИГРОТЕКА','ФЛОРА','КОФЕЙНЯ']:['ЛИНИЯ','ОРБИТА','МЯТА','ПЕКАРНЯ'])[v],0,4.42,3.07*s,5.3,.83,col,snow,s<0?Math.PI:0);
  L(0,3.84,3.04*s,8.82,.071,.15,'#ffedc2');B(0,5.68,3*s,8.93,.21,.1,brass);
  for(let j=-3;j<=3;j++)B(j*1.26,5.39,3*s,.055,.76,.08,iron);
  for(const k of sides){
@@ -224,7 +224,7 @@ function outdoor(v){
  }
  for(let v=0;v<4;v++){
  if(p===4)school(v);else if(p===7)mall(v);else if(p===9)train(v);else if(p===6)factory(v);else outdoor(v);
- save('H'+v,96)
+ save('H'+v,96);if(p===7&&layout.length===2*W*H){mall(v,true);save('upper'+v,96)}
  }
  function tree(v){
  post(0,1.68,0,.23,3.36,timber);
@@ -270,7 +270,7 @@ function outdoor(v){
  B(0,1.22,0,3,.14,.24,iron);B(0,.23,0,3,.14,.24,iron)
  }
  save('f',420);
- const split=p===7&&layout.includes('U'),edge=((H>>1)-1)*3;
+ const split=p===7&&layout.length===2*W*H;
  if(p===4&&layout.includes('L')){
  for(const id of ['W','L','K']){
  const side=id==='W',wide=side?1.16:3.01,deep=side?3.02:1.16;
@@ -313,26 +313,46 @@ function outdoor(v){
  save('S')
  }
  if(split){
- // Balcony slab with open stair wells and lit glass balustrades.
- const deck=new T.Mesh(new T.BoxGeometry(w,.48,edge-9),new T.MeshStandardMaterial({color:0xe6dcc9,roughness:.28}));
- deck.position.set(cx,5.76,(edge-9)/2);deck.receiveShadow=true;scene.add(deck);
- B(0,2.94,0,3.01,5.88,8.96,'#315370');B(0,5.78,0,3.03,.44,9,snow);
- B(0,6.64,4.39,3,1.24,.09,'#73aabc');B(0,7.29,4.39,3,.12,.14,brass);
- L(0,5.5,4.5,3,.11,.12,'#ffc86a');
- B(0,2.65,4.51,2.75,4.4,.12,'#407599');B(0,2.68,4.6,.08,4.4,.1,brass);
- save('wall');
+ // Tile the slab around true openings. The underside is the ground-floor ceiling.
+ B(0,6.37,0,3,.44,3,'#ebdbcc');
+ B(0,6.594,0,2.97,.012,2.97,'#eedfcd');
+ B(0,6.608,1.43,3,.013,.032,'#b49d7c');
+ B(1.43,6.608,0,.032,.013,3,'#b49d7c');
+ save('slab',1600);
+ B(0,6.1,0,2.6,.09,.41,iron);L(0,6.036,0,2.48,.044,.33,'#fff8df');
+ save('strip',450);
+ // Guard rails and amber light strips along the two long sides of the atrium.
  for(const s of sides){
- B(1.39*s,3.5,0,.17,1.39,10.87,'#659cae',Math.atan2(6,9));
- B(1.39*s,4.32,0,.2,.16,11.1,coal,Math.atan2(6,9));
- L(s*1.25,3.23,0,.09,.07,10.9,'#ffeaab',Math.atan2(6,9))
+ B(s*4.5,6.29,0,.21,.58,9,brass);
+ L(s*4.5,6.02,0,.24,.1,9,'#ffbf63');
+ B(s*4.5,7.73,0,.15,.12,9,coal);
+ for(let i=-4;i<=4;i+=2)B(s*4.5,7.14,i,.08,1.15,.09,iron);
+ for(let i=0;i<2;i++)B(s*4.5,6.89+i*.43,0,.05,.04,9,brass)
+ }
+ B(0,7.73,4.5,9,.14,.12,coal);
+ for(let i=-4;i<=4;i+=2)B(i,7.16,4.5,.08,1.16,.09,iron);
+ for(const s of sides){
+ B(3,7.73,s*4.5,3,.14,.12,coal);
+ B(3,7.14,s*4.5,.1,1.17,.12,iron)
+ }
+ B(3,3.1,0,.44,6.2,.44,'#366579');
+ for(const s of sides){
+ sign('01   ↑   02',3,3.9,s*.27,2.79,.79,'#106b6c',snow,s>0?0:Math.PI);
+ sign('02   ↓   01',3,7.3,4.51*s,2.82,.76,'#94335d',snow,s>0?0:Math.PI)
+ }
+ sign('↑',-3,.55,4.61,.86,.77,'#146967',snow);
+ sign('↓',0,7.12,-4.59,.86,.77,'#933762',snow,Math.PI);
+ save('atrium');
+ for(const s of sides){
+ const slope=Math.atan2(6.6,9);
+ B(1.39*s,3.8,0,.17,1.39,11.2,'#659cae',slope);
+ B(1.39*s,4.62,0,.2,.16,11.36,coal,slope);
+ B(s*1.25,3.53,0,.09,.07,11.17,'#ffeaab',slope,0,0,true)
  }
  save('rail');
- B(0,-.18,0,2.64,.36,.48,iron);L(0,.008,.19,2.6,.025,.04,'#ffce44');save('step',400);
- for(const dir of [1,-1]){
- sign(dir===1?'↑  02':'↓  01',0,2.18,0,2.65,.85,dir===1?'#167669':'#974568',snow,dir===1?0:Math.PI);
- save('level'+dir)
+ B(0,-.18,0,2.64,.36,.48,iron);L(0,.008,.19,2.6,.025,.04,'#ffce44');save('step',960);
  }
- }
+
  if(metro){
  B(0,.024,0,3.01,.05,6,coal);
  for(let j=-1;j<=1;j++)B(j,.09,0,.22,.1,4.85,timber);
@@ -390,11 +410,7 @@ function outdoor(v){
  for(let k of sides){post(k*4.3,7.6,0,.05,2,iron);shape(cone,k*4.3,6.66,0,.84,.63,.84,coal);L(k*4.3,6.33,0,1.3,.1,1.32,'#ffbc62')}
  }else if(p===7){
  B(0,10.22,0,15,.46,.36,snow);B(0,10.25,0,.4,.52,15,snow);
- for(let j of sides){
- B(0,7.55,5.8*j,15,.66,2.63,'#e2c8c2');L(0,7.39,4.45*j,15,.18,.12,'#ffc875');
- B(0,8.41,4.61*j,15,1.25,.09,'#78afc8');B(0,9.06,4.6*j,15,.11,.12,brass);
- for(let k=-7;k<8;k+=2)B(k,8.41,4.54*j,.075,1.34,.14,snow)
- }
+ if(!split){B(0,7.55,0,15,.66,2.63,'#e2c8c2')}
  L(0,12.78,0,13.9,.16,13.9,'#c9efff')
  }else{
  for(let k=-2;k<=2;k++){B(k*3,9.88,0,.072,.19,15,'#aaaba4');B(0,9.86,k*3,15,.18,.08,'#aaaba4')}
@@ -438,12 +454,8 @@ function outdoor(v){
  l.intensity=round.black?0:indoor?43:night?15:0;
  l.position.set(Math.round(pos.x/9)*9+(j?4:-4),4.3+pos.y,Math.round(pos.z/9)*9-3)
  }
- if(split&&cam.position.z<edge&&cam.position.z<pos.z){
- const minHeight=Math.min(6,Math.max(0,(edge-cam.position.z)*2/3));
- cam.position.y=Math.max(cam.position.y,minHeight+1.7)
- }
- if(indoor)cam.position.y=Math.min(cam.position.y,p===9?7.06:p===4?8.45:split?15.5:9.66);
- for(const group of templates.values())for(const {mesh} of group)mesh.count=0;
+ if(indoor)cam.position.y=Math.min(cam.position.y,p===9?7.06:p===4?8.45:split?player.deck||player.lift?15.5:5.55:9.66);
+  for(const group of templates.values())for(const {mesh} of group)mesh.count=0;
  const ax=Math.floor(pos.x/3),az=Math.floor(pos.z/3);
  eye.copy(pos);eye.y+=1.15;ray.origin.copy(eye);ray.direction.subVectors(cam.position,eye).normalize();
  const cameraDistance=eye.distanceTo(cam.position);
@@ -451,9 +463,9 @@ function outdoor(v){
  for(let z=Math.floor((az-(H>>1))/5)-4;z<=Math.floor((az-(H>>1))/5)+4;z++)
  for(let x=Math.floor((ax-(W>>1))/5)-4;x<=Math.floor((ax-(W>>1))/5)+4;x++){
  const u=((W>>1)+x*5+.5)*3,v=((H>>1)+z*5+.5)*3;
- const lift=split&&v<edge+6?6:0;
+ const lift=split?6.6:0;
  stamp('ceiling',u,lift,v);
- if(!metro&&(x+z)%2===0&&Math.hypot(u-cam.position.x,v-7-cam.position.z)>5)stamp('board'+Math.abs((x+2*z)%3),u,lift,v-7)
+ if(!metro&&(!split||player.deck)&&(x+z)%2===0&&Math.hypot(u-cam.position.x,v-7-cam.position.z)>5)stamp('board'+Math.abs((x+2*z)%3),u,lift,v-7)
  }
  }
  if(metro){
@@ -478,31 +490,36 @@ function outdoor(v){
 
  for(let y=Math.max(0,az-18);y<Math.min(H,az+19);y++)for(let x=Math.max(0,ax-18);x<Math.min(W,ax+19);x++){
  const n=y*W+x,t=layout[n];
- if(t==='.'||t==='H'&&(layout[n-1]==='H'||layout[n-W]==='H'))continue;
- const house=t==='H',u=x*3+(house?4.5:1.5),v=y*3+(house?3:1.5);
- if((u-pos.x)**2+(v-pos.z)**2>2600)continue;
- if(house&&room?.type==='door'&&room.top===n)continue;
- if(t==='R'){stamp('track',u,0,v+1.5);continue}
- if(t==='r')continue;
- if(t==='P'){const delta=x-(W>>1);stamp('station'+(1+(delta-24*Math.round(delta/24))/(W===19?6:8)),u,0,v);continue}
- if(split&&'UVM'.includes(t)){
- if(y!==(H>>1)-3)continue;
- if(t==='M'){
- aabb.min.set(u-1.53,0,v-4.51);aabb.max.set(u+1.53,7.36,v+4.51);
- if(!(ray.intersectBox(aabb,hit)&&eye.distanceTo(hit)<cameraDistance))stamp('wall',u,0,v);
- continue
- }
+ if(split){
+ // Cut away only those ceiling tiles that would cross the camera during a ride.
+ const u=x*3+1.5,v=y*3+1.5;
+ if('UVM'.includes(t)){
+ if(layout[n-W]!==t||layout[n+W]!==t)continue;
+ if(t==='M'){stamp('atrium',u-3,0,v);continue}
  const dir=t==='U'?1:-1;
  stamp('rail',u,0,v);
  for(let j=0;j<24;j++){
- const k=(j+((round.transit*14*dir)%1+1)%1)/24;
- stamp('step',u,k*6,edge-k*9)
+ const k=(j+((round.transit*16*dir)%1+1)%1)/24;
+ stamp('step',u,k*6.6,v+4.5-k*9)
  }
- stamp('level'+dir,u,dir===1?0:6,dir===1?edge-2:edge-7);
  continue
  }
- const height=split&&v<=edge-9?6:0;
- if(p===4&&'WLKD0123S'.includes(t)){
+ aabb.min.set(u-1.52,6,v-1.52);aabb.max.set(u+1.52,6.62,v+1.52);
+ if(!player.lift||!(aabb.distanceToPoint(cam.position)<1.6||ray.intersectBox(aabb,hit)&&eye.distanceTo(hit)<cameraDistance)){
+ stamp('slab',u,0,v);
+ if(x%2===0&&y%2===0)stamp('strip',u,0,v)
+ }
+ }
+
+
+ if(t==='.'||t==='H'&&(layout[n-1]==='H'||layout[n-W]==='H'))continue;
+ const house=t==='H',u=x*3+(house?4.5:1.5),v=y*3+(house?3:1.5);
+ if((u-pos.x)**2+(v-pos.z)**2>2600)continue;
+ if(!split&&house&&room?.type==='door'&&room.top===n)continue;
+ if(t==='R'){stamp('track',u,0,v+1.5);continue}
+ if(t==='r')continue;
+ if(t==='P'){const delta=x-(W>>1);stamp('station'+(1+(delta-24*Math.round(delta/24))/(W===19?6:8)),u,0,v);continue}
+  if(p===4&&'WLKD0123S'.includes(t)){
  const desk=t==='D',door='0123'.includes(t);
  aabb.min.set(u-1.5,0,v-1.5);aabb.max.set(u+1.5,desk?1.2:6,v+1.5);
  const hide=ray.intersectBox(aabb,hit)&&eye.distanceTo(hit)<cameraDistance;
@@ -510,12 +527,16 @@ function outdoor(v){
  continue
  }
 
+ for(let layer=0;layer<=(split?1:0);layer++){
+ if(split&&house&&room?.type==='door'&&room.top===n+layer*W*H)continue;
+ const height=layer*6.6;
  const radius=house?4.65:t==='T'?1.48:1.21,depth=house?3.4:radius;
  aabb.min.set(u-radius,height,v-depth);aabb.max.set(u+radius,height+(house?(p===3?24:6.5):t==='T'?9:1.61),v+depth);
  const cut=aabb.distanceToPoint(cam.position)<1.17||ray.intersectBox(aabb,hit)&&eye.distanceTo(hit)<cameraDistance;
  const top=house&&room?.type==='roof'&&room.top===n;
  const scale=top?(p===3?6/(11+Math.floor(hash(n)*4)*4):p===9?1.4:1):cut?.036:1;
- stamp(house?'H'+Math.floor(hash(n)*4):t==='T'?'T'+Math.floor(hash(n)*3):t,u,height,v,0,scale)
+ stamp(house?(layer?'upper':'H')+Math.floor(hash(n+layer*W*H)*4):t==='T'?'T'+Math.floor(hash(n)*3):t,u,height,v,0,scale)
+ }
  }
  for(const group of templates.values())for(const {mesh} of group)mesh.instanceMatrix.needsUpdate=true;
  if(Math.abs(lastX-ax)+Math.abs(lastZ-az)>=3){

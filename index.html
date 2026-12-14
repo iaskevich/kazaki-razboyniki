@@ -219,6 +219,11 @@ body:not(.hero) #world{max-height:calc(100dvh - 300px)}
 #atlas #panel button:disabled{opacity:.55}
 #cover section{max-height:calc(100% - 20px)}
 @media(max-width:760px){#topTools{column-gap:4px}#who{max-width:26vw}#topTools button{padding:7px 5px}#topTools #account{max-width:23vw;overflow:hidden;white-space:nowrap}}
+
+#stops:not([hidden]){display:flex;position:absolute;z-index:8;bottom:9%;left:50%;transform:translateX(-50%);gap:6px;align-items:center;background:#0c1934ec;border:1px solid #8ec9fd66;padding:8px;border-radius:15px;color:white;white-space:nowrap;font-size:14px}
+#stops button{font:700 clamp(11px,2vw,14px) 'Segoe UI',sans-serif;padding:8px;background:#324567;color:white;border-radius:8px;border:1px solid transparent}
+#stops button[aria-pressed=true]{color:#082b35;background:#76efcf}
+@media(max-width:580px){#stops strong{display:none}#stops button{padding:6px}#stops:not([hidden]){bottom:14%;gap:3px;padding:5px}}
 </style>
 <main><div id="launch"><span id="stamp">Лето во дворе · Сезон 1</span><header><h1><b>Казаки</b><span>-</span><i>разбойники</i></h1><div> <button id="pause" hidden>Пауза</button> <button id="home" hidden>В меню</button></div></header>
 <div id="room" hidden>
@@ -280,7 +285,7 @@ body:not(.hero) #world{max-height:calc(100dvh - 300px)}
 <button id="closeGuide">Понятно</button></dialog>
 
 <div id="bar" hidden><span id="team"></span><span id="timer"></span><span id="jail"></span><span><span id="goalName">Пароль</span> <strong id="key"></strong></span><span>Бег <span id="track"><div id="power"></div></span></span></div>
-<div id="field"><div id="cinema" hidden>Повтор · момент матча</div><div id="district" hidden></div><canvas id="world" aria-label="Трёхмерный двор" width="1140" height="660"></canvas><canvas id="mini" title="Нажми для смены масштаба" width="304" height="176" hidden></canvas><div id="state" hidden></div>
+<div id="field"><div id="stops" hidden aria-label="Станция выхода"><strong>Где выйти?</strong><button>1 · Парк</button><button>2 · Центр</button><button>3 · Речная</button></div><div id="cinema" hidden>Повтор · момент матча</div><div id="district" hidden></div><canvas id="world" aria-label="Трёхмерный двор" width="1140" height="660"></canvas><canvas id="mini" title="Нажми для смены масштаба" width="304" height="176" hidden></canvas><div id="state" hidden></div>
 <div id="ambience" hidden></div><div id="ticker"></div><div id="curtain" hidden></div><div id="compass"></div><div id="comms" aria-live="polite"></div>
 <div id="calls" hidden><form id="radio" hidden><input id="phrase" maxlength="80" placeholder="Написать команде…" autocomplete="off"><button>Отправить</button></form></div><div id="cover" hidden><section><h2 id="title"></h2><p id="summary"></p><div id="results"></div><button id="clip" hidden>Повтор</button><button id="again"></button> <button id="endExit" hidden>В меню</button></section></div></div>
 <div id="moves" hidden></div><div id="tools" hidden><button id="acta"></button><button id="actb"></button><button id="actc"></button><button id="actd"></button><button id="actuse"></button><button id="call">T · Связь</button></div><footer><span id="controls">WASD / стрелки — идти · Shift — бег · C — тихий шаг · Q/E или перетаскивание — камера · Esc — пауза</span><div id="actions"><button id="sneak" hidden>Тихий шаг</button><button id="dash">Бег</button><button id="zoom">Дальше</button></div></footer>
@@ -300,7 +305,9 @@ const original=[
 'B.HHH.TB...T..HHH.B',
 '..HHH....ff...HHH..',
 'T..B..T.....T..B..T'].join('');
-const X=n=>n%W*S+24,Y=n=>Math.floor(n/W)*S+24,cell=p=>Math.floor(p.y/S)*W+Math.floor(p.x/S),walk=n=>'.B0123UVP'.includes(map[n]||'!');
+let mall=false,stairs=new Map(),reverseStairs=new Map();
+const deckOf=n=>mall&&n>=W*H?1:0;
+const X=n=>n%W*S+24,Y=n=>Math.floor(n/W%H)*S+24,cell=p=>(p.deck||0)*W*H+Math.floor(p.y/S)*W+Math.floor(p.x/S),walk=n=>'.B0123P'.includes(map[n]||'!');
 const sizes={metro:[80,80],capital:[120,120],region:[200,200],small:[27,17],medium:[35,23],large:[45,29],classic:[19,11]};
 let W=19,H=11,base=104,map=original,floor=[],graph={},paths={},mask,spawns=[],cols=[],rows=[];
 const jpos={x:456,y:264},bg=document.createElement('canvas');
@@ -356,6 +363,7 @@ function loadPlan(plan){
  if(id===planKey&&!rules.custom&&!planKey.includes('edit'))return;
  planKey=id+(rules.custom?'edit':'');planName=name;[W,H]=sizes[name];base=Math.floor(H/2)*W+Math.floor(W/2);
  map=rules.custom?.length===W*H?rules.custom:W>=27||[4,7,9].includes(rules.place)?buildCity(W,H,plan.key):name==='classic'?original:generate(W,H,plan.key);
+ mall=map.length===2*W*H;
  c.width=W*S;c.height=H*S;
  jpos.x=c.width/2;jpos.y=c.height/2;
  spawns=[base-1,base+1,W+1,(H-1)*W-2,(H-2)*W+1];
@@ -364,12 +372,22 @@ function loadPlan(plan){
  cols=[1,Math.round(W*.26),(W-1)/2,W-1-Math.round(W*.26),W-2];
  if(H>12){for(let i=2;i<H;i+=4)rows.push(i);for(let i=3;i<W;i+=5)cols.push(i)}
  floor=[...map].map((_,i)=>i).filter(walk);graph={};paths={};
- for(const n of floor)graph[n]=[n-W,n+W,n-1,n+1].filter(m=>walk(m)&&Math.abs(X(n)-X(m))<=S);
- if(W>=80)paths=pathCache();else for(const n of floor){const q=[n],d=paths[n]=new Uint16Array(W*H);d.fill(65535);d[n]=0;for(const m of q)for(const u of graph[m])if(d[u]===65535){d[u]=d[m]+1;q.push(u)}}
+ stairs=new Map();reverseStairs=new Map();
+ const area=W*H;
+ for(const n of floor){
+ graph[n]=[n-W,n+W,n-1,n+1].filter(m=>walk(m)&&Math.abs(X(n)-X(m))<=S&&deckOf(n)===deckOf(m));
+ if(!mall)continue;
+ const dy=n<area?-W:W;
+ if(map[n+dy]!== (n<area?'U':'V'))continue;
+ const dest=n+4*dy+(n<area?area:-area);
+ if(!walk(dest))throw Error('Нет выхода с эскалатора');
+ stairs.set(n,dest);reverseStairs.set(dest,n);graph[n].push(dest)
+ }
+ if(W>=80||mall)paths=pathCache();else for(const n of floor){const q=[n],d=paths[n]=new Uint16Array(W*H);d.fill(65535);d[n]=0;for(const m of q)for(const u of graph[m])if(d[u]===65535){d[u]=d[m]+1;q.push(u)}}
  if(W>=80){
  terrain.width=bg.width=W*10;terrain.height=bg.height=H*10;mini.width=mini.height=384;shade.width=shade.height=1;
  const t=terrain.getContext('2d'),b=bg.getContext('2d');
- for(let n=0;n<map.length;n++){let x=n%W,y=Math.floor(n/W);
+ for(let n=0;n<W*H;n++){let x=n%W,y=Math.floor(n/W);
  t.fillStyle=x%8<2||y%7<2?'#697586':'#92a576';t.fillRect(x*10,y*10,10,10);
  if(x%8===0&&y%2){t.fillStyle='#fbd68c';t.fillRect(x*10+9,y*10,1,6)}
  b.fillStyle={L:'#2b4056',W:'#2b4056',K:'#2b4056',D:'#8e6849',S:'#8e6849',M:'#293957',U:'#4ffec7',V:'#ffd05c',P:'#ffcb34',R:'#21344a',r:'#21344a'}[map[n]]||({H:'#b7734c',T:'#164434',f:'#873e32',B:'#386749'})[map[n]]||t.fillStyle;b.fillRect(x*10,y*10,10,10)
@@ -405,14 +423,14 @@ function house(x,y,k){
 }
 function yard(){
  box(0,0,c.width,c.height,light)
- for(let n=0;n<map.length;n++){
+ for(let n=0;n<W*H;n++){
  let x=X(n)-24,y=Y(n)-24;
  if(walk(n)&&map[n]!='B'&&(rows.includes(n/W|0)||cols.includes(n%W))){
  box(x+4,y+4,40,40,'#e8c380');for(let d of [-W,W]){if(walk(n+d))box(x+5,y+5+Math.sign(d)*12,38,38,'#e8c380')}
  for(let d of [-1,1])if(walk(n+d))box(x+5+d*12,y+5,38,38,'#e8c380')
  }}
  for(let j=0;j<4600;j++){let x=rnd()*c.width,y=rnd()*c.height;box(x,y,2+rnd()*4,2,rnd()<.5?'#fffcac55':'#70552822')}
- for(let n=0;n<map.length;n++){let x=X(n),y=Y(n),v=map[n];
+ for(let n=0;n<W*H;n++){let x=X(n),y=Y(n),v=map[n];
  const col={L:'#2b4056',W:'#2b4056',K:'#2b4056',D:'#8e6849',S:'#8e6849',M:'#293957',U:'#4ffec7',V:'#ffd05c',P:'#ffcb34',R:'#21344a',r:'#21344a'}[v];if(col)box(x-24,y-24,48,48,col);
  if(v=='T'||v=='B')tree(x,y,v=='B')
  if(v=='f'){box(x-24,y-6,48,6,'#854a33');box(x-24,y+7,48,6,'#854a33');for(let j=-21;j<23;j+=12){box(x+j,y-13,8,30,'#945030');box(x+j,y-13,6,27,'#db8a47');box(x+j,y-13,6,4,'#ffda84')}}
@@ -421,7 +439,7 @@ function yard(){
  g.save();g.translate(jpos.x-456,jpos.y-264);box(408,242,96,44,'#c09562');box(410,244,92,40,'#5f98c2');for(let x=412;x<500;x+=10){box(x,245,6,2,cream);box(x,280,6,2,cream)}
  box(424,215,64,23,ink);label('ШТАБ',456,232,16,cream);g.restore()
 }
-const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const dist=(a,b)=>mall&&(a.deck||0)!==(b.deck||0)?Infinity:Math.hypot(a.x-b.x,a.y-b.y);
 let mode,red,player,all,cops,gang,time,secret,reveal,energy,marks,keys={},pointer,notice,clock=0;
 function setup(side,plan){
  prep(side==null?null:plan||choose());loadPlan(rules);
@@ -464,7 +482,7 @@ function paintYard(){
  }
  function ellipse(ctx,x,y,w,h){ctx.beginPath();ctx.ellipse(x,y,w,h,0,0,Math.PI*2);ctx.fill()}
  s.fillStyle='#312d61';
- for(let i=0;i<map.length;i++){
+ for(let i=0;i<W*H;i++){
  const x=X(i),y=Y(i),t=map[i];
  if(t==='H'&&map[i-1]!='H'&&map[i-W]!='H'){
  for(let j=0;j<60;j+=2)s.fillRect(x-24+j,y-24+j*.88,144,96);
@@ -478,7 +496,7 @@ function paintYard(){
  if(t==='f')for(let j=0;j<21;j++)s.fillRect(x-24+j,y+j*.9,48,5);
  }
  a.save();a.globalAlpha=.32;a.filter='blur(3px)';a.drawImage(shade,0,0);a.restore();
- for(let i=0;i<map.length;i++){
+ for(let i=0;i<W*H;i++){
  const x=X(i),y=Y(i);if('BT'.includes(map[i])){
  a.fillStyle='#21253545';ellipse(a,x,y,map[i]=='T'?17:26,map[i]=='T'?15:23)}
  }
@@ -492,10 +510,11 @@ function paintYard(){
 
 function inShade(p){return map[cell(p)]==='B'||((W>=80||rules.public)?map[cell(p)-1]==='H':mask[4*(Math.floor(p.x)+c.width*Math.floor(p.y))+3]>120)}
 function clearView(a,b){
+ if(mall&&a.deck!==b.deck&&dist(a,b)===Infinity)return false;
  const steps=Math.ceil(dist(a,b)/6);
  for(let j=1;j<steps;j++){
  const x=a.x+(b.x-a.x)*j/steps,y=a.y+(b.y-a.y)*j/steps,n=cell({x,y});
- if('HLWKMRr'.includes(map[n]||'!')||(map[n]==='T'&&Math.hypot(X(n)-x,Y(n)-y)<10))return false
+ if('HLWKMRrUV'.includes(map[n]||'!')||(map[n]==='T'&&Math.hypot(X(n)-x,Y(n)-y)<10))return false
  }
  return true
 }
@@ -541,7 +560,7 @@ bindSurface(view);
 
 function move(p,x,y,s){
  let len=Math.hypot(x,y);if(!len)return;
- function ok(x,y){return x>=12&&x<=c.width-12&&y>=14&&y<=c.height-12&&[-10,10].every(i=>[-10,10].every(j=>walk(cell({x:x+i,y:y+j}))))}
+ function ok(x,y){return x>=12&&x<=c.width-12&&y>=14&&y<=c.height-12&&[-10,10].every(i=>[-10,10].every(j=>walk(cell({x:x+i,y:y+j,deck:p.deck}))))}
  if(ok(p.x+x*s/len,p.y))p.x+=x*s/len;if(ok(p.x,p.y+y*s/len))p.y+=y*s/len;
  if(x)p.dir=Math.sign(x);p.step+=s*.18
 }

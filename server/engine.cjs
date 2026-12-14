@@ -14,7 +14,9 @@ const original=[
 'B.HHH.TB...T..HHH.B',
 '..HHH....ff...HHH..',
 'T..B..T.....T..B..T'].join('');
-const X=n=>n%W*S+24,Y=n=>Math.floor(n/W)*S+24,cell=p=>Math.floor(p.y/S)*W+Math.floor(p.x/S),walk=n=>'.B0123UVP'.includes(map[n]||'!');
+let mall=false,stairs=new Map(),reverseStairs=new Map();
+const deckOf=n=>mall&&n>=W*H?1:0;
+const X=n=>n%W*S+24,Y=n=>Math.floor(n/W%H)*S+24,cell=p=>(p.deck||0)*W*H+Math.floor(p.y/S)*W+Math.floor(p.x/S),walk=n=>'.B0123P'.includes(map[n]||'!');
 const sizes={metro:[80,80],capital:[120,120],region:[200,200],small:[27,17],medium:[35,23],large:[45,29],classic:[19,11]};
 let W=19,H=11,base=104,map=original,floor=[],graph={},paths={},mask,spawns=[],cols=[],rows=[];
 const jpos={x:456,y:264};
@@ -70,6 +72,7 @@ function loadPlan(plan){
  if(id===planKey&&!rules.custom&&!planKey.includes('edit'))return;
  planKey=id+(rules.custom?'edit':'');planName=name;[W,H]=sizes[name];base=Math.floor(H/2)*W+Math.floor(W/2);
  map=rules.custom?.length===W*H?rules.custom:W>=27||[4,7,9].includes(rules.place)?buildCity(W,H,plan.key):name==='classic'?original:generate(W,H,plan.key);
+ mall=map.length===2*W*H;
  c.width=W*S;c.height=H*S;
  jpos.x=c.width/2;jpos.y=c.height/2;
  spawns=[base-1,base+1,W+1,(H-1)*W-2,(H-2)*W+1];
@@ -78,26 +81,37 @@ function loadPlan(plan){
  cols=[1,Math.round(W*.26),(W-1)/2,W-1-Math.round(W*.26),W-2];
  if(H>12){for(let i=2;i<H;i+=4)rows.push(i);for(let i=3;i<W;i+=5)cols.push(i)}
  floor=[...map].map((_,i)=>i).filter(walk);graph={};paths={};
- for(const n of floor)graph[n]=[n-W,n+W,n-1,n+1].filter(m=>walk(m)&&Math.abs(X(n)-X(m))<=S);
- if(W>=80)paths=pathCache();else for(const n of floor){const q=[n],d=paths[n]=new Uint16Array(W*H);d.fill(65535);d[n]=0;for(const m of q)for(const u of graph[m])if(d[u]===65535){d[u]=d[m]+1;q.push(u)}}
+ stairs=new Map();reverseStairs=new Map();
+ const area=W*H;
+ for(const n of floor){
+ graph[n]=[n-W,n+W,n-1,n+1].filter(m=>walk(m)&&Math.abs(X(n)-X(m))<=S&&deckOf(n)===deckOf(m));
+ if(!mall)continue;
+ const dy=n<area?-W:W;
+ if(map[n+dy]!== (n<area?'U':'V'))continue;
+ const dest=n+4*dy+(n<area?area:-area);
+ if(!walk(dest))throw Error('Нет выхода с эскалатора');
+ stairs.set(n,dest);reverseStairs.set(dest,n);graph[n].push(dest)
+ }
+ if(W>=80||mall)paths=pathCache();else for(const n of floor){const q=[n],d=paths[n]=new Uint16Array(W*H);d.fill(65535);d[n]=0;for(const m of q)for(const u of graph[m])if(d[u]===65535){d[u]=d[m]+1;q.push(u)}}
 
 }
 let seed=100;function rnd(){seed=seed*16807%2147483647;return seed/2147483647}
-const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const dist=(a,b)=>mall&&(a.deck||0)!==(b.deck||0)?Infinity:Math.hypot(a.x-b.x,a.y-b.y);
 let mode,red,player,all,cops,gang,time,secret,reveal,energy,marks,keys={},pointer,notice,clock=0;
 function inShade(p){return map[cell(p)]==='B'||((W>=80||rules.public)?map[cell(p)-1]==='H':mask[4*(Math.floor(p.x)+c.width*Math.floor(p.y))+3]>120)}
 function clearView(a,b){
+ if(mall&&a.deck!==b.deck&&dist(a,b)===Infinity)return false;
  const steps=Math.ceil(dist(a,b)/6);
  for(let j=1;j<steps;j++){
  const x=a.x+(b.x-a.x)*j/steps,y=a.y+(b.y-a.y)*j/steps,n=cell({x,y});
- if('HLWKMRr'.includes(map[n]||'!')||(map[n]==='T'&&Math.hypot(X(n)-x,Y(n)-y)<10))return false
+ if('HLWKMRrUV'.includes(map[n]||'!')||(map[n]==='T'&&Math.hypot(X(n)-x,Y(n)-y)<10))return false
  }
  return true
 }
 
 function move(p,x,y,s){
  let len=Math.hypot(x,y);if(!len)return;
- function ok(x,y){return x>=12&&x<=c.width-12&&y>=14&&y<=c.height-12&&[-10,10].every(i=>[-10,10].every(j=>walk(cell({x:x+i,y:y+j}))))}
+ function ok(x,y){return x>=12&&x<=c.width-12&&y>=14&&y<=c.height-12&&[-10,10].every(i=>[-10,10].every(j=>walk(cell({x:x+i,y:y+j,deck:p.deck}))))}
  if(ok(p.x+x*s/len,p.y))p.x+=x*s/len;if(ok(p.x,p.y+y*s/len))p.y+=y*s/len;
  if(x)p.dir=Math.sign(x);p.step+=s*.18
 }
@@ -158,18 +172,27 @@ function buildCity(w,h,key){
  return a.join('')
  }
  if(p===7){
- // The upper gallery is six metres above the atrium. Paired moving stairs link both landings.
- for(let x=0;x<w;x++){
- const lane=((x-mx+1)%12+12)%12;
- for(let y=my-4;y<=my-2;y++)a[y*w+x]=lane===0?'U':lane===1?'V':'M'
+ // Both decks share structural bays and open wells. Each cell has its own node on each deck.
+ const centers=[];
+ for(let mid=my-3-14*Math.floor((my-5)/14);mid<=h-3;mid+=14){
+ centers.push(mid);
+ for(let x=mx-1-12*Math.floor((mx-1)/12);x+1<w;x+=12){
+ if(x<1||x+2>=w)continue;
+ for(let j=-1;j<=1;j++){
+ const n=(mid+j)*w+x;
+ a[n]='U';a[n+1]='V';a[n+2]='M'
  }
- for(const s of [-1,1])for(let y=s<0?my-8:my+3;y>=0&&y<h-2;y+=s*6){
- for(let x=1;x<w-3;x+=5){
- if(rand()<.12){a[y*w+x+1]='T';continue}
- for(let j=0;j<2;j++)for(let i=0;i<3;i++)a[(y+j)*w+x+i]='H'
- if(x+4<w&&rand()<.7)a[(y+1)*w+x+4]='T'
  }}
- return a.join('')
+ for(let y=0;y<h-1;){
+ if(centers.some(m=>y<=m+3&&y+1>=m-2)){y++;continue}
+ for(let x=1;x+3<w;x+=5){
+ if(x>1&&rand()<.12){a[y*w+x+1]='T';continue}
+ for(let j=0;j<2;j++)for(let i=0;i<3;i++)a[(y+j)*w+x+i]='H';
+ if(x+4<w&&rand()<.65)a[(y+1)*w+x+4]='T'
+ }
+ y+=4
+ }
+ return a.join('').repeat(2)
  }
  const [sx,sy]=[[8,7],[9,8],[9,9],[6,7],[5,5],[7,8],[8,6],[6,7],[8,9],[5,8]][p];
  const put=(x,y,t)=>{
@@ -226,18 +249,47 @@ function board(p,o){
  p.charge=p.progress=p.jump=p.slide=0;p.trip={origin:o.origin,y:o.y,leg:o.leg,to:o.to};p.dashing=p.ride=p.prop=false;
  passenger(p)
 }
+function chooseStation(p,key){
+ const r=p.trip,t=railway(round.transit,r.origin);
+ const idx=['a','b','c'].indexOf(key);
+ if(key==='use'&&t.open)return alight(p,t.from);
+ if(idx<0)return;
+ const goal=r.origin+(idx-1)*(W===19?6:8);
+ if(goal===t.from&&t.open)return alight(p,goal);
+ let arrival=t.leg+1;
+ while(railway(arrival*9,r.origin).from!==goal)arrival++;
+ r.to=goal;r.leg=arrival-1
+}
+function alight(p,stop){
+ warp(p,point(p.trip.y*W+stop));p.trip=null;p.interact=.45
+}
 function passenger(p){
  const r=p.trip,t=railway(round.transit,r.origin);
- if(t.leg!==r.leg){
- warp(p,point(r.y*W+r.to));p.trip=null;p.interact=.35;return
- }
+ if(t.leg>r.leg)return alight(p,r.to);
  p.x=(t.x+.5)*48+(p.id%5-2)*19;p.y=(r.y-1)*48+(p.id<5?10:-10);
  p.next=p.trail=r.y*W+r.to;p.moving=false
+}
+function takeStairs(p,n){
+ const end=stairs.get(n);
+ if(end==null)return;
+ p.lift={start:n,end,t:0};p.dashing=p.ride=p.prop=false;
+ p.jump=p.slide=p.charge=p.progress=0;
+ p.x=X(n);p.y=Y(n);p.next=p.trail=end
+}
+function climb(p,dt){
+ const r=p.lift;
+ r.t=Math.min(1,r.t+dt/2);
+ p.y=Y(r.start)+(Y(r.end)-Y(r.start))*r.t;
+ p.moving=false;
+ if(r.t===1){
+ const aim=p.aim;
+ warp(p,point(r.end));p.lift=null;p.aim=aim;p.interact=.1
+ }
 }
 function stationName(x){return ['Парк','Центр','Речная'][1+Math.round((x-(W>>1)-24*Math.round((x-(W>>1))/24))/(W===19?6:8))]}
 function travelText(p){
  if(p.caught)return '';
- if(p.trip)return 'До «'+stationName(p.trip.to)+'» · '+Math.ceil((p.trip.leg+1)*9-round.transit)+' с';
+ if(p.trip)return 'Выход · '+stationName(p.trip.to)+' · '+Math.ceil((p.trip.leg+1)*9-round.transit)+' с';
  const o=platform(p);
  if(o){
  if(o.ready)return 'F · Поезд до «'+stationName(o.to)+'» · '+Math.ceil(5-o.phase)+' с';
@@ -245,7 +297,7 @@ function travelText(p){
  while(railway(leg*9,o.origin).from!==o.stop)leg++;
  return '«'+stationName(o.stop)+'» · поезд через '+Math.ceil(leg*9-round.transit)+' с'
  }
- if(rules.place===7&&!rules.custom)return 'UV'.includes(map[cell(p)]||'!')?'Эскалатор':p.y<((H>>1)-4)*48?'2 этаж':'1 этаж';
+ if(mall)return p.lift?(p.deck?'Спуск на 1 этаж':'Подъём на 2 этаж'):p.deck?'2 этаж':'1 этаж';
  return ''
 }
 function pathCache(){
@@ -253,8 +305,9 @@ function pathCache(){
  return new Proxy({}, {get(_,key){
  const n=Number(key);if(!graph[n])return {};
  if(cache.has(n))return cache.get(n);
- const d=new Uint16Array(W*H),queue=new Uint32Array(W*H);d.fill(65535);d[n]=0;queue[0]=n;
- for(let i=0,j=1;i<j;i++){const m=queue[i];for(const u of graph[m])if(d[u]===65535){d[u]=d[m]+1;queue[j++]=u}}
+ const d=new Uint16Array(map.length),queue=new Uint32Array(map.length);d.fill(65535);d[n]=0;queue[0]=n;
+ for(let i=0,j=1;i<j;i++){const m=queue[i];for(const u of graph[m])if(d[u]===65535&&deckOf(u)===deckOf(m)){d[u]=d[m]+1;queue[j++]=u}
+ const from=reverseStairs.get(m);if(from!=null&&d[from]===65535){d[from]=d[m]+1;queue[j++]=from}}
  if(cache.size>=48)cache.delete(cache.keys().next().value);cache.set(n,d);return d
  }})
 }
@@ -339,14 +392,14 @@ function events(dt){
  }
  if(time<60&&rules.kind!=='hide'&&!objective()){
  round.zone=Math.max(170,Math.hypot(c.width,c.height)*.53*time/60);
- for(const p of all)if(!p.caught&&!p.trip&&dist(p,jpos)>round.zone){if(p.inside>=0)exitPlace(p);const k=.84*round.zone/dist(p,jpos);warp(p,point(nearestFree(jpos.x+(p.x-jpos.x)*k,jpos.y+(p.y-jpos.y)*k)))}
+ for(const p of all)if(!p.caught&&!p.trip&&!p.lift&&Math.hypot(p.x-jpos.x,p.y-jpos.y)>round.zone){if(p.inside>=0)exitPlace(p);const k=.84*round.zone/Math.hypot(p.x-jpos.x,p.y-jpos.y);warp(p,point(nearestFree(jpos.x+(p.x-jpos.x)*k,jpos.y+(p.y-jpos.y)*k,[],p.deck)))}
  }
 }
 function vote(p,id){
  if(p.r&&round.ballot&&gang.some(a=>a.id===id)&&id!==p.id)round.votes[p.id]=id
 }
 
-const point=n=>({x:X(n),y:Y(n),n});
+const point=n=>({x:X(n),y:Y(n),n,deck:deckOf(n)});
 let rules={kind:'classic',diff:1,place:0,weather:0},round,objects=[],effects=[],command='',coolNotice=0,uid=0,elapsed=0,vision=false;
 function choose(){
  const size=$('size').value;
@@ -357,9 +410,9 @@ function prep(plan){
  if(!Object.hasOwn(modes,rules.kind))rules.kind='classic';
  radioLines=[];$('comms').textContent=$('compass').textContent=$('phrase').value='';elapsed=0;command='';vision=false;effects=[];objects=[];uid=0;lastStep=0;lastBeat=0;
 }
-function nearestFree(x,y,used=[]){
+function nearestFree(x,y,used=[],deck=0){
  let best=-1,score=Infinity;
- for(const n of floor){const d=(X(n)-x)**2+(Y(n)-y)**2;if(d<score&&!used.includes(n)&&!('UVP0123'.includes(map[n]))){best=n;score=d}}
+ for(const n of floor){if(mall&&(deckOf(n)!==deck||stairs.has(n)||reverseStairs.has(n)))continue;const d=(X(n)-x)**2+(Y(n)-y)**2;if(d<score&&!used.includes(n)&&!('UVP0123'.includes(map[n]))){best=n;score=d}}
  return best
 }
 function populate(side){
@@ -372,13 +425,15 @@ function populate(side){
  round={transit:0,total:total+wait,wait,black:0,power:0,dark:kind==='night',sent:0,alarm:null,report:'',reportTime:0};
  time=round.total;marks=[];const w=c.width,h=c.height;
  function put(type,x,y,group=0){
- const n=nearestFree(x*w,y*h,used);used.push(n);let obj={...point(n),type,group,id:objects.length};objects.push(obj);return obj
+ const upstairs=['key','gem'].includes(type)?objects.length===1:type==='power'||(y>.65&&type!=='tunnel');
+ const deck=mall&&upstairs?1:0;
+ const n=nearestFree(x*w,y*h,used,deck);used.push(n);let obj={...point(n),type,group,id:objects.length};objects.push(obj);return obj
  }
  for(let i=0;i<5;i++){
  const blue=blueIds[i],r=redIds[i],n=nearestFree(jpos.x+[-48,48,0,-48,48][i],jpos.y+[0,0,-48,48,48][i],used);
  slots[blue]=n;used.push(n);
  const pos=[[.06,.08],[.94,.91],[.07,.92],[.93,.07],[.5,.08]][i];
- slots[r]=nearestFree(w*pos[0],h*pos[1],used);used.push(slots[r])
+ slots[r]=nearestFree(w*pos[0],h*pos[1],used,mall?i%2:0);used.push(slots[r])
  }
  if(kind==='heist'||kind==='vault'||kind==='escape'){
  for(const [x,y] of [[.28,.25],[.73,.28],[.56,.73]])put(['vault','heist'].includes(kind)?'gem':'key',x,y);
@@ -392,9 +447,9 @@ function populate(side){
  for(let i=0;i<W/3;i++)put(i%2?'bin':'closet',.08+rnd()*.84,.1+rnd()*.82);
  for(let i=0;i<map.length;i++)if(map[i]==='H'&&map[i-1]!=='H'&&map[i-W]!=='H'){
  const a=i+1+W*2,b=i+1-W;
- const door=[a,b].find(j=>walk(j)&&!used.includes(j));if(!door)continue;
+ const door=[a,b].find(j=>walk(j)&&deckOf(j)===deckOf(i)&&!used.includes(j)&&!stairs.has(j)&&!reverseStairs.has(j));if(!door)continue;
  used.push(door);objects.push({...point(door),type:'door',id:objects.length,hx:X(i)+48,hy:Y(i)+24,top:i});
- const rail=[i-1,i+3,i+W-1,i+W+3].find(j=>walk(j)&&!used.includes(j));
+ const rail=[i-1,i+3,i+W-1,i+W+3].find(j=>walk(j)&&deckOf(j)===deckOf(i)&&!used.includes(j)&&!stairs.has(j)&&!reverseStairs.has(j));
  if(rail!=null&&rules.place!==7){used.push(rail);objects.push({...point(rail),type:'roof',id:objects.length,hx:X(i)+48,hy:Y(i)+24,top:i})}
  }
  const names=['Яша','Луч','Зоя','Макс','Тень','Тим','Саша','Яна','Ника','Лёва'];
@@ -406,7 +461,7 @@ function populate(side){
  });
  startExtra();regroup();player=all[net&&side!=null?net.id:side?2:0];red=player.r;spawns=slots;energy=1;
  yaw=player.y<jpos.y&&red?Math.PI:0;
- $('hint').textContent=({4:'Входи в классы через открытые двери. ',7:'Ступи на эскалатор для перехода между этажами. ',9:'Подойди к жёлтой метке на платформе и нажми F, когда поезд остановится. '}[rules.place]||'')+modes[kind][1];
+ $('hint').textContent=({4:'Входи в классы через открытые двери. ',7:'Подойди к эскалатору и нажми F или шагни вперёд. ',9:'Подойди к жёлтой метке на платформе и нажми F, когда поезд остановится. Выбери выход кнопкой или клавишами 1–3. '}[rules.place]||'')+modes[kind][1];
  $('results').replaceChildren();$('again').disabled=false;$('endExit').hidden=true;
 }
 function regroup(){cops=all.filter(a=>!a.r);gang=all.filter(a=>a.r)}
@@ -416,13 +471,13 @@ const flashOn=p=>p.flash>0;
 const dark=()=>round?.dark||round?.black>0;
 function tell(text){round.report=text;round.reportTime=2.7}
 function effect(type,p,dur,r=0,txt='',team=null){
- effects.push({x:p.x,y:p.y,id:uid++,type,life:dur,dur,r,txt,team});if(effects.length>22)effects.shift()
+ effects.push({deck:p.deck||0,x:p.x,y:p.y,id:uid++,type,life:dur,dur,r,txt,team});if(effects.length>22)effects.shift()
 }
 function heard(p){
  return effects.some(e=>e.type==='smoke'&&dist(p,e)<e.r)
 }
 function canSee(p,a){
- if(p.trip||a.trip)return false;
+ if(p.trip||a.trip||p.lift||a.lift)return false;
  if(p.caught||p.safe>0||p.x<0||round.wait>0)return false;
  const d=dist(p,a),fog=round.event==='Туман'||rules.weather===2?.67:1;
  if(p.inside>=0&&!p.roof)return false;if(p.prop)return d<36;
@@ -434,14 +489,16 @@ function canSee(p,a){
  return d<(p.hidden?44:p.noise>0?340:dark()?108:inShade(p)?151:285)*bonus*fog
 }
 function spot(p){
+ if(mall&&p!==player&&p.deck!==player.deck)return false;
  if(mode==='city')return p.x>=0;
  if(!activeGame()||p===player||p.r===player.r||p.caught)return true;
  if(p.x<0||round.wait>0)return false;if(p.prop&&dist(p,player)<300)return true;
  return player.r?dist(player,p)<(dark()?245:395)||p.flash>0||p.emote>0&&!p.privateCall:cops.some(a=>canSee(p,a))
 }
 function context(p){
- if(p.trip)return null;
+ if(p.lift||p.trip)return null;
  if(p.inside>=0)return {type:'out'};
+ if(stairs.has(cell(p)))return {type:'stairs'};
  const train=platform(p);if(train?.ready)return train;
  const by=objects.filter(o=>dist(o,p)<48&&!['bank','exit','gem','key'].includes(o.type)).sort((a,b)=>dist(a,p)-dist(b,p))[0];
  if(by)return by;
@@ -449,9 +506,9 @@ function context(p){
  for(const step of [1,-1,W,-W])if(map[n+step]==='f'&&walk(n+2*step)&&dist(p,point(n+step))<66&&Math.abs(X(n+step)-p.x)<65&&Math.abs(X(n+2*step)-p.x)<130)return {...point(n+2*step),type:'vault'};
  return null
 }
-const verbs={train:'Сесть в поезд',out:'Выйти',door:'Войти',roof:'Наверх',power:'Щиток',bin:'В бак',closet:'В шкаф',vault:'Перелезть',tunnel:'В тоннель'};
+const verbs={stairs:'Эскалатор',train:'Сесть в поезд',out:'Выйти',door:'Войти',roof:'Наверх',power:'Щиток',bin:'В бак',closet:'В шкаф',vault:'Перелезть',tunnel:'В тоннель'};
 function warp(p,o){
- p.x=o.x;p.y=o.y;p.next=p.trail=cell(p);p.aim=p.next;p.cover=0;p.hidden=false;p.interact=.85
+ p.x=o.x;p.y=o.y;p.deck=o.deck||0;p.next=p.trail=cell(p);p.aim=p.next;p.cover=0;p.hidden=false;p.interact=.85
 }
 function exitPlace(p){
  const obj=objects[p.inside];if(obj)warp(p,obj);p.inside=-1;p.roof=false;p.locked=0
@@ -459,6 +516,7 @@ function exitPlace(p){
 function use(p,o){
  if(!o||p.interact>0||p.caught)return;
  p.interact=.75;
+ if(o.type==='stairs')return takeStairs(p,cell(p));
  if(o.type==='train')return board(p,o);
  if(o.type==='out')return exitPlace(p);
  if(o.type==='vault'){warp(p,o);p.jump=.45;p.noise=1;return}
@@ -478,7 +536,8 @@ function use(p,o){
 }
 const skills=[['Фонарик','Следы','Свисток','Бинокль'],['Дым','Ложный след','Камешек','Камуфляж']];
 function action(p,key){
- if(!p||p.trip||p.caught||round.wait>0&&!p.r)return;
+ if(!p||p.lift||p.caught||round.wait>0&&!p.r)return;
+ if(p.trip)return chooseStation(p,key);
  if(['jump','slide','ride','dance','class'].includes(key))return stunt(p,key);
  if(key==='use')return use(p,context(p));
  if(p.inside>=0&&!p.roof)return;
@@ -496,7 +555,7 @@ function action(p,key){
  let cur=n;for(let j=0;j<4;j++){const to=graph[cur].slice().sort((a,b)=>paths[n][b]-paths[n][a])[0];marks.push({n:cur,t:time,angle:Math.atan2(Y(to)-Y(cur),X(to)-X(cur))});cur=to}
  effect('decoy',point(cur),5,25)
  }}
- if(idx===2){const n=nearestFree(p.x+Math.sin(p.face)*215,p.y+Math.cos(p.face)*215);effect('stone',point(n),4,75,'Шорох')}
+ if(idx===2){const n=nearestFree(p.x+Math.sin(p.face)*215,p.y+Math.cos(p.face)*215,[],p.deck);effect('stone',point(n),4,75,'Шорох')}
  if(idx===3){p.camo=7;p.noise=0}
  }
 }
@@ -519,16 +578,9 @@ function shiftRoom(p,a,dt){
 }
 function driveHuman(p,a,dt){
  p.face=Number.isFinite(a.face)?a.face:p.face;
- const lane=map[cell(p)];
- if(lane==='U'||lane==='V'){
- const dir=lane==='U'?-1:1;
- if(!p.stairs)p.stairs=p.y<((H>>1)-2.5)*48?1:-1;
- const speed=p.stairs===dir?96:72;
- p.x+=(X(cell(p))-p.x)*Math.min(1,dt*9);
- move(p,0,p.stairs,dt*speed);p.next=cell(p);return
- }
- p.stairs=0;
- if(p.inside>=0){shiftRoom(p,a,dt);return}
+ const n=cell(p);
+ if(stairs.has(n)&&a.y*(p.deck?1:-1)>.25&&Math.abs(p.y-Y(n))<18)return takeStairs(p,n);
+  if(p.inside>=0){shiftRoom(p,a,dt);return}
  p.sneak=a.sneak&&!a.sprint;
  p.dashing=!!(a.sprint&&p.energy>.025&&(a.x||a.y));p.energy=Math.max(0,Math.min(1,p.energy+dt*(p.dashing?-.31:.115)));
  if(p.slide&&!a.x&&!a.y)a={...a,x:Math.sin(p.face),y:Math.cos(p.face)};
@@ -536,7 +588,7 @@ function driveHuman(p,a,dt){
  move(p,a.x,a.y,dt*pace*(p.dashing?(p.carry>=0?175:212):p.sneak?68:133));p.next=cell(p)
 }
 
-function targetCell(p){if(p.trip)return p.next;return p.inside>=0?objects[p.inside].n:cell(p)}
+function targetCell(p){if(p.trip||p.lift)return p.next;return p.inside>=0?objects[p.inside].n:cell(p)}
 function hunt(p,dt){
  const n=cell(p),d=rules.diff,pro=d===2;
  if(!walk(n)){exitPlace(p);return}
@@ -566,11 +618,11 @@ function hunt(p,dt){
  if(target){
  aim=targetCell(target);
  if(pro&&p.id%2&&near>125){
- const intercept=target.carry>=0?goal?.n:nearestFree(target.x+115*Math.sin(target.face),target.y+115*Math.cos(target.face));
+ const intercept=target.carry>=0?goal?.n:nearestFree(target.x+115*Math.sin(target.face),target.y+115*Math.cos(target.face),[],target.deck);
  if(walk(intercept))aim=intercept
  }
  }else if(distraction)aim=cell(distraction);
- else if(order&&dist(order,p)>42)aim=nearestFree(order.x,order.y);
+ else if(order&&dist(order,p)>42)aim=nearestFree(order.x,order.y,[],order.deck);
  else if(round.black>0&&p.id===1){
  const sw=objects.find(o=>o.type==='power');aim=sw.n;if(n===aim)use(p,sw)
  }else if(d>0&&alerted&&n!==alerted.last&&paths[n][alerted.last]<13)aim=alerted.last;
@@ -581,7 +633,7 @@ function hunt(p,dt){
  }else{
  const saving=gang.some(a=>a.caught)&&rules.kind!=='hide'&&p.carry<0;
  if(near&&near<82&&!p.cd[0]&&d>0&&Math.random()<.25)action(p,'a');
- if(order&&!near&&dist(order,p)>42)aim=nearestFree(order.x,order.y);
+ if(order&&!near&&dist(order,p)>42)aim=nearestFree(order.x,order.y,[],order.deck);
  else if(saving&&(p.id%2===0||gang.filter(a=>!a.caught).length<3))aim=base;
  else if(objective()){
  if(p.carry>=0||rules.kind==='escape'&&!loot.length)aim=goal.n;
@@ -597,16 +649,17 @@ function hunt(p,dt){
  if(train?.ready&&paths[aim][train.y*W+train.to]+5<paths[aim][n]&&!near){board(p,train);return}
  const sorted=opts.map(m=>[m,weight(m)]).sort((a,b)=>b[1]-a[1]);
  p.old=n;p.next=sorted[0][0];p.aim=aim;
+ if(deckOf(p.next)!==p.deck)return takeStairs(p,n);
  move(p,X(p.next)-p.x,Y(p.next)-p.y,Math.min(dt*speed,44))
 }
 function capture(a,p){
- if(a.carry>=0){const o=objects[a.carry];Object.assign(o,point(nearestFree(a.x,a.y,objects.filter(x=>x.type==='bank').map(x=>x.n))),{taken:false});a.carry=-1}
+ if(a.carry>=0){const o=objects[a.carry];Object.assign(o,point(nearestFree(a.x,a.y,objects.filter(x=>x.type==='bank').map(x=>x.n),a.deck)),{taken:false});a.carry=-1}
  a.charge=a.progress=0;p.caps++;p.score+=120;a.hidden=false;a.camo=0;a.cover=0;
  effect('pulse',a,1.3,46);tell(p.name+' ловит '+a.name);
  if(rules.kind==='virus'){
  a.r=false;a.next=cell(a);a.cd=[0,0,0,0];a.flash=0;a.safe=1;regroup();
  }else{
- a.caught=true;a.x=jpos.x+(redIds.indexOf(a.id)-2)*17;a.y=jpos.y+5;
+ a.caught=true;a.deck=0;a.x=jpos.x+(redIds.indexOf(a.id)-2)*17;a.y=jpos.y+5;
  if(a===player&&!net&&rules.kind!=='mole'){player=gang.find(b=>!b.caught)||a;
  for(const k of ['name','look','tint','boost','jobs','caps','saves','score'])[a[k],player[k]]=[player[k],a[k]];
  if(player!==a)tell('Тебя поймали · играешь за другого разбойника');yaw=player.y<jpos.y?Math.PI:0;pointer=null}
@@ -621,13 +674,14 @@ function tick(dt){
  if(round.alarm&&(round.alarm.life-=dt)<=0)round.alarm=null;
  if(rules.diff===2&&Math.floor(elapsed/20)!==Math.floor((elapsed-dt)/20)){
  const a=gang.find(p=>!p.caught&&p.hidden);
- if(a){round.alarm={n:nearestFree(a.x+60,a.y+60),life:5};tell('Поисковая группа проверяет укрытия')}
+ if(a){round.alarm={n:nearestFree(a.x+60,a.y+60,[],a.deck),life:5};tell('Поисковая группа проверяет укрытия')}
  }
  for(const p of all){
  for(const k of ['scan','safe','scope','flash','camo','noise','interact','jump','emote','memory','locked'])p[k]=Math.max(0,(p[k]||0)-dt);
  p.cd=p.cd.map(t=>Math.max(0,t-dt));
  if(p.caught||(!p.r&&round.wait>0))continue;
  if(p.trip){passenger(p);continue}
+ if(p.lift){climb(p,dt);continue}
  if(p.inside>=0&&p.locked<=0)exitPlace(p);
  let x=p.x,y=p.y;
  const member=net&&members.get(p.id);
@@ -679,8 +733,8 @@ function tick(dt){
  }
  }
  for(const a of [...gang]){
- if(a.trip||a.caught||a.safe>0||a.inside>=0)continue;
- const p=cops.find(b=>!b.trip&&b.inside<0&&dist(a,b)<27&&clearView(a,b));
+ if(a.lift||a.trip||a.caught||a.safe>0||a.inside>=0)continue;
+ const p=cops.find(b=>!b.lift&&!b.trip&&b.inside<0&&dist(a,b)<27&&clearView(a,b));
  if(p)capture(a,p)
  }
  if(gang.some(a=>a.caught)&&!objective()&&!['hide','prop','solo9'].includes(rules.kind))reveal+=dt;
@@ -697,7 +751,7 @@ function networkFrame(t){
  for(const [id,m] of members)if(m.conn){
  const viewer=all[id];
  const actors=all.map(p=>{
- const full=p.r===viewer.r||p.caught||round.wait<=0&&p.prop&&dist(p,viewer)<300||round.wait<=0&&(viewer.r?(dist(p,viewer)<(dark()?245:395)||p.flash>0):cops.some(a=>canSee(p,a)));
+ const full=p.r===viewer.r||p.caught||(!mall||p.deck===viewer.deck)&&(round.wait<=0&&p.prop&&dist(p,viewer)<300||round.wait<=0&&(viewer.r?(dist(p,viewer)<(dark()?245:395)||p.flash>0):cops.some(a=>canSee(p,a))));
  if(!full)return {id:p.id,r:p.r,x:-999,y:-999,name:p.name,score:p.score,safe:0,caught:false};
  const {next,aim,old,trail,last,memory,spy,...rest}=p;if(p.id===id)rest.spy=spy;
  if(p.privateCall&&viewer.r!==p.r){rest.emote=0;rest.emotion=''}
