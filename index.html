@@ -224,6 +224,11 @@ body:not(.hero) #world{max-height:calc(100dvh - 300px)}
 #stops button{font:700 clamp(11px,2vw,14px) 'Segoe UI',sans-serif;padding:8px;background:#324567;color:white;border-radius:8px;border:1px solid transparent}
 #stops button[aria-pressed=true]{color:#082b35;background:#76efcf}
 @media(max-width:580px){#stops strong{display:none}#stops button{padding:6px}#stops:not([hidden]){bottom:14%;gap:3px;padding:5px}}
+#stops.network:not([hidden]){display:grid;grid-template-columns:repeat(3,1fr);bottom:5%;gap:4px}
+#stops.network strong{grid-column:1/-1;text-align:center}
+#stops.network button{font-size:clamp(10px,1.3vw,13px);padding:6px}
+@media(max-width:550px){#stops.network:not([hidden]){width:94%;bottom:6%;white-space:normal}#stops.network button{padding:3px}}
+#mini.cityPlan{width:auto;height:91%;max-width:93%;left:50%;top:50%;right:auto;transform:translate(-50%,-50%);z-index:12;box-shadow:0 10px 60px #050b20cc;opacity:1;border-radius:14px;border-color:#67849e}
 </style>
 <main><div id="launch"><span id="stamp">Лето во дворе · Сезон 1</span><header><h1><b>Казаки</b><span>-</span><i>разбойники</i></h1><div> <button id="pause" hidden>Пауза</button> <button id="home" hidden>В меню</button></div></header>
 <div id="room" hidden>
@@ -235,11 +240,11 @@ body:not(.hero) #world{max-height:calc(100dvh - 300px)}
 <div id="roomSetup"></div><div id="messages" aria-live="polite"></div><form id="chat"><input id="msg" autocomplete="off" maxlength="100" placeholder="Написать друзьям…"><button>Отправить</button></form><button id="leave">Выйти из комнаты</button></div>
 <div id="config">
 <div class="picks"><label>Режим<select id="kind"><option value="heist">Ограбление</option><option value="night">Ночная охота</option><option value="escape">Побег</option><option value="virus">Заражение</option><option value="hide">Прятки</option><option value="classic">Классика</option><option value="prop">Маскировка</option><option value="solo9">Один против 9</option><option value="mole">Предатель</option><option value="vault">Большое дело</option></select></label>
-<label>Карты<select id="size"><option value="small">Район · 27 × 17</option><option value="medium" selected>Квартал · 35 × 23</option><option value="large">Город · 45 × 29</option><option value="metro">Округ · 80×80</option><option value="capital">Столица · 120×120</option><option value="region">Область · 200×200</option><option value="classic">Двор · 19 × 11</option></select></label>
+<label>Карты<select id="size"><option value="small">Район · 27 × 17</option><option value="medium" selected>Квартал · 35 × 23</option><option value="large">Город · 45 × 29</option><option value="metro">Округ · 80×80</option><option value="capital">Столица · 120×120</option><option value="region">Область · 200×200</option><option value="classic">Двор · 19 × 11</option><option value="network">Весь город · 105×69</option></select></label>
 <label>Сложность<select id="diff"><option value="0">Новичок</option><option value="1">Обычная</option><option value="2" selected>Эксперт</option></select></label>
 </div>
 <p id="brief"></p><button id="advanced">Локация и погода ▾</button>
-<div id="options" class="picks" hidden><label>Место<select id="place"><option value="0">Двор</option><option value="1">Деревня</option><option value="2">Парк</option><option value="3">Мегаполис</option><option value="4">Школа</option><option value="5">Аттракционы</option><option value="6">Завод</option><option value="7">Торговый центр</option><option value="8">Лагерь</option><option value="9">Метро</option></select></label><label>Погода<select id="weather"><option value="0">Ясно</option><option value="1">Дождь</option><option value="2">Туман</option><option value="3">Снег</option></select></label></div>
+<div id="options" class="picks" hidden><label>Место<select id="place"><option value="10">Весь город · 9 станций</option><option value="0" selected>Двор</option><option value="1">Деревня</option><option value="2">Парк</option><option value="3">Мегаполис</option><option value="4">Школа</option><option value="5">Аттракционы</option><option value="6">Завод</option><option value="7">Торговый центр</option><option value="8">Лагерь</option><option value="9">Метро</option></select></label><label>Погода<select id="weather"><option value="0">Ясно</option><option value="1">Дождь</option><option value="2">Туман</option><option value="3">Снег</option></select></label></div>
 </div>
 <div id="pick"><button id="city">В город</button><button id="quick">Быстрый матч</button><button id="friends">Играть с друзьями</button><button id="blue">За казаков</button><button id="red">За разбойников</button></div>
 <div id="online">До 10 игроков · Случайные карты · Боты</div></div>
@@ -305,7 +310,7 @@ const original=[
 'B.HHH.TB...T..HHH.B',
 '..HHH....ff...HHH..',
 'T..B..T.....T..B..T'].join('');
-let mall=false,stairs=new Map(),reverseStairs=new Map();
+let atlas=null,mall=false,stairs=new Map(),reverseStairs=new Map();
 const deckOf=n=>mall&&n>=W*H?1:0;
 const X=n=>n%W*S+24,Y=n=>Math.floor(n/W%H)*S+24,cell=p=>(p.deck||0)*W*H+Math.floor(p.y/S)*W+Math.floor(p.x/S),walk=n=>'.B0123P'.includes(map[n]||'!');
 const sizes={metro:[80,80],capital:[120,120],region:[200,200],small:[27,17],medium:[35,23],large:[45,29],classic:[19,11]};
@@ -361,8 +366,8 @@ function loadPlan(plan){
  if(!plan||!Object.hasOwn(sizes,plan.size)||!Number.isInteger(plan.key))plan={size:'classic',key:0};
  const name=plan.size,id=name+'-'+(plan.key>>>0)+'-'+rules.place+'-'+rules.weather+'-'+rules.kind+'-'+(rules.base||0);
  if(id===planKey&&!rules.custom&&!planKey.includes('edit'))return;
- planKey=id+(rules.custom?'edit':'');planName=name;[W,H]=sizes[name];base=Math.floor(H/2)*W+Math.floor(W/2);
- map=rules.custom?.length===W*H?rules.custom:W>=27||[4,7,9].includes(rules.place)?buildCity(W,H,plan.key):name==='classic'?original:generate(W,H,plan.key);
+ planKey=id+(rules.custom?'edit':'');planName=name;atlas=null;[W,H]=rules.place===10?[105,69]:sizes[name];base=Math.floor(H/2)*W+Math.floor(W/2);
+ map=rules.place===10?buildAtlas(plan.key):rules.custom?.length===W*H?rules.custom:W>=27||[4,7,9].includes(rules.place)?buildCity(W,H,plan.key):name==='classic'?original:generate(W,H,plan.key);
  mall=map.length===2*W*H;
  c.width=W*S;c.height=H*S;
  jpos.x=c.width/2;jpos.y=c.height/2;
@@ -376,6 +381,7 @@ function loadPlan(plan){
  const area=W*H;
  for(const n of floor){
  graph[n]=[n-W,n+W,n-1,n+1].filter(m=>walk(m)&&Math.abs(X(n)-X(m))<=S&&deckOf(n)===deckOf(m));
+ if(atlas?.gates.has(n))graph[n].push(atlas.gates.get(n));
  if(!mall)continue;
  const dy=n<area?-W:W;
  if(map[n+dy]!== (n<area?'U':'V'))continue;
@@ -398,7 +404,7 @@ function loadPlan(plan){
  mini.width=c.width/3;mini.height=c.height/3;mask=paintYard()}
  const retry=renderWorld!==false;
  if(renderWorld)renderWorld.dispose();
- if(retry)try{renderWorld=window.makeWorld(view,terrain,map,W,H,rules);}
+ if(retry)try{renderWorld=window.makeWorld(view,terrain,map,W,H,atlas?{...rules,atlas}:rules);}
  catch(e){renderWorld=false;$('no3d').showModal()}
  setView();
 }
@@ -514,7 +520,7 @@ function clearView(a,b){
  const steps=Math.ceil(dist(a,b)/6);
  for(let j=1;j<steps;j++){
  const x=a.x+(b.x-a.x)*j/steps,y=a.y+(b.y-a.y)*j/steps,n=cell({x,y});
- if('HLWKMRrUV'.includes(map[n]||'!')||(map[n]==='T'&&Math.hypot(X(n)-x,Y(n)-y)<10))return false
+ if('HLWKMRrUV#'.includes(map[n]||'!')||(map[n]==='T'&&Math.hypot(X(n)-x,Y(n)-y)<10))return false
  }
  return true
 }

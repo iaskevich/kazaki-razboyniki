@@ -76,7 +76,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  p.scale.set(size,size,1);p.position.set(x,y,z);parent.add(p);return p
  }
  const grass=['#80ad56','#79a950','#648e4b','#74a259'],pine=['#26745b','#195c54','#3c8860'],leaf=['#447f50','#669844','#91ac43','#488f5e'];
- const themed=settings.kind!=='hub'&&(W>=27||settings.place!==0),insideVenue=themed&&[4,6,7,9].includes(settings.place);
+ const themed=settings.kind!=='hub'&&(W>=27||settings.place!==0);let insideVenue=themed&&[4,6,7,9].includes(settings.place);
  const wood='#673e39',dark='#373049',gold='#ffbe46';
  // Дальний план и границы двора
  box(cx,-.5,cz,width+145,.85,depth+145,'#548558');
@@ -90,9 +90,9 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  for(let m=1;m<h*.76-1;m+=2)for(let j=-2;j<=2;j+=2)for(const side of [-1,1])
  box(x+j,m,z+3.03*side,1,.9,.06,R()<.6?'#ffc574':'#4e4d71',0,0,0,true)
  }
- flush();
+ const perimeter=flush();
  const borders=[];
- if(!insideVenue)for(const side of [0,1]){
+ if(!insideVenue&&!settings.atlas)for(const side of [0,1]){
  for(let i=0;i<2;i++){
  let len=i?depth:width,pos=side?(i?width:depth):0;
  for(let u=0;u<len;u+=W>=80?12:3){
@@ -110,16 +110,44 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const groundTex=new T.CanvasTexture(terrain);groundTex.colorSpace=T.SRGBColorSpace;groundTex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
  const ground=new T.Mesh(new T.PlaneGeometry(width,depth),new T.MeshLambertMaterial({map:groundTex,color:0xe1e1e1}));
  ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;ground.position.set(cx,0,cz);scene.add(ground);
- const split=settings.place===7&&layout.length===W*H*2;
+ const split=layout.length===W*H*2;
  function level(p){
- if(!split)return 0;
+ if(!split||settings.atlas&&p.deck&&p.y<528)return 0;
  if(!p.lift)return 6.6*(p.deck||0);
  // Leave half a tile at each end for the flat landings.
  const progress=Math.max(0,Math.min(1,(p.lift.t*4-.5)/3));
  return 6.6*(p.deck?1-progress:progress)
  }
   const large=W>=80;
- const drawPlace=themed?makePlace({scene,cam,layout,W,H,settings,box,ball,shape,flush,cylinder,cone,orb,lit,ground,sun,renderer,rim}):null;
+ const atlas=settings.atlas,cache=new Map();
+ const drawPlace=atlas?drawAtlas:themed?makePlace({scene,cam,layout,W,H,settings,box,ball,shape,flush,cylinder,cone,orb,lit,ground,sun,renderer,rim}):null;
+ let current=null;
+ function drawAtlas(pos,match,clock,room,railway,player){
+ const under=current.place===9;
+ for(const [s,v] of cache)v.group.visible=false;
+ for(const s of atlas.sectors){
+ if((s.place===9)!==under)continue;
+ const x=s.x*3,z=s.y*3;
+ const dx=Math.max(0,x-pos.x,pos.x-x-s.w*3),dz=Math.max(0,z-pos.z,pos.z-z-s.h*3);
+ if(Math.hypot(dx,dz)>43)continue;
+ if(!cache.has(s)){
+ const group=new T.Group();group.position.set(x,0,z);scene.add(group);
+ group.fog=scene.fog;group.hemi=scene.children[0];
+ const plane=new T.Mesh(new T.PlaneGeometry(s.w*3,s.h*3),new T.MeshLambertMaterial({map:new T.Texture()}));
+ plane.rotation.x=-Math.PI/2;plane.receiveShadow=true;plane.position.set(s.w*1.5,.01,s.h*1.5);group.add(plane);
+ const local={position:new T.Vector3()};
+ const update=makePlace({scene:group,cam:local,layout:s.data,W:s.w,H:s.h,settings:{...settings,place:s.place,sector:s},box,ball,shape,flush,cylinder,cone,orb,lit,ground:plane,sun,renderer,rim});
+ cache.set(s,{group,update,local})
+ }
+ const {group,local,update}=cache.get(s);
+ group.visible=true;group.main=s===current;
+ local.position.copy(cam.position).sub(group.position);
+ const top=room?.top,tx=top%W-s.x,ty=Math.floor(top/W)%H-s.y;
+ const localRoom=tx>=0&&tx<s.w&&ty>=0&&ty<s.h?{...room,top:ty*s.w+tx+(room.deck||0)*s.w*s.h}:null;
+ update(pos.clone().sub(group.position),match,clock,localRoom,railway,player);
+ if(group.main)cam.position.y=local.position.y
+ }
+ }
  if(!themed)for(let n=0;n<layout.length;n++){
  const x=(n%W+.5)*3,z=(Math.floor(n/W)+.5)*3,t=layout[n];
  if(t==='H'&&layout[n-1]!=='H'&&layout[n-W]!=='H'){
@@ -215,7 +243,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  patch.setAttribute('position',new T.Float32BufferAttribute(blades,3));patch.setAttribute('color',new T.Float32BufferAttribute(pigments,3));
  scene.add(new T.Mesh(patch,new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})));
 
- if(!insideVenue)for(const sx of [-1,1]){
+ if(!insideVenue&&!atlas)for(const sx of [-1,1]){
  let x=cx+sx*2.5;
  shape(cylinder,x,1.85,cz-1.17,.074,3.7,.074,dark);
  box(x,3.75,cz-1.17,.46,.62,.46,'#ffe674',0,0,0,true);
@@ -227,12 +255,12 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  }
  }
  // Фонари на границе площадки
- if(!insideVenue)for(const z of [1,depth-1])for(let x of [9,cx-6.5,cx+6.5,width-9]){
+ if(!insideVenue&&!atlas)for(const z of [1,depth-1])for(let x of [9,cx-6.5,cx+6.5,width-9]){
  shape(cylinder,x,1.64,z,.08,3.28,.08,dark);
  box(x,3.35,z,.46,.65,.46,'#fff7ae',0,0,0,true);shape(cone,x,3.85,z,.48,.4,.48,wood);glow(x,3.35,z,3,0xffbd5d,.66)
  }
  flush();
- if(!insideVenue)for(const side of [-1,1]){
+ if(!insideVenue&&!atlas)for(const side of [-1,1]){
  const lamp=new T.PointLight(0xffac4b,11,6,2);lamp.position.set(cx+side*2.5,3.45,cz-1.17);scene.add(lamp)
  }
  const sign=document.createElement('canvas');sign.width=256;sign.height=76;
@@ -343,13 +371,13 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  flush()
  }
  const landmark=new T.Group();scene.add(landmark);
- if(hub||festival){
- const wz=hub?-5:cz-23;landmark.position.set(cx+5,hub?8:10,wz);
+ if(hub||festival||atlas){
+ const wz=atlas?52.5*3:hub?-5:cz-23,wx=atlas?87*3:cx+5;landmark.position.set(wx,hub?8:10,wz);
  const rim=new T.Mesh(new T.TorusGeometry(6,.14,8,48),new T.MeshBasicMaterial({color:0xffbd53}));landmark.add(rim);
  for(let i=0;i<12;i++){
  const a=i*Math.PI/6;box(0,0,0,.1,12,.1,'#ffdd85',0,0,a);
  box(Math.sin(a)*6,Math.cos(a)*6,0,1.4,1,.95,i%2?'#ff5863':'#3ee8ef')
- }flush(landmark);for(let s of [-1,1])box(cx+5+s*1.45,hub?4:5,wz,.35,hub?9:11,.35,'#654567',0,0,s*.34);flush()
+ }flush(landmark);for(let s of [-1,1])box(wx+s*1.45,hub?4:5,wz,.35,hub?9:11,.35,'#654567',0,0,s*.34);flush()
  }else if(settings.place===9&&!layout.includes('R')){
  for(let j=0;j<5;j++){
  box(j*7,1.35,0,6.8,2.6,2.4,'#388ab9');box(j*7,1.6,1.22,6.3,.79,.04,'#ffe69b',0,0,0,true);
@@ -369,7 +397,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  scene.add(zone);zone.position.set(cx,2,cz);
 
  const props=[],puffs=[];
- const names={key:'Ключ',gem:'Кристалл',bank:'Тайник',exit:'Ворота',tunnel:'Тоннель',power:'Щиток',door:['Дом','Изба','Кафе','Вход','Класс','Вход','Цех','Магазин','Домик','Вагон'][settings.place],roof:'Наверх',bin:'Бак',closet:'Шкаф'};
+ const names={key:'Ключ',gem:'Кристалл',bank:'Тайник',exit:'Ворота',tunnel:'Тоннель',power:'Щиток',door:atlas?'Войти':['Дом','Изба','Кафе','Вход','Класс','Вход','Цех','Магазин','Домик','Вагон'][settings.place],roof:'Наверх',bin:'Бак',closet:'Шкаф'};
  function makeProp(o){
  const t=o.type;
  if(t==='roof'){
@@ -444,7 +472,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const weather=new T.Points(drops,new T.PointsMaterial({size:settings.weather===3?.083:.045,color:0xe4f6ff,transparent:true,opacity:.78,depthWrite:false}));
  scene.add(weather);
  function decorate(player,objects,effects,clock,dt,round,rules){
- if(festival||hub)landmark.rotation.z=clock*.125;
+ if(festival||hub||atlas)landmark.rotation.z=clock*.125;
  if(settings.place===9)landmark.position.set((clock*12)%(width+56)-37,0,-3);
  zone.visible=!!round.zone;zone.scale.set(round.zone/16,1,round.zone/16);
  signs.forEach((s,i)=>s.position.y=2.5+Math.sin(clock*2+i)*.14);
@@ -530,6 +558,12 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const ray=new T.Ray(),hit=new T.Vector3(),focus=new T.Vector3();let prevId=-1,ratio=0,pitch=.53,zoom=1;
  let quality=1,slowFrames=0,fastFrames=0,wasMenu;
  function draw({railway,all,player,marks,clock,dt,yaw,active,visible,seats,wide,inShade,menu,time,tilt,lean=0,round,rules,objects,effects,tints}){
+ if(atlas){
+ const place=player.deck&&player.y<528?9:Math.floor(player.y/(23*48))*3+Math.floor(player.x/(35*48));
+ current=atlas.sectors[place]||atlas.sectors[4];
+ insideVenue=[4,6,7,9].includes(current.place);
+ landmark.visible=current.place===5;perimeter.visible=current.place!==9
+ }
  const w=canvas.clientWidth,h=canvas.clientHeight;
  if(!h||!w)return;
  if(active&&dt>.045){slowFrames++;fastFrames=0}
@@ -653,7 +687,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(insideVenue&&active)cam.lookAt(focus.x-Math.sin(yaw)*2.4,focus.y+1.14,focus.z-Math.cos(yaw)*2.4);
  motes.visible=!insideVenue;
  }
- sky.visible=!insideVenue;if(insideVenue)scene.background=scene.fog.color;sky.position.copy(cam.position);motes.position.y=.19*Math.sin(clock);motes.position.x=.58*Math.cos(clock*.67);
+ sky.visible=!insideVenue;scene.background=insideVenue?scene.fog.color:null;sky.position.copy(cam.position);motes.position.y=.19*Math.sin(clock);motes.position.x=.58*Math.cos(clock*.67);
  if(active&&themed){
  cam.updateMatrixWorld();
  const center=runners[player.id].root.position.clone();center.y+=1.2;

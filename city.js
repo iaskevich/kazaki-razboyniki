@@ -1,7 +1,7 @@
 // Город, сезон и открытые матчи
 (()=>{
 const atlas=$('atlas'),panel=$('panel'),tabs=['Задания','Классы','История','Клан','Почта','Рейтинг','Редактор'];
-const zones=['Двор','Деревня','Парк','Мегаполис','Школа','Аттракционы','Завод','Торговый центр','Лагерь','Метро'];
+const zones=['Двор','Деревня','Парк','Мегаполис','Школа','Аттракционы','Завод','Торговый центр','Лагерь','Метро','Весь город'];
 const story=[
  ['Потерянная связка','Школьный сторож спрятал ключи. Успей открыть ворота до звонка.','escape',4,true],
  ['Подмена','На ярмарке ожили ящики. Найди всех, пока не погасли огни.','prop',5,false],
@@ -100,7 +100,7 @@ function editor(){
  const free=n=>['.','B'].includes(grid[n]),q=new Set([229]);for(const n of q)for(const a of [n-1,n+1,n-27,n+27])if(free(a)&&Math.abs(a%27-n%27)<2)q.add(a);
  if(q.size!==grid.filter((_,n)=>free(n)).length)return tip('Открой проходы к изолированным клеткам');
  window.customMap=grid.join('');try{localStorage.setItem('yardMap',window.customMap)}catch{}
- $('size').value='small';$('size').options[0].textContent='Мой район';atlas.close()
+ $('size').value='small';if($('place').value==='10')$('place').value='0';$('size').options[0].textContent='Мой район';atlas.close()
  },panel,true);
  btn('Вернуть случайные карты',()=>{window.customMap=null;$('size').options[0].textContent='Район · 27 × 17';atlas.close()});
 }
@@ -241,7 +241,7 @@ window.cityUI=dt=>{
  }
  }else{
  if(net?.arena&&clock-cityLast>.045){window.arenaSend(input());cityLast=clock}
- const label=(watch?'Наблюдение · '+player.name+'　':'')+zones[rules.place]+(round.event?' · '+round.event:'')+(round.zone?' · Зона '+Math.ceil(round.zone/16)+' м':'');
+ const label=(watch?'Наблюдение · '+player.name+'　':'')+zones[district(player)]+(round.event?' · '+round.event:'')+(round.zone?' · Зона '+Math.ceil(round.zone/16)+' м':'');
  if($('district').textContent!==label)$('district').textContent=label;
  if(round.ballot&&player.r&&!balloted){
  balloted=true;const list=$('suspects');list.replaceChildren();
