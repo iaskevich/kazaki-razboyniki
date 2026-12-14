@@ -11,3 +11,5 @@ server/*
 
 !world.min.js
 !Three-LICENSE.txt
+!server/rooms.cjs
+!play.js
