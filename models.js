@@ -1,3 +1,4 @@
+import {articulate} from './motion.js';
 import * as T from 'three';
 import original from './meshes.js';
 import surfaces from './surfaces.js';
@@ -109,11 +110,14 @@ export function walker(root,crowd=false){
  arm.rotation.order='XZY';
  limbs.push({s,leg,boot,arm,hand});bones.push(leg,boot,arm,hand)
  }
+ for(const l of limbs){l.foot=bone(l.boot,0,-.44,-.026);bones.push(l.foot)}
+ const head=bone(torso,0,1.72,0);bones.push(head);
+ articulate(geometry(id));
  const mesh=new T.SkinnedMesh(geometry(id),cloth);
  mesh.normalizeSkinWeights();root.add(mesh);root.updateMatrixWorld(true);
  mesh.bind(new T.Skeleton(bones));mesh.frustumCulled=false;
  mesh.castShadow=mesh.receiveShadow=true;
- return {root,torso,cloth,limbs,dye:dye.value}
+ return {root,torso,head,cloth,limbs,dye:dye.value}
 }
 
 export function vehicleShape(model,paint){

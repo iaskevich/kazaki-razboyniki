@@ -1,10 +1,12 @@
+import {stride} from './motion.js';
+import {splitDoors} from './doors.js';
 import {prop,sycamore,walker,vehicleShape,enamel,breakWindows} from './models.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {streetLighting} from './street-light.js';
 import * as T from 'three';
 
 // Road centres in metres. Each block has an 8 m carriageway and two 5 m sidewalks.
-export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylinder,renderer,cam,mirror}){
+export function streets({doors,scene,ground,atlas,settings,box,ball,shape,flush,cylinder,renderer,cam,mirror}){
  const X=[9,132,255,378],Z=[9,96,183,270],w=atlas.width*3,h=atlas.height*3;
  const root=new T.Group(),library=new T.Group();library.visible=false;
  scene.add(root);root.add(library);
@@ -110,16 +112,21 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  damaged.delete(id)
  }
  function bentCar(c,y,pitch){
- const key=c.model+JSON.stringify(c.panels);
+ const open=doors.get(c.id)||[0,0];
+ const key=c.model+JSON.stringify(c.panels)+open.map(Boolean).join();
  let entry=damaged.get(c.id);
  if(entry?.key!==key){
  if(entry)discard(c.id,entry);
  const group=new T.Group(),geo=templates.get('car'+c.model)[0].geometry.clone();
- breakWindows(geo,c.panels);group.add(new T.Mesh(geo,lacquer));root.add(group);
+ if(c.panels)breakWindows(geo,c.panels);group.add(new T.Mesh(geo,lacquer));root.add(group);
  for(const m of group.children){
- crush(m,c.panels);m.castShadow=!m.material.isMeshBasicMaterial;m.receiveShadow=true
+ if(c.panels)crush(m,c.panels);m.castShadow=!m.material.isMeshBasicMaterial;m.receiveShadow=true
  }
+ if(open.some(Boolean))splitDoors(group,c.model,open);
  entry={key,group};damaged.set(c.id,entry)
+ }
+ for(const m of entry.group.children){
+ const side=m.userData.side;if(side)m.rotation.y=-side*1.13*open[side>0?1:0]
  }
  entry.group.visible=true;
  entry.group.position.set(c.x,y,c.z);entry.group.rotation.set(pitch,c.yaw,0,'YXZ')
@@ -201,19 +208,14 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  const near=(x,z,pos,r=57)=>(x-pos.x)**2+(z-pos.z)**2<r*r;
  function pedestrian(x,z,yaw,i,s,phase,motion){
  lights.shadow(x,z,yaw);
- const swing=.51*Math.sin(phase)*motion;
+
  let actor=people[count++];
  if(!actor){
  actor=walker(new T.Group(),true);root.add(actor.root);people.push(actor)
  }
- actor.root.visible=true;actor.root.position.set(x,.036*Math.abs(Math.sin(phase))*motion,z);
+ actor.root.visible=true;actor.root.position.set(x,0,z);
  actor.root.rotation.y=yaw;actor.root.scale.set(s*(.94+.046*(i%4)),s*(.968+.033*(i%3)),s);actor.dye.set(coat[i]);
- for(const a of actor.limbs){
- a.arm.rotation.set(a.s*swing*.81,-.02,-a.s*.661,'XZY');
- a.hand.rotation.x=-.17;
- a.leg.rotation.x=-a.s*swing;
- a.boot.rotation.x=Math.max(0,a.s*Math.cos(phase))*.65*motion
- }
+ stride(actor,phase,Math.min(1,motion),Math.max(0,(motion-1)*2.5),0,Math.sin(phase+i))
  }
  // Keep each walker on its own pavement or crossing. Remember the retreat
  // target briefly so the walker does not oscillate when the danger passes.
@@ -250,7 +252,9 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  const du=r.u-before,db=r.b-prev,walk=Math.hypot(du,db);
  if(walk>.0001)r.angle=Math.atan2(axis?db:du,axis?du:db);
  else if(!panic&&motion)r.angle=yaw;
- r.pace+=walk*4.2;
+ const da=r.angle-(r.facing??r.angle);
+ r.facing=(r.facing??r.angle)+Math.atan2(Math.sin(da),Math.cos(da))*(1-Math.exp(-13*dt));
+ r.pace+=walk*(panic?2.22:4.2);
  let a=axis?r.b:r.u,d=axis?r.u:r.b;
  if(!cross)for(const g of atlas.garages){
  if(g.axis!==axis||Math.abs((axis?g.x:g.z)-r.b)>3)continue;
@@ -260,7 +264,7 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  const detour=r.b+t*((axis?g.x:g.z)-g.side*1.75-r.b);
  if(axis)a=detour;else d=detour
  }
- pedestrian(a,d,r.angle,i,s,r.pace,walk>.0001?(panic?1.4:1):0);
+ pedestrian(a,d,r.facing,i,s,r.pace,walk>.0001?(panic?1.4:1):0);
  if(r.warn>time)stamp('alert',a,.08*Math.sin(time*13),d,0,s)
  }
  // Sparks expand from the shared contact point, then fall under gravity.
@@ -358,7 +362,7 @@ export function streets({scene,ground,atlas,settings,box,ball,shape,flush,cylind
  const {x,z,yaw,model,hp=100}=c;
  const age=time-(c.hit??-3),jolt=Math.max(0,1-age*3);
  const drop=hp===0?-.17:0,pitch=hp===0?.082:.069*jolt*Math.sin(age*31);
- if(c.panels)bentCar(c,drop,pitch);else stamp('car'+model,x,drop,z,yaw,1,pitch);
+ if(c.panels||doors.has(c.id))bentCar(c,drop,pitch);else stamp('car'+model,x,drop,z,yaw,1,pitch);
  for(const k in c.panels){
  const panel=c.panels[k],t=time-panel.broken;
  if(!(t>=0&&t<.71))continue;

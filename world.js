@@ -1,3 +1,4 @@
+import {travel,transfer} from './motion.js';
 import {roadMirror} from './night.js';
 import {walker} from './models.js';
 import {streets} from './streets.js';
@@ -105,7 +106,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
   const large=W>=80;
  const atlas=settings.atlas,cache=new Map();
  const mirror=atlas&&roadMirror(renderer,ground);
- const drawTraffic=atlas&&streets({scene,ground,mirror,atlas,settings,box,ball,shape,flush,cylinder,renderer,cam});
+ const doors=new Map();
+ const drawTraffic=atlas&&streets({doors,scene,ground,mirror,atlas,settings,box,ball,shape,flush,cylinder,renderer,cam});
  const drawPlace=atlas?drawAtlas:themed?makePlace({scene,cam,layout,W,H,settings,box,ball,shape,flush,cylinder,cone,orb,lit,ground,sun,renderer,rim}):null;
  let current=null;
  function drawAtlas(pos,match,clock,room,railway,player,all,effects,visible){
@@ -488,7 +490,11 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  for(const s of [-1,1])shape(cone,s*.087,2.046,0,.08,.23,.085,'#ed8130',0,0,-s*.27);r.extras.push(flush(r.torso));
  for(const s of [-1,1])ball(s*.108,1.815,-.041,.047,.081,.063,'#91fffa');r.extras.push(flush(r.torso));
  r.light=new T.Mesh(cone,new T.MeshBasicMaterial({color:0xffe59d,transparent:true,opacity:.115,depthWrite:false}));
- scene.add(r.light);return r
+ scene.add(r.light);
+ for(const o of [dome,visor,...r.extras.slice(1)]){
+ r.head.add(o);o.position.y-=1.72
+ }
+ return r
  });
  const arrows=Array.from({length:44},()=>{
  box(0,0,0,1.14,.016,.12,'#ffffe6',0,0,0,true);
@@ -526,10 +532,11 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const fov=menu?(portrait?55:44):player.scope?32:themed?60:53;
  if(cam.fov!==fov){cam.fov=fov;cam.updateProjectionMatrix()}
 
+ doors.clear();
  for(const p of all){
  const r=runners[p.id],q=r.root;
- r.light.visible=false;if(!visible(p)||p.x<0){q.visible=r.cast.visible=false;continue}
- if(p.auto){q.position.set(p.x/16,0,p.y/16);q.visible=r.cast.visible=false;continue}
+ r.light.visible=false;if(!visible(p)||p.x<0){r.seen=false;q.visible=r.cast.visible=false;continue}
+
  r.cast.visible=true;
  r.cloth.color.set(!menu&&inShade(p)?'#adbffd':'#ffffff');
  const hero=menu&&(p.id===0||p.id===2);
@@ -538,14 +545,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  q.visible=!(menu&&p.id!==0&&p.id!==2);
  if(!q.visible){r.cast.visible=false;continue}
 
- const dx=x-q.position.x,dz=z-q.position.z,len=Math.hypot(dx,dz);
- const snap=p.trip||p.lift||len>3||!active;q.visible=true;
- if(snap){q.position.set(x,0,z);q.rotation.y=hero?(p.r?-.69:.25)+Math.sin(clock*1.5+p.id)*.09:p.r?-.48:.56;r.walking=0}
- else{
- q.position.lerp(vec(x,0,z),k);
- if(len>.038){let da=Math.atan2(dx,dz)-q.rotation.y;q.rotation.y+=Math.atan2(Math.sin(da),Math.cos(da))*k}
- r.walking+=(Math.min(1,len*3)-r.walking)*k;r.phase+=len*k*2.23
- }
+ const snap=p.trip||p.lift||Math.hypot(x-q.position.x,z-q.position.z)>3||!active;
+ if(!p.auto&&!r.car&&!r.transfer)travel(r,p,x,z,dt,snap,hero,clock);
  q.position.y=level(p)+(p.trip?.52:0)+(p.roof?6.02-Math.abs(p.y/16-objects[p.inside].hy/16)*.54:p.jump?1.5*Math.sin(p.jump/.55*Math.PI):0);
  r.dye.set(p.camo?'#468c67':p.r?'#ea3120':'#1266f7');
  r.hat.color.copy(r.dye).multiplyScalar(.56);r.band.material.color.set(tints[p.tint]);r.extras.forEach((e,i)=>{if(e)e.visible=i===p.look});
@@ -562,32 +563,34 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  r.light.position.copy(q.position).add(vec(Math.sin(p.face)*4,1,Math.cos(p.face)*4));r.light.rotation.order='YXZ';
  r.light.rotation.set(-Math.PI/2-.09,p.face,0);r.light.scale.set(2.65,8,2.65)
  }
- for(const {leg,arm,s,hand,boot} of r.limbs){
- const wave=Math.sin(r.phase)*s,run=r.walking;
- leg.rotation.x=wave*.77*run+(hero?s*.18:0)-(p.sneak?.52:0);
- boot.rotation.x=Math.max(0,-Math.cos(r.phase)*s)*.9*run+(p.sneak?.82:0);
- arm.rotation.x=-wave*.73*run-.075+(hero?s*.33:0);
- hand.rotation.x=-.14-.86*run-(hero?.66:0)
- }
-
  r.cast.position.set(q.position.x+.63,.024+level(p),q.position.z+.56);
  r.cast.material.opacity=useShadows?.07:inShade(p)?.16:.43;
  r.ring.material.color.set(p.hidden?'#64ffc0':'#fff373');
- r.torso.position.y=Math.abs(Math.sin(r.phase))*.064*r.walking+Math.sin(clock*3+p.id)*.015-(p.sneak?.19:0);
- r.torso.rotation.x=.09*r.walking+(p.sneak?.18:0);r.torso.rotation.y=hero?Math.sin(clock*1.5)*.08:Math.sin(r.phase)*.12*r.walking;r.ring.visible=active&&p===player;
+ r.ring.visible=active&&p===player;
  if(p.ride===3)r.torso.rotation.y=.63;
  if(p.dance){r.torso.rotation.z=Math.sin(clock*9)*.34;r.torso.position.y+=.14*Math.abs(Math.sin(clock*7));for(const a of r.limbs)a.arm.rotation.x=-2.6+Math.sin(clock*6)*.4}
- else r.torso.rotation.z=0;
  if(p.slide)r.torso.rotation.x=-.89;
  if(p.jump)for(const a of r.limbs){a.leg.rotation.x=a.s*.56;a.arm.rotation.z=a.s*.52}
- else for(const a of r.limbs)a.arm.rotation.z=-a.s*.64;
+
  r.marker.visible=!p.prop&&active&&(p===player||seats.includes(p.id));r.marker.material.color.set(p===player?'#fff052':'#faffff');r.marker.position.y=2.29+.07*Math.sin(clock*4);r.marker.rotation.y=clock*2;
+ const movingSeat=transfer(r,p,round.transit,doors,active);
+ if(!movingSeat&&p.auto){q.position.set(p.x/16,0,p.y/16);q.visible=r.cast.visible=false}
+ else if(movingSeat)r.cast.position.set(q.position.x+.63,.024,q.position.z+.56);
+ else if(r.justMoved||r.wasSeated)travel(r,p,x,z,dt,snap,hero,clock);
+ r.wasSeated=!!p.auto;
+ r.justMoved=!!movingSeat;
  }
  if(active){
- const pos=runners[player.id].root.position;
+ const lead=runners[player.id],pos=lead.root.position;
+ const door=lead.transfer;
+ const blend=door?door.view:0;
+ if(blend){
+ const a=door.car.yaw+door.side*2.22-yaw;
+ yaw+=Math.atan2(Math.sin(a),Math.cos(a))*blend
+ }
  if(player.id!==prevId||focus.distanceTo(pos)>5)focus.copy(pos);
  if(player.auto||player.trip||player.lift)focus.copy(pos);else focus.lerp(pos,1-Math.exp(-dt*12));prevId=player.id;
- zoom+=((player.auto?1.56:wide?1.75:1)-zoom)*(1-Math.exp(-7*dt));pitch+=((player.auto?.51:themed?Math.max(.14,tilt-.13):tilt)-pitch)*k;
+ zoom+=((player.auto?1.56:wide?1.75:1)*(1-blend)+.68*blend-zoom)*(1-Math.exp(-7*dt));pitch+=((player.auto?.51:themed?Math.max(.14,tilt-.13):tilt)*(1-blend)+.19*blend-pitch)*k;
  const distance=6.85*zoom+(time>round.total-1.4?(time-round.total+1.4)*3:0);
  const back=Math.cos(pitch)*distance;
  cam.position.set(focus.x+Math.sin(yaw)*back+Math.cos(yaw)*(.73+lean*1.65),focus.y+1.55+Math.sin(pitch)*distance,focus.z+Math.cos(yaw)*back-Math.sin(yaw)*(.73+lean*1.65));
