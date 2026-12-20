@@ -32,5 +32,7 @@ for(const [name,encoded] of Object.entries(kit)){
 for(const key of ['cycle','kick','spruce','hedge','bird','wings','cat','dog','basin','bus','medic'])assert.ok(kit[key+'65']);
 for(const style of ['court','glass','old'])for(let i=0;i<4;i++)assert.ok(kit[style+'Crown'+i]);
 for(const id of ['bay700','bay701','bay702','motor703','motor704','motor705','motor706','moto70'])assert.ok(kit[id]);
-assert.ok(bytes<790*1024);
+for(const style of ['court','old','glass'])for(let i=0;i<8;i++)assert.ok(kit[style+'Street'+i]);
+for(const key of ['motor700','motor701','motor702','bistro75','scaffold75'])assert.ok(kit[key]);
+assert.ok(bytes<1500*1024);
 console.log(Object.keys(kit).length,'Blender modules,',bytes,'bytes of packed geometry OK')

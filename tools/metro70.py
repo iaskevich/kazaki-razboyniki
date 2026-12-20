@@ -51,25 +51,40 @@ for i in range(3):
  box(0,3.1,0,5.52,.26,1.13,[6,4,0][i])
  box(0,3.1,.58,5.33,.046,.06,32)
  module('bay70'+str(i))
-for model in [3,4,5,6]:
+for model in range(7):
  truck=model==6; sport=model==5
- track,r,f,b={4:(.848,.343,1.43,-1.37),6:(.739,.293,1.604,-1.324)}.get(model,(.859,.347,1.475,-1.355))
+ track,r,f,b={1:(.772,.317,1.4875,-1.1925),2:(.848,.343,1.43,-1.37),4:(.848,.343,1.43,-1.37),6:(.739,.293,1.604,-1.324)}.get(model,(.859,.347,1.475,-1.355))
  w=track+.108
- belt,top,back,front=[(1.07,1.81,-1.96,1.21),(1.09,1.8,-.52,1.24),(.826,1.32,-1.54,1.12),(1.21,2.19,.54,2.11)][model-3]
- # Polygonal sections around the bumper, shoulder and sill
+ belt,top,back,front=[(.925,1.493,-1.56,1.22),(.97,1.54,-1.68,1.25),(.998,1.665,-1.97,1.21),(1.07,1.81,-1.96,1.21),(1.09,1.8,-.52,1.24),(.826,1.32,-1.54,1.12),(1.21,2.19,.54,2.11)][model]
+ # Rounded belt line and curved greenhouse. Four quarter ellipses share
+ # vertex order so the sill, glass and roof stay aligned.
  def section(y,a,l,t,cut):
-  return [(-a+cut,y,l),(a-cut,y,l),(a,y,l+cut),(a,y,t-cut),(a-cut,y,t),(-a+cut,y,t),(-a,y,t-cut),(-a,y,l+cut)]
+  points=[]
+  for i,(sx,sz) in enumerate([(-1,-1),(1,-1),(1,1),(-1,1)]):
+   for j in range(5):
+    angle=pi+i*pi/2+j*pi/8
+    points.append((sx*(a-cut)+cut*cos(angle),y,(l if sz<0 else t)-sz*cut+cut*sin(angle)))
+  return points
  def band(low,high,c):
-  for k in range(8):quad([low[k-1],high[k-1],high[k],low[k]],c if k%2 else (43 if c==44 else c))
- prev=section(.196,w-.09,-2.03,2.02,.23)
- for y,a,l,t,d,c in [(.315,w-.016,-2.17,2.156,.18,7),(.49,w,-2.191,2.2,.15,43),(belt-.126,w,-2.15,2.16,.19,43),(belt,w-.058,-2.04,2.11,.23,43)]:
+  for k in range(len(low)):
+   quad([low[k-1],high[k-1],high[k],low[k]],43 if c==44 and k%5 in (2,3) else c)
+ def cap(ring,c):
+  y=ring[0][1];z=(ring[0][2]+ring[10][2])/2
+  for k in range(len(ring)):
+   def inner(p):return (p[0]*.001,p[1]+.018,z+(p[2]-z)*.001)
+   quad([ring[k],ring[k-1],inner(ring[k-1]),inner(ring[k])],c)
+ prev=section(.158,w-.083,-2.009,2.02,.235)
+ for y,a,l,t,d,c in [(.236,w-.037,-2.11,2.13,.25,7),(.321,w-.013,-2.17,2.164,.278,43),(.49,w-.009,-2.191,2.19,.275,43),(belt-.159,w,-2.175,2.162,.26,43),(belt-.069,w-.014,-2.127,2.06,.301,43),(belt,w-.063,-2.043,1.965,.326,43)]:
   curr=section(y,a,l,t,d);band(prev,curr,c);prev=curr
- box(0,belt-.029,0,1.71,.052,3.99,43)
- roof=section(top-.05,w-.193,back+(.46 if sport else .143),front-(.21 if truck else .59),.113)
- band(section(belt,w-.064,back,front,.17),roof,44)
- upper=section(top,w-.23,roof[0][2]+.07,roof[4][2]-.06,.062)
- band(roof,upper,43)
- quad([upper[j] for j in [0,7,4,3]],43)
+ cap(prev,43)
+ rake=[.694,.609,.245,.23,.109,.802,.15][model]
+ nose=[.68,.661,.59,.49,.554,.72,.21][model]
+ low=section(belt,w-.064,back,front,.209)
+ mid=section(top-.137,w-.157,back+.766*rake,front-.806*nose,.179)
+ roof=section(top-.064,w-.196,back+rake,front-nose,.173)
+ band(low,mid,44);band(mid,roof,44)
+ upper=section(top-.013,w-.253,back+rake+.104,front-nose-.092,.202)
+ band(roof,upper,43);cap(upper,43)
  for s in [-1,1]:
   for z in [b,f]:
    x=s*track
@@ -80,14 +95,18 @@ for model in [3,4,5,6]:
     def point(t,a):return (x+s*.125,r+t*sin(a),z+t*cos(a))
     a=j*2*pi/7
     quad([point(.02,a),point(.02,a+.69),point(.211,a+.43),point(.211,a+.21)],33)
-  x=s*(w-.06)
+  x=s*(w-.047)
   z=(front+back)*.5
   if not truck:
-   quad([(x,belt,z-.087),(x,belt,z+.05),(s*(w-.19),top,z+.05),(s*(w-.19),top,z-.087)],7)
+   quad([(x,belt,z-.087),(x,belt,z+.05),(s*(w-.184),top-.06,z+.092),(s*(w-.184),top-.06,z-.065)],7)
   oval(s*(w+.029),belt+.132,front-.35,.149,.079,.112,43)
   box(s*.59,belt-.188,2.174,.48,.084,.052,45)
   box(s*.6,belt-.178,-2.173,.43,.137,.057,46)
   box(s*w,belt-.125,z+.16,.026,.045,.19,33)
+  for split in ([z-.054,front-.288] if not truck else [.55,1.61]):
+   for lo,hi,d0,d1 in [(.261,.5,.034,.008),(.5,belt-.159,.008,0),(belt-.159,belt,0,.044)]:
+    quad([(s*(w-d0+.003),lo,split),(s*(w-d0+.003),lo,split+.01),(s*(w-d1+.003),hi,split+.01),(s*(w-d1+.003),hi,split)],15)
+  box(s*(w-.012),.251,0,.036,.066,1.77,0)
   box(s*.41,belt+.116,front-.77,.429,.336,.21,7)
   oval(s*.41,belt+.35,front-.77,.154,.114,.079,0)
  for j in range(4):box(0,.378+j*.06,2.204,.86,.044,.033,0)
@@ -101,6 +120,29 @@ for model in [3,4,5,6]:
   box(0,belt+.015,-1.32,1.62,.034,1.43,0)
   for s in [-1,1]:box(s*.857,belt+.112,-1.33,.126,.23,1.53,43)
   box(0,belt+.116,-2.04,1.68,.22,.12,43)
+ # Window seals, split grille, arch trim and two-piece mirrors
+ for s in [-1,1]:
+  x=s*(w-.051)
+  box(x,belt+.003,(front+back)/2,.029,.037,front-back-.28,7)
+  box(s*(w+.045),belt+.139,front-.441,.151,.078,.028,11)
+  for z in [b,f]:
+   def arch(t,rad):return (s*(w+.011),r+rad*sin(t),z+rad*cos(t))
+   for j in range(12):
+    l=j*pi/12;u=l+pi/12
+    quad([arch(l,r+.014),arch(u,r+.014),arch(u,r+.048),arch(l,r+.048)],7)
+  if model in (2,3):
+   box(s*.58,top+.05,-.392,.056,.057,1.98,2)
+   for z in (-1.18,.39):box(s*.58,top,z,.071,.14,.131,0)
+  if model==1:
+   for j in range(15):box(s*(w+.006),.785+.054*(j%2),-.98+j*.139,.018,.056,.124,7)
+  if not truck:
+   box(s*.38,belt+.079,back+.46,.49,.241,.152,0)
+   box(s*.392,belt+.286,back+.46,.24,.148,.12,7)
+ if model==1:
+  box(0,top+.077,0,.562,.157,.213,29)
+  for j in range(6):panel(-.188+j*.074,top+.083,.111,.046,.079,7)
+ if model in (0,2,5):
+  for j in range(8):box(-.275+j*.078,.49,2.23,.031,.213,.021,2)
  module('motor70'+str(model))
 for s in [-1,1]:
  spoke(0,.31,s*.731,.31,.093,.092,7,22)

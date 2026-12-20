@@ -1,3 +1,4 @@
+import {stream75} from './materials75.js';
 import {frontage} from './fronts.js';
 import {seasonal} from './seasonal.js';
 import {climate,air,weatherRig,snowTrail} from './atmosphere.js';
@@ -18,11 +19,29 @@ let engine;
 window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const width=W*3,depth=H*3,cx=width/2,cz=depth/2;
  const renderer=engine??=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+ // Do not walk the bones of invisible pooled actors or dormant neighbourhoods.
+ const visibleMatrices=function(force){
+ if(!this.visible)return;
+ if(this.matrixAutoUpdate)this.updateMatrix();
+ if(this.matrixWorldNeedsUpdate||force){
+ if(this.matrixWorldAutoUpdate){
+ if(!this.parent)this.matrixWorld.copy(this.matrix);
+ else this.matrixWorld.multiplyMatrices(this.parent.matrixWorld,this.matrix)
+ }
+ this.matrixWorldNeedsUpdate=false;force=true
+ }
+ for(const child of this.children){
+ if(!child.visible)continue;
+ if(child.updateMatrixWorld===T.Object3D.prototype.updateMatrixWorld)visibleMatrices.call(child,force);
+ else child.updateMatrixWorld(force)
+ }
+ };
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(53,1,.12,170);
  const vec=(x,y,z)=>new T.Vector3(x,y,z);
  scene.fog=new T.FogExp2(0xfaa389,.022);
  const touch=matchMedia("(pointer:coarse)").matches;
- const useShadows=renderer.capabilities.maxTextureSize>=2048&&window.visuals?.quality!=='eco';
+ scene.updateMatrixWorld=visibleMatrices;
+ const useShadows=!(touch&&['auto','balanced'].includes(window.visuals?.quality))&&renderer.capabilities.maxTextureSize>=2048&&window.visuals?.quality!=='eco';
  renderer.shadowMap.enabled=useShadows;
  renderer.shadowMap.type=T.PCFSoftShadowMap;
  renderer.shadowMap.autoUpdate=false;
@@ -38,7 +57,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const sky=horizon(),finish=finishFrame(renderer);
  scene.add(sky,cam);
  const outdoor=seasonal(scene,cam);
- const updateSky=weatherRig(scene,sky),tracks=snowTrail(scene),dashboard=cabin(cam);
+ const updateSky=weatherRig(scene,sky),tracks=snowTrail(scene),dashboard=cabin(cam,scene,renderer);
  let seed=347;function R(){return (seed=seed*16807%2147483647)/2147483647}
  const pick=a=>a[Math.floor(R()*a.length)];
  const sphere=new T.SphereGeometry(1,14,10),softBox=new RoundedBoxGeometry(1,1,1,3,.295),crown=new T.IcosahedronGeometry(1,1);
@@ -119,6 +138,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  }
   const large=W>=80;
  const atlas=settings.atlas,cache=new Map();
+ if(atlas)stream75(renderer);
  const mirror=atlas&&roadMirror(renderer,ground);
  const doors=new Map();
  // Cull instances before submitting the batches. Leave a margin for nearby shadows.
@@ -166,7 +186,9 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if((s.place===9)!==under)continue;
  const x=s.x*3,z=s.y*3;
  const dx=Math.max(0,x-pos.x,pos.x-x-s.w*3),dz=Math.max(0,z-pos.z,pos.z-z-s.h*3);
- if(Math.hypot(dx,dz)>53)continue;
+ const reach=cam.userData.low75?28:cam.userData.light?44:53;
+ if(dx*dx+dz*dz>reach*reach)continue;
+ if(cam.userData.light&&s!==current&&!onScreen(x+s.w*1.5,5,z+s.h*1.5,Math.hypot(s.w*1.5,s.h*1.5,19)))continue;
  if(!cache.has(s)){
  const group=new T.Group();group.position.set(x,0,z);scene.add(group);
  group.fog=scene.fog;group.hemi=scene.children[0];
@@ -178,7 +200,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  }
  const {group,local,update}=cache.get(s);
  group.visible=true;group.main=s===current;
- local.scatter=cam.userData.scatter;local.lamps=cam.userData.lamps;local.light=cam.userData.light;local.position.copy(cam.position).sub(group.position);
+ local.low75=cam.userData.low75;local.scatter=cam.userData.scatter;local.lamps=cam.userData.lamps;local.light=cam.userData.light;local.position.copy(cam.position).sub(group.position);
  const top=room?.top,tx=top%W-s.x,ty=Math.floor(top/W)%H-s.y;
  const localRoom=tx>=0&&tx<s.w&&ty>=0&&ty<s.h?{...room,top:ty*s.w+tx+(room.deck||0)*s.w*s.h}:null;
  update(pos.clone().sub(group.position),match,clock,localRoom,railway,player);
@@ -463,6 +485,9 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const shower=new T.LineSegments(streaks,new T.LineBasicMaterial({color:0xc9d5dc,transparent:true,opacity:.19,depthWrite:false}));
  shower.frustumCulled=false;shower.userData.noMirror=true;
  scene.add(weather,shower);
+ const activeProps=[];
+ // Compile the first visible material variants together when the context supports it.
+ let prepared=false;
  function decorate(player,objects,effects,clock,dt,round,rules){
  if(festival||hub||atlas)landmark.rotation.z=clock*.125;
  if(settings.place===9)landmark.position.set((clock*12)%(width+56)-37,0,-3);
@@ -483,7 +508,9 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  weather.visible=!insideVenue&&!shower.visible&&rules.weather===3;
  if(weather.visible||shower.visible){
  weather.position.copy(focus);shower.position.copy(focus);
- for(let i=0;i<particles.length;i+=3){
+ const count=cam.userData.low75?213:cam.userData.light?444:particles.length/3;
+ streaks.setDrawRange(0,count*2);drops.setDrawRange(0,count);
+ for(let i=0;i<count*3;i+=3){
  particles[i+1]-=(window.visuals?.photo?0:dt)*(shower.visible?21:2.1);if(particles[i+1]<-14)particles[i+1]+=28;
  if(weather.visible){
  particles[i]+=(Math.sin(clock*1.72+i*.78)*.57+.35)*(window.visuals?.photo?0:dt);
@@ -504,14 +531,17 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  floor.visible=inRoom&&selected===i;
  if(floor.visible)floor.position.set(room.hx/16,level(player),room.hy/16)
  });
- for(const v of props)if(v)v.obj.visible=false;
+ for(const obj of activeProps)obj.visible=false;
+ activeProps.length=0;
  for(const o of objects){
  if(split&&o.deck!==player.deck||o.taken||hub||themed&&o.type==='roof'&&Math.hypot(o.x-player.x,o.y-player.y)>148)continue;
- const d=Math.hypot(player.x-o.x,player.y-o.y);if(d>700)continue;
+ const limit=cam.userData.low75?368:700;
+ const dist2=(player.x-o.x)**2+(player.y-o.y)**2;if(dist2>limit*limit)continue;
+ const d=Math.sqrt(dist2);
  const slot=large?(o.n%W%42+42*(Math.floor(o.n/W)%42)):o.id;
  const {obj,label}=props[slot*16+Object.keys(names).indexOf(o.type)]??=makeProp(o);
  const loot=o.type==='key'||o.type==='gem';
- obj.visible=true;obj.position.set(o.x/16,level(o)+(loot?1.45+Math.sin(clock*3)*.22:0),o.y/16);
+ activeProps.push(obj);obj.visible=true;obj.position.set(o.x/16,level(o)+(loot?1.45+Math.sin(clock*3)*.22:0),o.y/16);
  if(loot)obj.rotation.y=clock*2;
  if(o.type==='roof'){
  obj.position.x+=Math.sign(o.hx-o.x)*1.33;obj.rotation.y=Math.PI/2
@@ -672,6 +702,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(fastFrames>=105){quality=Math.min(1,quality+.075);fastFrames=0}
  const budget=eco?430000:light?900000:ultra?4100000:2200000;
  const pixel=Math.min(devicePixelRatio,eco?1:light?1.32:ultra?2:1.55,ultra?2560/w:1800/w,Math.sqrt(budget/(w*h)))*(active&&!photo?quality:1);
+ cam.userData.low75=!photo&&(eco||quality<=.63);
  const detail=eco?.58:light?Math.min(.77,quality):quality;
  cam.userData.light=!photo&&(light||quality<.8);
  if(ratio!==w/h||canvas.width!==Math.floor(w*pixel)){
@@ -721,7 +752,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  doors.clear();
  for(const p of all){
  const r=runners[p.id],q=r.root;
- r.light.visible=false;if(!visible(p)||p.x<0){r.seen=false;q.visible=r.cast.visible=false;continue}
+ r.light.visible=false;if((atlas&&active&&p!==player&&cam.userData.light&&((p.x-player.x)**2+(p.y-player.y)**2>(cam.userData.low75?420:750)**2))||!visible(p)||p.x<0){r.seen=false;q.visible=r.cast.visible=false;continue}
 
  r.cast.visible=true;
  r.cloth.color.set(!menu&&inShade(p)?'#adbffd':'#ffffff');
@@ -915,6 +946,16 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  else if(Math.abs(pt.x-center.x)*ratio<.58)r.label.visible=false;
  }
  }
+ if(!prepared&&active&&atlas&&renderer.extensions.has('KHR_parallel_shader_compile')){
+ prepared=true;
+ const stage=new T.Group(),seen=new Set();
+ scene.traverseVisible(o=>{
+ if(o.isInstancedMesh&&o.count&&o.material?.onBeforeCompile&&!seen.has(o.material)&&stage.children.length<8){
+ seen.add(o.material);const proxy=new T.InstancedMesh(o.geometry,o.material,1);stage.add(proxy)
+ }
+ });
+ renderer.compileAsync(stage,cam,scene).catch(()=>{}).finally(()=>{for(const p of stage.children)p.dispose()})
+ }
  mirror?.capture(scene,cam,active&&!insideVenue,!!(round.dark||round.black),state.water,photo?1:detail);
  finish(scene,cam,!!(round.dark||round.black),active&&!photo?detail:eco?.58:1,exposure)
  if(photo&&options.snap){
@@ -934,7 +975,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(part.material){resources.add(part.material);if(part.material.map)resources.add(part.material.map);if(part.material.normalMap)resources.add(part.material.normalMap)}
  });
  for(const object of resources)object.dispose();
- cam.userData.releaseDebris?.();sky.material.uniforms.city.value.dispose();mirror?.dispose();finish.dispose();sun.shadow.dispose();renderer.renderLists.dispose()
+ cam.userData.releaseDebris?.();sky.material.uniforms.city.value.dispose();mirror?.dispose();dashboard.dispose();finish.dispose();sun.shadow.dispose();renderer.renderLists.dispose()
  };
  return draw
 }

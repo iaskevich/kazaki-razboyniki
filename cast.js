@@ -69,6 +69,17 @@ export function citizen(root){
  `).replace('#include <roughnessmap_fragment>',`
  #include <roughnessmap_fragment>
  if(region>1.5&&region<2.5)roughnessFactor=mix(roughnessFactor,.34,wetFilm);
+ if(region<.5&&vMapUv.x<.166&&vMapUv.y>.834)roughnessFactor=.18;
+ if(region>2.5&&region<3.5)roughnessFactor=.52-.18*wetFilm;
+ `).replace('#include <opaque_fragment>',`
+ if(length(vViewPosition)<7.){
+ float rim75=pow(1.-max(0.,dot(normal,normalize(vViewPosition))),3.);
+ if((region>2.5&&region<3.5)||(region>4.5&&region<5.5))outgoingLight+=rim75*vec3(.052,.042,.036);
+ if(region>5.5||(region<.5&&vMapUv.x<.5&&vMapUv.y<.5)){
+ outgoingLight+=diffuseColor.rgb*vec3(.18,.078,.046)*rim75;
+ }
+ }
+ #include <opaque_fragment>
  `)
  };
  return {root,torso,head,bandSocket,limbs,cloth,folds,face,expression,skinTone,tint,shoe,dye,amount,hairMask:hair,phase:0,walking:0}
@@ -170,6 +181,13 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  for(let j=0;j<3;j++)root.setComponent(j,v[j]+moving*(v[3*a+j]*(1-f)+v[3*b+j]*f-v[j]));
  root.y+=.004*breath;
  if(sprint)root.y+=run*(sprint[0]-.028);
+ if(!seat&&!p.ride&&!p.jump&&!r.sitting&&!brace){
+ const load=Math.cos(phase)*moving;
+ root.x+=.013*load;rotate(1,Z,-.042*load-.058*turn);
+ rotate(2,Z,.021*load+.038*turn);
+ rotate(2,Y,.13*turn);
+ if(r.cold75)rotate(1,X,.13+.008*Math.sin(clock*28))
+ }
  if(r.sitting)root.y-=.415;
  const duck=p.sneak&&!seat?.19:0;
  root.y-=duck*.35;
@@ -201,7 +219,14 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  const rise=h?r.rightStep:r.leftStep;
  if(rise>.002)plant(bones,leg,rise)
  }
- if(r.held&&h===0){
+ if(r.camera75){
+ const angle=.062*Math.sin(clock*1.9);
+ rotate(arm,X,-1.13+angle);rotate(arm+1,X,-1.74);rotate(arm+2,X,-1.49);
+ rotate(arm,Y,-s*.22);rotate(2,Y,angle)
+ }else if(r.cold75&&!r.held&&!r.chat&&!r.phone){
+ rotate(arm,X,-.58);rotate(arm+1,X,-1.72);rotate(arm+1,Y,-s*1.31);
+ rotate(arm+2,Y,-s*.8)
+ }else if(r.held&&h===0){
  const up=r.held==='umbrella';
  const bend=r.held==='bag'?-.12:up?-1.79:-1.33;
  rotate(arm,X,up?-.54:-.13);rotate(arm+1,X,bend);rotate(arm+2,X,bend)
@@ -266,6 +291,15 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  // Damped response of the torso and limbs to the shared impact impulse.
  const age=Math.max(0,.78-remaining),spring=(rate,lag)=>Math.sin(rate*Math.max(0,age-lag))*Math.exp(-5*age)*impulse;
  root.y-=brace*(.456+.08*impulse);
+ const joints=window.fall75?.[Math.min(36,Math.floor(age*45))];
+ if(joints){
+ const weight=brace*impulse;
+ rotate(1,Z,side*joints[0]*.44*weight);
+ for(let j=0;j<2;j++){
+ rotate(3+3*j,X,joints[1+2*j]*weight*.76);
+ rotate(9+3*j,X,joints[2+2*j]*weight*.63)
+ }
+ }
  rotate(1,Z,side*spring(17,0)*.51);rotate(2,Z,side*spring(19,.043)*.69);
  for(let i=0;i<2;i++){
  rotate(3+i*3,Z,(i?1:-1)*spring(16,.032)*.93);

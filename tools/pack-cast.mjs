@@ -31,6 +31,7 @@ for(const [id,file] of process.argv.slice(2).entries()){
  let rect=/^Body/.test(n)?[0,0,768]:/^(male|Red)/.test(n)?[768,0,768]:/^(ponytail|short)/.test(n)?[0,768,512]:/^(Jeans|Denim)/.test(n)?[512,768,512]:/shoes/.test(n)?[1024,768,384]:/high-poly/.test(n)?[0,1280,256]:/eyebrow/.test(n)?[256,1280,256]:/eyelash/.test(n)?[512,1280,256]:[768+64*small++,1280,64];
  let [x,y,size]=rect;let pic;
  if(im){pic=sharp(view(d.images[d.textures[im.index].source].bufferView)).resize(size-6,size-6,{fit:'fill'}).ensureAlpha();
+ if(/^(Body|high-poly|short|ponytail|Denim|Jeans)/.test(n))pic=pic.sharpen({sigma:.82,m1:.52,m2:1.04});
  if(n==='male_casualsuit01')pic=pic.modulate({hue:-76,saturation:.7});
  if(n==='male_casualsuit05')pic=pic.modulate({saturation:.76});
  }else{

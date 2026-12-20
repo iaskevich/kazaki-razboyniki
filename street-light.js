@@ -1,6 +1,7 @@
 import {air} from './atmosphere.js';
 import {headlights} from './night.js';
 import {texture} from './models.js';
+import {surface75} from './materials75.js';
 import * as T from 'three';
 
 function paving(material,mirror){
@@ -14,8 +15,8 @@ function paving(material,mirror){
  material.addEventListener('dispose',()=>grit.dispose());
  material.onBeforeCompile=shader=>{
  Object.assign(shader.uniforms,mirror.uniforms,air);
- shader.uniforms.pavers={value:texture('concrete_pavement')};
- shader.uniforms.roadMap={value:texture('asphalt_02')};
+ shader.uniforms.pavers=surface75('stone');
+ shader.uniforms.roadMap=surface75('road');
  shader.uniforms.grit={value:grit};
  shader.vertexShader='varying vec3 street;\n'+shader.vertexShader.replace('#include <worldpos_vertex>',
  '#include <worldpos_vertex>\n street=(modelMatrix*vec4(transformed,1.)).xyz;');
@@ -52,6 +53,10 @@ function paving(material,mirror){
  outgoingLight=mix(outgoingLight,vec3(.61,.72,.81)*(.91+.18*grain)*(1.-.76*dusk),snow*mix(.83,.48,road));
  outgoingLight*=1.-.23*wetness;
  float angle=1.-abs(normalize(cameraPosition-street).y);
+ // Low-angle sodium glow at kerbs, modulated by rain.
+ float lamp75=abs(mod(uv.x-21.,24.)-12.);
+ float strip75=exp(-lamp75*.69-abs(edge-3.9)*1.06);
+ outgoingLight+=vec3(.118,.066,.022)*dusk*strip75*(.37+wetness*angle);
  float gloss=pow(angle,4.);
  outgoingLight+=mix(vec3(.045,.058,.08),vec3(.006,.013,.023),dusk)*gloss*road*(1.+wear*.66);
  // Low basins fill first and are last to dry. Break the pool edge
@@ -59,7 +64,8 @@ function paving(material,mirror){
  float wet=0.,ring=0.;
  if(wetness>.01){
  float basin=texture2D(grit,street.xz*.0019).r-.5+wear*.39+.055*grain;
- float level=basin-.46+wetness*.51;
+ float level=basin-.46+wetness*.51+.105*gutter;
+ level+=.081*(1.-smoothstep(.10,.26,track))*wetness;
  wet=wetness*smoothstep(-.027,.035,level)*mix(.34,1.,road)*(1.-snow);
  if(wet>.09&&storm>.5&&distance(street,cameraPosition)<23.){
  vec2 cell=street.xz*1.47;

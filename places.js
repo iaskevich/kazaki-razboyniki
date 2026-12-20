@@ -318,6 +318,9 @@ function outdoor(v){
  save('H'+v,96);if(p===7&&layout.length===2*W*H){mall(v,true);save('upper'+v,96)}
  }
  if(style){
+ if(p!==6)for(let i=0;i<8;i++)save('street75'+i,10,new T.Group().add(cityPart(style+'Street'+i)));
+ if(p===6)save('renovation',12,new T.Group().add(cityPart('scaffold75')));
+ if(p!==6)save('dining75',12,new T.Group().add(cityPart('bistro75')));
  if(p!==6)for(let i=0;i<4;i++)save('crown'+i,28,new T.Group().add(cityPart(style+'Crown'+i)));
  save('detail',64,new T.Group().add(cityPart(p===6?'works':style+'Trim')));
  if(p!==6){
@@ -746,7 +749,8 @@ function outdoor(v){
  }}
  }
 
- for(let y=Math.max(0,az-18);y<Math.min(H,az+19);y++)for(let x=Math.max(0,ax-18);x<Math.min(W,ax+19);x++){
+ const span75=cam.low75&&!split&&!metro?11:18;
+ for(let y=Math.max(0,az-span75);y<Math.min(H,az+span75+1);y++)for(let x=Math.max(0,ax-span75);x<Math.min(W,ax+span75+1);x++){
  const n=y*W+x,t=layout[n];
  if(cam.light&&!metro&&!split&&(t==='.'||!cam.inView(x*3+1.5,y*3+1.5,t==='H'?17:8)))continue;
  if(split){
@@ -804,7 +808,10 @@ function outdoor(v){
  const range=(cam.position.x-u)**2+(cam.position.z-v)**2;
  if(range<(cam.light?400:1089)){
  stamp('detail',u,height,v);
- if(p!==6)stamp('crown'+Math.floor(hash(n)*4),u,height,v);
+ if(p!==6){
+ if(!cam.low75||range<160)stamp('crown'+Math.floor(hash(n)*4),u,height,v);
+ if(range<(cam.low75?105:cam.light?239:675))stamp('street75'+Math.floor(hash(n+371)*8),u,height,v)
+ }else if(hash(n)>.53&&range<460)stamp('renovation',u,height,v+3.57);
  if(p!==6&&range<(cam.light?121:324))for(const side of sides){
  if((cam.position.z-v)*side<0)continue;
  if(settings.sector&&round.broken){
@@ -828,8 +835,9 @@ function outdoor(v){
  }
  if(p!==6&&Math.floor(hash(n)*4)===0){
  const clear=row=>[0,1,2].every(i=>layout[n+row*W+i]==='.');
- if(clear(2))stamp('cafe',u,height,v+4.46);
- else if(clear(-1))stamp('cafe',u,height,v-4.46,Math.PI)
+ const terrace=hash(n+88)>.46?'cafe':'dining75';
+ if(clear(2))stamp(terrace,u,height,v+4.46);
+ else if(clear(-1))stamp(terrace,u,height,v-4.46,Math.PI)
  }
  }
  }
@@ -837,7 +845,10 @@ function outdoor(v){
  }
  }
  if(pools&&pools.count){pools.instanceMatrix.needsUpdate=true;pools.instanceColor.needsUpdate=true}
- for(const group of templates.values())for(const {mesh} of group)if(mesh.count)mesh.instanceMatrix.needsUpdate=true;
+ for(const group of templates.values())for(const {mesh} of group){
+ mesh.visible=mesh.count>0;
+ if(mesh.count){mesh.instanceMatrix.clearUpdateRanges();mesh.instanceMatrix.addUpdateRange(0,mesh.count*16);mesh.instanceMatrix.needsUpdate=true}
+ }
  if(main&&(Math.abs(lastX-ax)+Math.abs(lastZ-az)>=3||!scene.wasMain)){
  lastX=ax;lastZ=az;sun.position.set(pos.x+scene.position.x-32,37,pos.z+scene.position.z-47);sun.target.position.set(pos.x+scene.position.x,0,pos.z+scene.position.z);renderer.shadowMap.needsUpdate=true
  }

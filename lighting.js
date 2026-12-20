@@ -28,9 +28,9 @@ export function horizon(){
  }
  const skyline=new T.CanvasTexture(canvas);skyline.wrapS=T.RepeatWrapping;
  return new T.Mesh(new T.SphereGeometry(128,40,28),new T.ShaderMaterial({
- uniforms:{orbit:{value:new T.Vector3()},noon:{value:0},storm:{value:0},dim:{value:0},city:{value:skyline},phase:{value:0}},side:T.BackSide,depthWrite:false,
+ uniforms:{orbit:{value:new T.Vector3()},noon:{value:0},storm:{value:0},dim:{value:0},city:{value:skyline},phase:{value:0},flash75:{value:0}},side:T.BackSide,depthWrite:false,
  vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
- fragmentShader:`uniform vec3 orbit;uniform float storm,dim,phase,noon;uniform sampler2D city;varying vec3 v;
+ fragmentShader:`uniform vec3 orbit;uniform float storm,dim,phase,noon,flash75;uniform sampler2D city;varying vec3 v;
  float hash(vec2 p){vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
  float noise(vec2 p){
  vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);
@@ -56,6 +56,16 @@ export function horizon(){
  vapor=mix(vapor,vec3(.81,.865,.97)*(.73+.27*edge),noon);
  sky=mix(sky,mix(vapor,vec3(.043,.059,.086)*(.65+edge),dim),clouds*.77);
  float s=distance(d,orbit);
+ float ember=(1.-dim)*(1.-noon)*(1.-storm)*exp(-4.2*abs(d.y-.12));
+ sky+=ember*vec3(.32,.112,.047)*(.3+.7*(1.-clouds));
+ float silver=pow(1.-abs(clouds*2.-1.),3.)*exp(-4.5*s);
+ sky+=silver*vec3(.54,.39,.21)*(1.-dim);
+ float stars=step(.9986,hash(floor(d.xz*420.)))*smoothstep(.19,.38,h);
+ sky+=vec3(.48,.59,.7)*stars*dim*(1.-storm)*(1.-clouds);
+ if(flash75>.008&&d.y>0.&&d.y<.63){
+ float bolt=abs(d.x+.39-d.y*.20+.073*(noise(vec2(d.y*35.,2.))-.5)+.019*(noise(vec2(d.y*142.,.4))-.5));
+ sky+=vec3(.76,.85,1.)*flash75*(.6+3.6*exp(-bolt*225.)+5.*exp(-bolt*1170.))*(1.-smoothstep(.29,.63,d.y));
+ }
  sky+= (1.-.78*clouds)*mix(vec3(1.,.48,.14),vec3(.042,.079,.141),dim)*(.49*exp(-3.6*s)+1.4*exp(-19.*s));
  float disk=1.-smoothstep(.026,.029,s);
  float craters=1.-dim*(.32*noise(d.xz*202.)+.21*noise(d.xy*78.));
@@ -68,7 +78,9 @@ export function horizon(){
  vec3 facade=mix(mix(vec3(.75,.41,.37),vec3(.195,.155,.275),buildings.r),mix(vec3(.026,.042,.067),vec3(.004,.011,.021),buildings.r),dim);
  facade+=buildings.g*mix(vec3(.25,.13,.06),vec3(.79,.51,.26),dim);
  facade=mix(facade,vec3(.335,.435,.53)*(.6+.55*buildings.r),noon);
- sky=mix(sky,facade,buildings.a*.94);
+ float haze=(1.-smoothstep(.01,.23,d.y))*(.26+.31*storm);
+ sky=mix(sky,facade,buildings.a*(.96-haze));
+ sky+=dim*(1.-storm)*exp(-13.*abs(d.y-.022))*vec3(.043,.025,.016);
  sky=mix(sky,mix(vec3(.63,.32,.32),vec3(.011,.021,.035),dim),.75*(1.-smoothstep(-.04,.058,d.y)));
  sky=mix(sky,vec3(.008,.015,.026),dim*(1.-smoothstep(-.026,.034,d.y))*.89);
  gl_FragColor=vec4(sky,1.);

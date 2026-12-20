@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {air} from './atmosphere.js';
+import {surface75} from './materials75.js';
 import kit,{palette} from './city-kit.js';
 import {texture} from './models.js';
 
@@ -157,7 +158,7 @@ export function frontage(style){
  const power={value:0},hours={value:0};
  mat.userData={power,hours};
  mat.onBeforeCompile=s=>{
- Object.assign(s.uniforms,{hours,power,signs65:{value:graphics65()},snowPack:air.snowPack,neighborhood:{value:district},interiors:{value:atlas()},timber:{value:texture('wood_table_001')},masonry:{value:texture(style==='court'?'brick':style==='old'?'painted_plaster_wall':'concrete_wall_004')}});
+ Object.assign(s.uniforms,{hours,power,signs65:{value:graphics65()},snowPack:air.snowPack,neighborhood:{value:district},interiors:{value:atlas()},timber:{value:texture('wood_table_001')},masonry:style==='court'?surface75('brick'):{value:texture(style==='old'?'painted_plaster_wall':'concrete_wall_004')}});
  s.vertexShader='attribute vec4 panel;varying vec3 plate,site;varying vec2 unitSeed;\n'+s.vertexShader.replace('#include <begin_vertex>',`
  #include <begin_vertex>
  plate=panel.xyz;site=position;unitSeed=vec2(0.,panel.x>=18.&&panel.x<20.?panel.w:panel.w/251.);

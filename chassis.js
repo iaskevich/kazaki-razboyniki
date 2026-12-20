@@ -42,7 +42,7 @@ export function chassis(templates,root,paint){
  let index=0;
  for(const axle of [f,b])for(const sign of [-1,1]){
  const x=c.x+sn*axle+sign*track*cs,z=c.z+cs*axle-sign*track*sn;
- const steer=axle===f?state.steer:0;
+ const steer=axle===f?Math.atan(Math.tan(state.steer)/(1-sign*track*Math.tan(state.steer)/(f-b))):0;
  const damaged=c.panels?.[sign===1?3:2];
  const loss=damaged?.depth>=28&&axle*damaged.pos>=0?.076:0;
  dummy.scale.set(1,1-loss/r,1-loss/r);
@@ -67,11 +67,17 @@ export function suspension(c,time,s,surface){
  const w=s.contact??=new Float32Array(4);
  for(let i=0;i<4;i++){
  const side=i%2?track:-track,long=i<2?a:b;
- w[i]=surface(c.x+sn*long+side*cs,c.z+cs*long-side*sn)
+ const target=surface(c.x+sn*long+side*cs,c.z+cs*long-side*sn);
+ const velocity=s.wheelRate??=new Float32Array(4);
+ const steps=Math.max(1,Math.ceil((time-s.time)*120)),step=(time-s.time)/steps;
+ for(let j=0;j<steps;j++){
+ velocity[i]+=step*(1380*(target-w[i])-51*velocity[i]);
+ w[i]+=step*velocity[i]
+ }
  }
  front=(w[0]+w[1])*.5;rear=(w[2]+w[3])*.5;
  bank=(w[1]+w[3]-w[0]-w[2])/(4*track)
- }else s.contact=null;
+ }else{s.contact=null;s.wheelRate=null}
  const dt=time-s.time;
  if(!dt)return s;
  const turn=Math.sin(c.yaw-s.angle),rate=turn/dt;

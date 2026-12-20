@@ -194,7 +194,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  if(c.panels)crush(m,c.panels);m.castShadow=!m.material.isMeshBasicMaterial;m.receiveShadow=true
  }
  if(open.some(Boolean))splitDoors(group,c.model,open);
- if(c.model>=3&&c.model!==6&&(c.repair||c.hp===0)){
+ if(c.model!==6&&(c.repair||c.hp===0)){
  const front=c.hp!==0||!c.panels?.[1],sign=front?1:-1;
  const length=front?.86:.52;
  const lid=new T.BoxGeometry(1.58,.049,length);lid.translate(0,0,length*.5*sign);
@@ -204,7 +204,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  lid.setAttribute('color',new T.BufferAttribute(col,3));
  lid.setAttribute('surface',new T.BufferAttribute(new Uint8Array(n).fill(1),1));
  const m=new T.Mesh(lid,lacquer);m.userData.hinge=sign;
- m.position.set(0,c.model===5?.83:1.09,front?1.22:-1.54);
+ m.position.set(0,[.93,.975,1.005,1.09,1.09,.83][c.model],front?1.22:-1.54);
  group.add(m)
  }
  if(c.kit)kit(group,c.kit,c.kit===1?spoiler:neon,c.model);
@@ -247,7 +247,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
 
  // Pool by skeleton so crossing a block never forces a rig swap.
  const crowd=Array.from({length:3},()=>({used:0,actors:[]}));
- const outfits=['#b86e46','#477870','#c59b56','#77455b','#435871','#b25d57','#39616d','#727651'].map((color,i)=>({
+ const outfits=['#b86e46','#477870','#c59b56','#77455b','#435871','#b25d57','#39616d','#727651','#e6d5b7','#252f49'].map((color,i)=>({
  coat:new T.Color(color),shoe:new T.Color([0xf3ede2,0x676269,0x38373d][i%3])
  }));
  const combinations=residents.length*outfits.length;
@@ -421,6 +421,13 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  actor.root.rotation.y=yaw;actor.root.scale.set(size,size,size);
  actor.dye.copy(outfit.coat);actor.shoe.copy(outfit.shoe);
  actor.fall=Math.max(0,(r.down||0)-time);actor.identity=r;actor.alert=r.until>time;
+ actor.cold75=!!(settings.weather===3&&!r.walking&&!r.sitting);
+ actor.camera75=!!(r.phone&&!r.walking&&i%3===1&&!cam.userData.storm);
+ const sn=Math.sin(yaw),cs=Math.cos(yaw),stride=.19*r.walking*Math.sin(r.pace);
+ const l=atlas.surface(x+.146*cs+sn*stride,z-.146*sn+cs*stride);
+ const b=atlas.surface(x-.146*cs-sn*stride,z+.146*sn-cs*stride);
+ const sole=Math.max(0,Math.min(l,b));
+ actor.root.position.y=sole;actor.leftStep=l-sole;actor.rightStep=b-sole;
  actor.sitting=!!r.sitting;actor.chat=!!r.chat;actor.phone=!!r.phone;
  if(r.walking>.4&&cam.userData.splash&&cam.position.distanceToSquared(actor.root.position)<115)
  cam.userData.splash(r,x,z,yaw,r.pace);
@@ -604,6 +611,9 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  lit(0,.16,0,4.9,.038,.1,mint);save('scanner');
  lit(0,0,0,.056,.083,.11,'#fff7ad');save('glint',220);
  shape(shard,0,0,0,.13,.29,.05,'#b3edff',0,0,0,true);save('splinter',240);
+ const debrisPaint=new T.MeshStandardMaterial({color:0x495360,metalness:.61,roughness:.29});
+ save('bumper75',4,new T.Mesh(new RoundedBoxGeometry(1.46,.218,.242,1,.072),debrisPaint));
+ save('door75',4,new T.Mesh(new RoundedBoxGeometry(.158,.716,.88,1,.052),debrisPaint));
  function drawShops(pos,actors,time){
  for(const {group,signs,g} of shops){
  group.visible=near(g.x,g.z,pos,69);
@@ -640,9 +650,12 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  const tail=suspension(c,time,history.get(c.id),detail?atlas.surface:null);
  const wreck=hp===0&&(c.panels?.[2]?.depth>=49||c.panels?.[3]?.depth>=49);
  const u=wreck?T.MathUtils.clamp(age/.93,0,1):0;
- const roll=u*(2-u)*Math.PI*(c.panels?.[2]?.depth>=49?1:-1);
+ const trajectory=wreck&&window.roll75;
+ const frame=Math.min(90,Math.max(0,age*45)),a=trajectory?.[Math.floor(frame)],b=trajectory?.[Math.ceil(frame)];
+ const angle=a?T.MathUtils.lerp(a[0],b[0],frame%1):u*(2-u)*Math.PI;
+ const roll=angle*(c.panels?.[2]?.depth>=49?1:-1);
  const height=[1.55,1.57,1.63,1.81,1.8,1.32,2.65][model];
- const drop=wreck?height*(1-Math.cos(roll))*.5+Math.abs(Math.sin(roll))*1.23:hp===0?-.17:detail?tail.heave:0,pitch=hp===0?.082:.069*jolt*Math.sin(age*31)+(detail?tail.pitch:0);
+ const drop=a?T.MathUtils.lerp(a[1],b[1],frame%1)*Math.max(1,height/1.54)-height*.5*Math.cos(roll):wreck?height*(1-Math.cos(roll))*.5+Math.abs(Math.sin(roll))*1.23:hp===0?-.17:detail?tail.heave:0,pitch=hp===0?.082:.069*jolt*Math.sin(age*31)+(detail?tail.pitch:0);
  if(detail){
  runningGear.draw(c,tail);
  tyres.car(c,tail)
@@ -774,7 +787,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  }
  vehicle(car===reserved?{...car,model:player.gear.model,paint:player.gear.paint,kit:player.gear.kit}:car,time)
  }
- for(const original of items)if(near(original.x,original.z,pos)){
+ for(const original of items)if(near(original.x,original.z,pos,cam.userData.low75?34:57)){
  const moved=match.pushes?.[original.key];
  const item=moved?{...original,x:moved.x,z:moved.z}:original;
  if(!onScreen(item.x,2.5,item.z,item.id==='curb'?2:7)&&!near(item.x,item.z,pos,10))continue;
@@ -866,7 +879,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  }
  }}
  for(const p of pedestrians){
- const radius=cam.userData.light?30:38;
+ const radius=cam.userData.low75?19:cam.userData.light?27:38;
  const along=p.axis?pos.z:pos.x,across=p.axis?pos.x:pos.z;
  if(Math.abs(across-p.side)>radius+12||along<p.origin-radius||along>p.origin+p.length+radius||!sample(p,time))continue;
  const x=p.axis?p.b:p.u,z=p.axis?p.u:p.b;
@@ -880,12 +893,16 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  const t=mod(time-seed%25-(courier?6:32),DAY);
  if(t>12)continue;
  const out=t<6,walk=Math.min(t,12-t,4);
+ if(walk<.49)continue;
  resident.pace=(out?walk:8-walk)*5.1;resident.walking=walk<4?1:0;
  resident.courier=out&&courier;resident.phone=!resident.walking&&!courier;
- pedestrian(x,z+dir*(2.91+1.31*walk),out===(dir>0)?0:pi,courier?3+12*(seed%8):seed%combinations,1,resident,time)
+ pedestrian(x,z+dir*(1.96+1.55*walk),out===(dir>0)?0:pi,courier?3+12*(seed%8):seed%combinations,1,resident,time)
  }
  tyres.end();lights.end();
  for(const [id,d] of damaged)if(!d.group.visible)discard(id,d);
- for(const group of templates.values())for(const mesh of group)if(mesh.count)mesh.instanceMatrix.needsUpdate=true;
+ for(const group of templates.values())for(const mesh of group){
+ mesh.visible=mesh.count>0;
+ if(mesh.count){mesh.instanceMatrix.clearUpdateRanges();mesh.instanceMatrix.addUpdateRange(0,mesh.count*16);mesh.instanceMatrix.needsUpdate=true}
+ }
  }
 }

@@ -63,9 +63,16 @@ export function boulevard({atlas,cam,save,stamp,lights,onScreen}){
  vec2 tile=abs(fract(uv*3.+.5)-.5);
  float grout=smoothstep(.468,.496,max(tile.x,tile.y));
  float wave=sin(uv.x*9.+sin(uv.y*6.+phase70)+phase70)*cos(uv.y*12.-phase70);
+ wave=.49*wave+.32*sin(dot(uv,vec2(14.,7.))+phase70*1.81)+.19*cos(uv.x*35.-uv.y*14.-phase70*2.8);
+ vec2 refracted=uv+vec2(wave,sin(uv.y*6.-phase70))*.041;
+ tile=abs(fract(refracted*2.8+.5)-.5);
+ grout=smoothstep(.452,.487,max(tile.x,tile.y));
+ float caustic=1.-smoothstep(.01,.19,abs(sin(refracted.x*9.+phase70)+cos(refracted.y*9.2-phase70)));
+ outgoingLight+=vec3(.018,.095,.091)*(caustic*.4+grout*.58);
+ outgoingLight*=1.-.28*smoothstep(3.06,3.7,length(uv));
  float fres=pow(1.-abs(dot(normal,normalize(vViewPosition))),2.);
  outgoingLight*=.78+.19*wave+.08*grout;
- outgoingLight+=vec3(.39,.65,.77)*(fres+.23*pow(max(0.,wave),6.))*(.23+min(1.,length(outgoingLight)));
+ outgoingLight+=vec3(.39,.65,.77)*(fres*(.88+wave*.65)+.63*pow(max(0.,wave),5.))*(.23+min(1.,length(outgoingLight)));
  outgoingLight+=.14*smoothstep(3.51,3.7,length(uv));
  #include <opaque_fragment>`)
  };

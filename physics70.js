@@ -1,6 +1,9 @@
 // Cosmetic rigid bodies only. Match state always comes from the shared engine.
 import R from '@dimforge/rapier3d-compat';
+import {bakeImpact} from './impact75.js';
 R.init().then(()=>{
+ const later=window.requestIdleCallback||((fn)=>setTimeout(fn,150));
+ later(()=>{window.fall75=bakeImpact(R,false);later(()=>{window.roll75=bakeImpact(R,true)})});
  window.createDebris70=limit=>{
  const w=new R.World({x:0,y:-9.81,z:0}),pool=[],seen=new Map();
  w.timestep=1/45;
@@ -11,8 +14,9 @@ R.init().then(()=>{
  const slot=cursor++%limit;
  if(!pool[slot]){
  const body=w.createRigidBody(R.RigidBodyDesc.dynamic());
- w.createCollider(R.ColliderDesc.cuboid(.086,.041,.126).setRestitution(.43).setFriction(.72),body);
- pool[slot]={body}
+ const size=j===0?[.73,.109,.121]:j===1?[.079,.358,.44]:[.086,.041,.126];
+ w.createCollider(R.ColliderDesc.cuboid(...size).setRestitution(.43).setFriction(.72),body);
+ pool[slot]={body,key:j===0?'bumper75':j===1?'door75':'splinter'}
  }
  const o=pool[slot],b=o.body,a=2.4*j+t;
  o.end=t+2.5;b.setEnabled(true);
@@ -32,7 +36,7 @@ R.init().then(()=>{
  while(carry>=1/45){w.step();carry-=1/45}
  for(const o of pool)if(o.end>t){
  const {x,y,z}=o.body.translation(),q=o.body.rotation();
- stamp('splinter',x,y,z,Math.atan2(2*(q.w*q.y+q.z*q.x),1-2*(q.x*q.x+q.y*q.y)),Math.min(1.15,(o.end-t)*4),Math.asin(Math.max(-1,Math.min(1,2*(q.w*q.x-q.y*q.z)))))
+ stamp(o.key,x,y,z,Math.atan2(2*(q.w*q.y+q.z*q.x),1-2*(q.x*q.x+q.y*q.y)),Math.min(1.15,(o.end-t)*4),Math.asin(Math.max(-1,Math.min(1,2*(q.w*q.x-q.y*q.z)))))
  }else o.body.setEnabled(false)
  }
  frame.dispose=()=>w.free();return frame

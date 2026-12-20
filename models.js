@@ -131,7 +131,7 @@ export function walker(root,crowd=false){
 
 import {unpack} from './fronts.js';
 export function vehicleShape(model,paint){
- if(model>=3&&model<=6){
+ if(model>=0&&model<=6){
  const g=unpack('motor70'+model).clone(),{panel,color}=g.attributes;
  const body=new T.Color(paint),surface=new Uint8Array(panel.count);
  for(let j=0;j<panel.count;j++){

@@ -434,11 +434,17 @@ function trafficPlan(key){
  const o=match.cars?.[base.id]??base;
  if(o!==true&&!o.route)obstacles.push(o)
  }
+ const lanes=Array.from({length:8},()=>[]);
+ for(const o of obstacles){
+ const x=Math.round((o.x-9)/123),z=Math.round((o.z-9)/87);
+ if(x>=0&&x<4&&Math.abs(o.x-9-x*123)<=5)lanes[4+x].push(o);
+ if(z>=0&&z<4&&Math.abs(o.z-9-z*87)<=5)lanes[z].push(o)
+ }
  for(const c of cars){
  if(!c.route)continue;
  const {axis,lane,span,dir,i,j}=c.route;
  const temperament=(c.id*37%13)/13;
- const dt=time-axis*9-j*(.25+peak*.62)-temperament*.14,lap=Math.floor(dt/26),t=mod(dt,26);
+ const dt=time-axis*9-j*(.54+peak*.51)-temperament*.14,lap=Math.floor(dt/26),t=mod(dt,26);
  const ramp=1.92+temperament*.36,cruise=span/(14-ramp);
  const distance=t<ramp?t*t/(2*ramp):t<14-ramp?t-ramp/2:t<14?14-ramp-(14-t)**2/(2*ramp):14-ramp;
  const along=9+mod((i+dir*lap)*span+dir*(cruise*distance-11.7-j*7.25)+span/2,4*span)-span/2;
@@ -447,9 +453,11 @@ function trafficPlan(key){
  let offset=2.65,closest=13;
  // Keep the passing lane free if the lead car is already changing lanes.
  const advance=j?Math.max(0,Math.sin(Math.PI*Math.min(1,t/14)))**2:0;
- offset-=advance*(1.42+.41*temperament)*(1-peak);
- for(const o of obstacles){
- if(Math.abs((axis?o.x:o.z)-lane)>5)continue;
+ // At rush hour the following car waits and pulls out only on a clear approach.
+ const leader=cars[c.id-1];
+ const clearance=j&&leader&&!match.cars?.[leader.id]?Math.abs((axis?leader.z:leader.x)-along):25;
+ offset-=advance*(1.42+.41*temperament)*(1-peak)*Math.min(1,Math.max(0,(clearance-6)/3));
+ for(const o of lanes[axis*4+(lane-9)/(axis?123:87)]){
  const gap=Math.abs((axis?o.z:o.x)-along);
  if(gap>=closest)continue;
  const side=((axis?o.x:o.z)-lane)*(axis?-dir:dir);
@@ -458,6 +466,9 @@ function trafficPlan(key){
  const pass=side<1.9?3.28:Math.max(.86,side-2.55);
  offset=2.65+(pass-2.65)*t*t*(3-2*t);closest=gap
  }
+ // Heading follows the lane-change tangent at match time, independent of frame rate.
+ const lean=j&&t>0&&t<14?Math.sin(2*Math.PI*t/14)*.058*(1-peak):0;
+ c.yaw=(axis?(dir>0?0:pi):dir*pi/2)+lean;
  c.x=axis?lane-dir*offset:along;c.z=axis?along:lane+dir*offset;
  c.v=cruise*Math.max(0,Math.min(1,t/ramp,(14-t)/ramp))
  }
@@ -766,8 +777,10 @@ function driveCar(p,a,dt){
  // Limit lateral acceleration. Hard braking leaves less grip for turning.
  const demand=-c.rack*Math.sign(c.v)*Math.min(2.35,speed*.43);
  const limit=(van?17.6:sport?20.6:wagon?19.5:20)*grip*(braking?.77:1)/Math.max(1,speed);
- const yawRate=clamp(demand/limit)*limit;
- const slip=clamp((demand-yawRate)*.17);
+ const hand=a.sprint&&speed>5&&Math.abs(steer)>.28;
+ const yawRate=clamp(demand/limit)*limit*(hand?1.24:1);
+ const slip=clamp((demand-yawRate)*.17-(hand?.28*c.rack:0));
+ c.handbrake=!!hand;
  c.slip=((c.slip||0)+(slip-(c.slip||0))*(1-Math.exp(-dt*9*grip)))*Math.min(1,speed/3);
  c.braking=!!braking&&speed>.2;
  c.v+=clamp((goal-c.v)/(rate*dt||1))*rate*dt;
@@ -795,7 +808,7 @@ function driveCar(p,a,dt){
  if(!onRoad(x,z)||![-1.75,1.75].every(d=>onRoad(x+d*Math.sin(yaw),z+d*Math.cos(yaw)))){c.v=0;break}
  if(all.some(q=>q.auto&&!isRider(q)&&carContact(c,q.auto,x,z,yaw))||atlas.fleet(round,all).some(base=>{
  const other=round.cars[base.id]??base;
- return other!==true&&carContact(c,other,x,z,yaw)
+ return other!==true&&Math.abs(other.x-x)<=5&&Math.abs(other.z-z)<=5&&carContact(c,other,x,z,yaw)
  }))break;
  const road=atlas.surface(x,z);
  if(road>.03&&Math.abs(c.v)>8)c.v*=Math.exp(-dt/n*(van?.26:sport?.64:.48));
@@ -894,13 +907,27 @@ function travelText(p){
  return ''
 }
 function pathCache(){
- const cache=new Map();
+ // Compile reverse adjacency once. Destination distance fields are shared by bots.
+ const size=map.length,start=new Uint32Array(size+1),links=[],queue=new Uint32Array(size);
+ for(let m=0;m<size;m++){
+ start[m]=links.length;
+ if(!graph[m])continue;
+ const from=atlas?.gates.get(m)??reverseStairs.get(m);
+ for(const u of graph[m])if(u!==from&&deckOf(u)===deckOf(m))links.push(u);
+ if(from!=null)links.push(from)
+ }
+ start[size]=links.length;
+ const edges=Uint32Array.from(links),cache=new Map();
  return new Proxy({}, {get(_,key){
  const n=Number(key);if(!graph[n])return {};
- if(cache.has(n))return cache.get(n);
- const d=new Uint16Array(map.length),queue=new Uint32Array(map.length);d.fill(65535);d[n]=0;queue[0]=n;
- for(let i=0,j=1;i<j;i++){const m=queue[i];for(const u of graph[m])if(d[u]===65535&&deckOf(u)===deckOf(m)){d[u]=d[m]+1;queue[j++]=u}
- const from=atlas?.gates.get(m)??reverseStairs.get(m);if(from!=null&&d[from]===65535){d[from]=d[m]+1;queue[j++]=from}}
+ const known=cache.get(n);if(known)return known;
+ const d=new Uint16Array(size);d.fill(65535);d[n]=0;queue[0]=n;
+ for(let i=0,j=1;i<j;i++){
+ const m=queue[i],cost=d[m]+1;
+ for(let k=start[m],end=start[m+1];k<end;k++){
+ const u=edges[k];if(d[u]===65535){d[u]=cost;queue[j++]=u}
+ }
+ }
  if(cache.size>=48)cache.delete(cache.keys().next().value);cache.set(n,d);return d
  }})
 }
@@ -1517,6 +1544,17 @@ function motorPilot(p,dt){
  // Follow a point several metres ahead. Back up if the next street is behind us.
  const look=Math.min(8,4+Math.abs(c.v)*.23);
  const next=c.cutting&&gap(goal)<9?goal:m.path.find(n=>gap(n)>look)||end;
+ // Yield to a teammate already entering the same lane.
+ for(const q of all){
+ const ahead=q.auto;
+ if(q===p||q.r!==p.r||!ahead||isRider(q)||human(q)||gap(ahead)>11)continue;
+ const dx=ahead.x-c.x,dz=ahead.z-c.z;
+ const front=dx*Math.sin(c.yaw)+dz*Math.cos(c.yaw);
+ if(front<0||Math.abs(dx*Math.cos(c.yaw)-dz*Math.sin(c.yaw))>4.6)continue;
+ if(front<5.38+Math.max(0,c.v-ahead.v)*.5&&Math.cos(c.yaw-ahead.yaw)>.25){
+ driveCar(p,{x:0,y:0,sprint:true},dt);m.stuck=0;return
+ }
+ }
  const theta=Math.atan2(next.x-c.x,next.z-c.z)-c.yaw;
  const delta=Math.atan2(Math.sin(theta),Math.cos(theta));
  const reverse=Math.abs(delta)>(m.backing?1.92:2.35);
@@ -1545,15 +1583,20 @@ function hunt(p,dt){
  }
  p.x=X(n);p.y=Y(n);
  const opts=graph[n];let aim=p.aim;
- const risk=m=>Math.min(12,...foes.map(a=>paths[targetCell(a)][m]??12));
+ const threats=p.r?foes.map(a=>paths[targetCell(a)]):[];
+ const risk=m=>{let best=12;for(const field of threats)if(field[m]<best)best=field[m];return best};
  const order=effects.find(a=>a.type==='call'&&a.team===p.r&&a.txt!==calls[3]&&dist(a,p)<600);
  let loot=objects.filter(o=>['gem','key'].includes(o.type)&&!o.taken);if(rules.kind==='vault')loot=loot.filter(o=>o.id===round.sequence[round.sent]);
  const goal=objects.find(o=>['bank','exit'].includes(o.type));
  if(!p.r){
  if(dark()&&!p.cd[0])action(p,'a');
  const distraction=effects.find(e=>['stone','decoy'].includes(e.type)&&dist(e,p)<365);
- const clue=marks.slice(-45).reverse().find(a=>paths[n][a.n]<7&&a.n!==n);
- const alerted=gang.filter(a=>!a.caught&&a.last!=null&&a.memory>0).sort((a,b)=>paths[n][a.last]-paths[n][b.last])[0];
+ let clue,local;
+ for(let i=marks.length-1;i>=0&&i>=marks.length-45;i--){
+ const a=marks[i];if(a.n===n||Math.abs(X(a.n)-X(n))+Math.abs(Y(a.n)-Y(n))>6*S)continue;
+ local??=paths[n];if(local[a.n]<7){clue=a;break}
+ }
+ const alerted=gang.filter(a=>!a.caught&&a.last!=null&&a.memory>0).sort((a,b)=>(local??=paths[n])[a.last]-local[b.last])[0];
  if(target){
  aim=targetCell(target);
  if(pro&&p.id%2&&near>125){
@@ -1583,7 +1626,8 @@ function hunt(p,dt){
  }
  if(!walk(aim))aim=base;
  if(aim===n&&!near&&objective()&&p.r&&objects.some(o=>o.n===n&&(!o.taken&&['gem','key'].includes(o.type)||o.type==='bank'&&p.carry>=0||o.type==='exit'&&round.sent===3)))return;
- const weight=m=>-paths[aim][m]+(p.r&&foes.length?Math.min(5,risk(m))*(objective()?1.2:2.3):0)+(m===p.old?-.82:0)+Math.random()*(d===0?1.55:.32);
+ const field=paths[aim];
+ const weight=m=>-field[m]+(p.r&&foes.length?Math.min(5,risk(m))*(objective()?1.2:2.3):0)+(m===p.old?-.82:0)+Math.random()*(d===0?1.55:.32);
  const train=platform(p);
  if(train?.ready&&!near){
  if(atlas){

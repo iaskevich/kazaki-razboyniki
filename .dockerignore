@@ -11,6 +11,8 @@ server/*
 
 !world.min.js
 !physics70.min.js
+!basis75
+!basis75/*
 !Three-LICENSE.txt
 !server/rooms.cjs
 !play.js

@@ -57,6 +57,7 @@ export function weatherRig(scene,sky){
  sky.userData.orbit=direction;
  const strike=(clock+(rules.key||0)%19)%23;
  const flash=rain&&strike<.55?.56*Math.exp(-strike*9)+.22*Math.exp(-Math.abs(strike-.24)*44):0;
+ u.flash75.value=flash;
  if(active&&!inside){
  const cloud=rain?.68:rules.weather===2?.46:season===2?.19:0;
  const noonMix=Math.min(1,height*1.34);
