@@ -36,6 +36,17 @@ for(const [x,z] of [[43,12.69],[105,12.94]]){
  assert.ok(Object.keys(g.frames[0].round.broken).length);
  assert.deepEqual(g.frames[0].round.broken,g.frames[1].round.broken)
 }
+// A lamp is on the footway, outside the old drivable strip.
+{
+ const g=setup();g.act('use');
+ const x=18.32,z=13.93;
+ Object.assign(g.p.auto,{x,z,v:12,yaw:Math.PI/2,hp:100});
+ Object.assign(g.p,{x:x*16,y:z*16});
+ g.input(0,-1);g.step(4);
+ assert.ok(g.p.auto.x>x&&g.p.auto.hp<100);
+ assert.ok(Object.keys(g.frames[0].round.broken).length);
+ assert.deepEqual(g.frames[0].round.broken,g.frames[1].round.broken)
+}
 const car={x:0,z:0,v:0,yaw:0,model:0};
 const ridge=(x,z)=>x>0&&z>0?.08:0;
 let s=suspension(car,0,null,ridge);

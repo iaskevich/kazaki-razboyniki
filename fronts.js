@@ -234,6 +234,10 @@ export function frontage(style){
  vec3 refl=reflect(-localRay,wall);
  float horizon=smoothstep(.025,.12,refl.y+.042*sin(refl.x*35.));
  float fres=pow(1.-abs(dot(V,N)),3.);
+ float reflectedBlock=floor((refl.x+refl.z)*19.);
+ float silhouette=1.-smoothstep(.01,.04,refl.y-.29*fract(sin(reflectedBlock*72.41)*431.));
+ inside*=1.-.18*silhouette;
+ inside+=power*silhouette*vec3(.135,.087,.034)*step(.78,fract(refl.y*42.))*step(.46,fract(refl.x*130.));
  outgoingLight=inside+vec3(.085,.134,.197)*(.18+horizon+fres)*mix(1.,.17,power);
  if(frame<.029||(!shop&&abs(uv.x-.5)<.015))outgoingLight=vec3(.022,.029,.034);
  }else if(type>=20.&&type<=23.){
@@ -278,6 +282,11 @@ export function frontage(style){
  outgoingLight+=vec3(.14,.16,.173)*smoothstep(.981,1.,cos(ray.x*4.+ray.y*5.+site.z*.31))*(1.-power);
  outgoingLight+=vec3(.066,.091,.13)*smoothstep(.36,.52,ray.y+.25*stripe)*(1.-power);
  outgoingLight*=.46+.54*smoothstep(.011,.14,abs(site.y-1.305));
+ }
+ if(neighborhood>=0.&&type<16.&&length(vViewPosition)<23.){
+ float runoff=texture2D(masonry,vec2((site.x+site.z)*.81,site.y*.068)).g;
+ float grime=1.-smoothstep(.18,1.67,site.y+runoff*.65);
+ outgoingLight*=1.-.23*grime-.095*(1.-smoothstep(.09,.41,runoff));
  }
  if(type>=36.&&type<=38.)outgoingLight=mix(outgoingLight,vec3(.65,.739,.8),snowPack*.72);
  if(snowPack>.02&&type<16.){

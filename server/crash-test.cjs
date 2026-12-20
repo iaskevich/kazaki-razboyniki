@@ -35,6 +35,22 @@ const slow=impact(4,100),fast=impact(14,100);
 assert.ok(fast<slow&&slow<100);
 assert.equal(impact(14,20),0);
 {
+ const g=match(),c=g.cop.auto,id=c.id;
+ pose(g.cop,72,96,Math.PI/2,14);pose(g.robber,76.8,96,-Math.PI/2,14);
+ c.hp=10;g.step(.05);
+ let towing=false;
+ for(let k=0;k<505;k++){
+ g.step(.05);
+ const a=g.frames[0].round.cars[id],b=g.frames[1].round.cars[id];
+ if(a?.pickup85){
+ assert.deepEqual(a,b);
+ if(a.x>a.pickup85[0]+4)towing=true
+ }
+ }
+ assert.ok(towing);
+ assert.equal(g.frames[0].round.cars[id],true)
+}
+{
  const g=match(),{cop,buddy,robber}=g;
  pose(cop,72,96,Math.PI/2,13);pose(robber,76.8,96,-Math.PI/2,0);
  g.use(2);g.step(.05);

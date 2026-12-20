@@ -469,7 +469,7 @@ function leaveCar(p){
 // Each body uses two circles. Compare relative speed along the contact
 // normal, so a glancing scrape costs less than a head-on collision.
 function carContact(c,o,x,z,yaw){
- if(!o||o.hp===0&&round.transit-o.hit>20||o.id===c.id||Math.abs(o.x-x)>5||Math.abs(o.z-z)>5)return false;
+ if(!o||o.id===c.id||Math.abs(o.x-x)>5||Math.abs(o.z-z)>5)return false;
  const ux=Math.sin(yaw),uz=Math.cos(yaw),vx=Math.sin(o.yaw),vz=Math.cos(o.yaw);
  let best=null;
  for(const a of [-1.22,1.22])for(const b of [-1.22,1.22]){
@@ -485,7 +485,7 @@ function carContact(c,o,x,z,yaw){
  }
  if(!best)return false;
  const {closing,nc,no}=best,now=round.transit;
- if(closing<1.75){c.v=0;return true}
+ if(closing<1.75||o.pickup85){c.v=0;return true}
  atlas.impacts??=new Map();
  const pair=Math.min(c.id,o.id)*1024+Math.max(c.id,o.id);
  if(now-(atlas.impacts.get(pair)??-10)<.65){c.v=0;return true}
@@ -504,6 +504,7 @@ function carContact(c,o,x,z,yaw){
  // An impacted traffic car leaves its timetable and becomes a real parked car.
  const stopped={id,model,x,z,yaw,v:0,hp,hit:now,panels,paint:body.paint,kit:body.kit,ownerTag:body.ownerTag};
  if(body.route){
+ stopped.evacuated=true;
  const {axis,lane,dir}=body.route;
  stopped.slideAxis=axis?'x':'z';
  stopped.curb=lane+(axis?-dir:dir)*3.18;
@@ -530,6 +531,21 @@ function clearWrecks(dt){
  }
  for(const car of Object.values(round.cars)){
  if(car.hp===0&&round.transit-car.hit>24)round.cars={...round.cars,[car.id]:true};
+ else if(car.hp===0&&round.transit-car.hit>=19.3){
+ // Move the wreck on the authoritative clock. Traffic sees the same occupied lane.
+ const t=round.transit-car.hit,origin=car.pickup85||[car.x,car.z,car.yaw];
+ const u=Math.min(1,(t-19.3)/2.1),load=u*u*(3-2*u);
+ const dx=Math.abs(origin[0]-9-123*Math.round((origin[0]-9)/123));
+ const dz=Math.abs(origin[1]-9-87*Math.round((origin[1]-9)/87));
+ const axis=dx<dz;
+ let heading=axis?(Math.cos(origin[2])<0?Math.PI:0):Math.sign(Math.sin(origin[2])||1)*Math.PI/2;
+ const room=axis?(Math.cos(heading)>0?H*3-origin[1]:origin[1]):(heading>0?W*3-origin[0]:origin[0]);
+ if(room<12)heading+=Math.PI;
+ const yaw=origin[2]+Math.atan2(Math.sin(heading-origin[2]),Math.cos(heading-origin[2]))*load;
+ const distance=3.49*load+Math.max(0,t-21.4)**2*3.68;
+ const x=origin[0]+distance*Math.sin(heading),z=origin[1]+distance*Math.cos(heading);
+ round.cars={...round.cars,[car.id]:{...car,x,z,yaw,pickup85:origin,towYaw:heading}}
+ }
  else if(car.slideAxis){
  const k=car.slideAxis,delta=car.curb-car[k];
  const next={...car,[k]:car[k]+Math.sign(delta)*Math.min(Math.abs(delta),dt*5.5)};
@@ -558,6 +574,23 @@ function installFurniture(city){
  }
  }
  // Road distances are in metres. Shared by the wheel solver and tyre contact.
+ // Lamp placement matches the pavement lighting grid. Append after the original ids.
+ for(let axis=0;axis<2;axis++)for(let row=0;row<4;row++)for(const side of [-1,1])for(let i=0;i<3;i++){
+ const span=axis?87:123,start=9+i*span,b=9+row*(axis?123:87)+side*4.93;
+ for(const j of [0,2,4]){
+ if(j===2&&side===1&&!axis)continue;
+ const a=start+12+(span-24)*j/4,x=axis?b:a,z=axis?a:b;
+ if(j===2&&city.garages.some(g=>Math.hypot(g.x-x,g.z-z)<7))continue;
+ const yaw=axis?-side*Math.PI/2:side<0?0:Math.PI;
+ const item={key:list.length,id:'lamp',x,z,yaw,axis};
+ list.push(item);
+ for(const dx of [-4,4])for(const dz of [-4,4]){
+ const n=bucket(x+dx,z+dz);
+ if(!cells.has(n))cells.set(n,new Set());
+ cells.get(n).add(item)
+ }
+ }
+ }
  city.surface=(x,z)=>{
  const dx=Math.abs(x-9-123*Math.round((x-9)/123)),dz=Math.abs(z-9-87*Math.round((z-9)/87));
  const axis=dx<dz,side=Math.min(dx,dz),span=axis?87:123;
@@ -586,6 +619,12 @@ function strikeFurniture(c){
  if(Math.abs(a*d-b*f)>.98+radius||Math.abs(a*f+b*d)>2.31+radius)continue;
  const force=Math.min(1,Math.abs(c.v)/16);
  round.broken[item.key]=[+round.transit.toFixed(3),+Math.atan2(f*c.v,d*c.v).toFixed(3),+force.toFixed(2)];
+ if(item.id==='lamp'){
+ c.panels=impactPanels(c,{x:item.x,z:item.z},Math.ceil(24*force));
+ c.hit=round.transit;c.hp=Math.max(0,c.hp-Math.ceil(21*force));
+ effect('crash',{x:item.x*16,y:item.z*16},.72,39,'Фонарь');
+ c.v=c.hp?c.v*.49:0
+ }
  c.v*=rail?.83:item.id==="kiosk"?.72:item.id==="cone"?.985:.93;c.bump=round.transit
  }
 }
@@ -652,9 +691,12 @@ function contact80(c,braking,gas){
  const dx=Math.abs(x-9-123*Math.round((x-9)/123)),dz=Math.abs(z-9-87*Math.round((z-9)/87));
  const edge=Math.min(dx,dz),along=(dx<dz?z:x)-9,span=dx<dz?87:123;
  const u=along-span*Math.floor(along/span);
- const patch=edge<3.29?1:edge>4.22?.79:u>16&&u<25?.68:u>43&&u<55?.81:1;
+ const lawn=edge>4.22&&u>16&&u<25;
+ const patch=edge<3.29?1:edge>4.22?(lawn?.54:.79):u>16&&u<25?.68:u>43&&u<55?.81:1;
  const load=(.5+(i<2?transfer:-transfer))*(.5+side*lateral);
- const contact=load*patch*(atlas.surface(x,z)<-.016?.75:1);
+ const tyre=c.panels?.[side>0?3:2];
+ const puncture=tyre?.depth>=28&&tyre.pos*axle>=0;
+ const contact=load*patch*(puncture?.54:1)*(atlas.surface(x,z)<-.016?.75:1);
  total+=contact;power+=contact*(i<2?front:1-front)*2
  }
  return {grip:total,drive:Math.min(1.055,Math.sqrt(power)*(1+(1500-mass)*.000049))}
@@ -712,13 +754,21 @@ function driveCar(p,a,dt){
  }
  }
  }
- const onRoad=(x,z)=>x>2&&x<W*3-2&&z>2&&z<H*3-2&&(atlas.road(x/3,z/3)===2||atlas.garages.some(g=>inBay(g,x,z,true)));
+ const onRoad=(x,z)=>{
+ if(x<2||x>W*3-2||z<2||z>H*3-2)return false;
+ if(atlas.road(x/3,z/3)===2||atlas.garages.some(g=>inBay(g,x,z,true)))return true;
+ const dx=Math.abs(x-9-123*Math.round((x-9)/123)),dz=Math.abs(z-9-87*Math.round((z-9)/87));
+ const span=dx<dz?87:123,along=(dx<dz?z:x)-9,u=along-span*Math.floor(along/span);
+ // Only open stretches of verge. Keep station gates, trees and shops clear.
+ return Math.min(dx,dz)<6.42&&(u<=26||(u>=42&&u<=49)||u>=span-19)
+ };
  if(!onRoad(x,z)||![-1.75,1.75].every(d=>onRoad(x+d*Math.sin(yaw),z+d*Math.cos(yaw)))){c.v=0;break}
  if(all.some(q=>q.auto&&!isRider(q)&&carContact(c,q.auto,x,z,yaw))||atlas.fleet(round,all).some(base=>{
  const other=round.cars[base.id]??base;
  return other!==true&&Math.abs(other.x-x)<=5&&Math.abs(other.z-z)<=5&&carContact(c,other,x,z,yaw)
  }))break;
  const road=atlas.surface(x,z);
+ if(road>.08&&Math.abs(c.v)>4)c.v*=Math.exp(-dt/n*.87);
  if(road>.03&&Math.abs(c.v)>8)c.v*=Math.exp(-dt/n*(van?.26:sport?.64:.48));
  c.x=x;c.z=z;c.yaw=yaw;strikeFurniture(c)
  }

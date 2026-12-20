@@ -108,8 +108,11 @@ export function boulevard({atlas,cam,save,stamp,lights,onScreen}){
  if(!near(x,z,low?20:35))continue;
  const sign=f.id%2?1:-1;
  const pace=t*.28+f.id*2,pet=x+Math.sin(pace)*(f.id===15?1.23:5);
- stamp(f.id%2?'cat65':'dog65',pet,.032*Math.abs(Math.sin(12*pace)),z+.82,Math.cos(pace)>0?1.57:-1.57,sign>0?.94:1.15);
- lights.shadow(pet,z+.82,0);
+ if(hazards.some(h=>h.contact&&(h.x-pet)**2+(h.z-z-.82)**2<18))f.flee85=t;
+ const flight=T.MathUtils.clamp((t-(f.flee85??-10))/3,0,1);
+ const safeZ=z+.82+sign*1.7*Math.sin(Math.sqrt(flight)*Math.PI);
+ stamp(f.id%2?'cat65':'dog65',pet,.032*Math.abs(Math.sin(12*pace)),safeZ,Math.cos(pace)>0?1.57:-1.57,sign>0?.94:1.15);
+ lights.shadow(pet,safeZ,0);
  if((t-f.start>5||t<f.start)&&(Math.hypot(x-pos.x,z-pos.z)<3.2||
  hazards.some(h=>h.contact&&Math.hypot(h.x-x,h.z-z)<5.5)))f.start=t;
  for(let k=0;k<(low?3:6);k++){

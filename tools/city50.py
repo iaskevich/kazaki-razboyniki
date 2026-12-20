@@ -59,10 +59,10 @@ def module(name):
     if normal.dot(direction)<0:direction.negate()
     dist=tree.ray_cast(origin,direction,.62)[3]
     if dist is not None:ao-=.115*(1-dist/.62)
-   if name.startswith("counter80"):
+   if name.startswith(("counter80","shop85")):
     illumination=0
     for side in (-1,1):
-     ray=Vector((side*.86,.32,1.98))-origin
+     ray=Vector((side*2.55,-2.71,2.29) if name.startswith("shop85") else (side*.86,.32,1.98))-origin
      if tree.ray_cast(origin,ray.normalized(),max(.001,ray.length-.23))[0] is None:
       illumination+=max(0,normal.dot(ray.normalized()))/(.28+ray.length_squared)
     ao=max(.45,min(1,ao*.81+.25*illumination))
@@ -78,7 +78,11 @@ for style in ['court','old','glass']:
   high=11+4*v if modern else 6.12
   step=(high-3.14)/(floors-1)
   body=15 if modern else (10,14,12,8)[v] if old else (12,11,8,13)[v]
-  box(0,high/2,0,8.88,high,5.86,body)
+  # Ground floor setback with solid piers around the recessed displays.
+  box(0,high/2+1.22,0,8.88,high-2.44,5.86,body)
+  box(0,1.22,0,8.88,2.44,3.82,body)
+  box(0,1.22,0,1.91,2.44,5.86,body)
+  for side in [-1,1]:box(side*4.27,1.22,0,.34,2.44,5.86,body)
   box(0,.19,0,8.98,.38,5.96,0)
   box(0,high,0,9.08,.21,6.05,0 if modern else 1)
   box(0,high+.14,0,9.16,.09,6.15,0)
@@ -110,7 +114,7 @@ for style in ['court','old','glass']:
      panel(j*1.86,y,4.453*s,1.72 if modern else 1.14,h,17,s,True)
     if modern:box(0,y+step/2-.08,0,8.97,.14,5.97,2)
    for j in [-1,1]:
-    panel(j*2.55,1.48,2.96*s,3.09,1.99,18,s)
+    panel(j*2.55,1.48,1.933*s,3.09,1.99,18,s)
     box(j*2.55,1.48,3*s,.07,2.06,.073,0)
     panel(j*1.52,1.46,4.46*s,2.32,2,18,s,True)
     box(j*.849,1.26,3*s,.115,2.55,.16,0)
@@ -293,6 +297,8 @@ exec(compile(detail.read_text(encoding="utf8"),str(detail),"exec"))
 detail=Path(__file__).with_name("avenue75.py")
 exec(compile(detail.read_text(encoding="utf8"),str(detail),"exec"))
 detail=Path(__file__).with_name("block80.py")
+exec(compile(detail.read_text(encoding="utf8"),str(detail),"exec"))
+detail=Path(__file__).with_name("quarter85.py")
 exec(compile(detail.read_text(encoding="utf8"),str(detail),"exec"))
 out.write_text('// Generated in Blender by tools/city50.py\nexport const palette='+json.dumps(palette)+';\nexport default '+json.dumps(kit,separators=(',',':'))+';\n')
 if '--' in sys.argv:

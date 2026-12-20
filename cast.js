@@ -73,10 +73,15 @@ export function citizen(root){
  if(region>2.5&&region<3.5)roughnessFactor=.52-.18*wetFilm;
  `).replace('#include <opaque_fragment>',`
  if(length(vViewPosition)<7.){
+ float detail85=1.-smoothstep(1.6,6.,length(vViewPosition));
+ float fibers=sin(vMapUv.x*2900.+6.*sin(vMapUv.y*91.))*detail85;
+ if(region>2.5&&region<5.5)outgoingLight*=1.+.064*fibers;
+ if(region>.5&&region<1.5)outgoingLight+=vec3(.058,.047,.035)*detail85*wetFilm*pow(1.-max(0.,dot(normal,normalize(vViewPosition))),2.);
  float rim75=pow(1.-max(0.,dot(normal,normalize(vViewPosition))),3.);
  if((region>2.5&&region<3.5)||(region>4.5&&region<5.5))outgoingLight+=rim75*vec3(.052,.042,.036);
  if(region>5.5||(region<.5&&vMapUv.x<.5&&vMapUv.y<.5)){
- outgoingLight+=diffuseColor.rgb*vec3(.18,.078,.046)*rim75;
+  float warm85=1.-smoothstep(.14,.75,max(0.,dot(normal,normalize(vViewPosition))));
+ outgoingLight+=diffuseColor.rgb*vec3(.18,.078,.046)*(rim75+.51*warm85*detail85);
  }
  }
  #include <opaque_fragment>
@@ -183,7 +188,10 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  if(sprint)root.y+=run*(sprint[0]-.028);
  if(!seat&&!p.ride&&!p.jump&&!r.sitting&&!brace){
  const load=Math.cos(phase)*moving;
- root.x+=.013*load;rotate(1,Z,-.042*load-.058*turn);
+ const shift=.023*load*(1.-.45*run);
+ root.y+=.012*moving*Math.sin(2*phase-.6);
+ rotate(0,Y,.036*load);rotate(1,Y,-.063*load);
+ root.x+=shift;rotate(1,Z,-.042*load-.058*turn);
  rotate(2,Z,.021*load+.038*turn);
  rotate(2,Y,.13*turn);
  if(r.cold75)rotate(1,X,.13+.008*Math.sin(clock*28))
@@ -219,7 +227,10 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  const rise=h?r.rightStep:r.leftStep;
  if(rise>.002)plant(bones,leg,rise)
  }
- if(r.camera75){
+ if(r.call85&&h===0){
+ rotate(arm,X,-.55);rotate(arm+1,X,-2.42);rotate(arm+1,Z,-.21);
+ rotate(arm+2,X,-2.72);rotate(2,Z,-.19);rotate(2,Y,.11)
+ }else if(r.camera75){
  const angle=.062*Math.sin(clock*1.9);
  rotate(arm,X,-1.13+angle);rotate(arm+1,X,-1.74);rotate(arm+2,X,-1.49);
  rotate(arm,Y,-s*.22);rotate(2,Y,angle)

@@ -1,4 +1,4 @@
-import {breeze} from './atmosphere.js';
+import {air,breeze} from './atmosphere.js';
 import {articulate} from './motion.js';
 import * as T from 'three';
 import original from './meshes.js';
@@ -151,9 +151,9 @@ export function enamel(){
  const m=new T.MeshStandardMaterial({vertexColors:true,metalness:.21,roughness:.265,side:T.DoubleSide});
  m.userData.dark={value:0};m.userData.wet={value:0};
  m.onBeforeCompile=s=>{
- s.uniforms.dark=m.userData.dark;s.uniforms.wet=m.userData.wet;s.uniforms.rubber={value:texture('asphalt_02')};s.uniforms.streetView={value:texture('env')};
+ s.uniforms.snow85=air.snowPack;s.uniforms.dark=m.userData.dark;s.uniforms.wet=m.userData.wet;s.uniforms.rubber={value:texture('asphalt_02')};s.uniforms.streetView={value:texture('env')};
  s.vertexShader='attribute float surface; varying float finish; varying vec3 local;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfinish=surface;local=position;');
- s.fragmentShader='uniform float dark,wet;uniform sampler2D streetView,rubber;varying float finish;varying vec3 local;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+ s.fragmentShader='uniform float dark,wet,snow85;uniform sampler2D streetView,rubber;varying float finish;varying vec3 local;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
  if(finish>.5&&finish<2.5){
  vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
  vec2 st=equirectUv(ray);st.y=1.-st.y;
@@ -186,6 +186,12 @@ export function enamel(){
  beads+=coverage*(.19+smoothstep(-.06,.076,bead.y-bead.x)*1.28);
  }
  outgoingLight+=wet*(env*(.052+.11*fres+beads*.23)+reflectedLight.directSpecular*(.32+beads)+vec3(.053)*beads);
+ }
+ if(snow85>.01){
+ float up=inverseTransformDirection(normal,viewMatrix).y;
+ float cover=snow85*smoothstep(.47,1.,up)*smoothstep(.52,.91,local.y);
+ float grit=texture2D(rubber,local.xz*.77).r;
+ outgoingLight=mix(outgoingLight,vec3(.65,.75,.89)*(.77+.35*grit)*(1.-dark*.81),smoothstep(.08,.81,cover+.14*(grit-.5)));
  }
  float peak=max(max(outgoingLight.r,outgoingLight.g),outgoingLight.b);
  outgoingLight/=1.+.94*max(peak-.54,0.);

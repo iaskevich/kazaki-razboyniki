@@ -318,6 +318,13 @@ function outdoor(v){
  save('H'+v,96);if(p===7&&layout.length===2*W*H){mall(v,true);save('upper'+v,96)}
  }
  if(style){
+ if(p!==6){
+ for(let i=0;i<4;i++)save('shop85'+i,14,new T.Group().add(cityPart('shop85'+i)));
+ save('side85',20,new T.Group().add(cityPart('return85'+(p===0?0:p===1?1:2))));
+ const pane=new T.Mesh(new T.PlaneGeometry(1.49,1.92),new T.MeshBasicMaterial({transparent:true,opacity:.165,color:0x8dbacf,depthWrite:false}));
+ save('pane85',60,new T.Group().add(pane))
+ }
+ save('yard85',12,new T.Group().add(cityPart(p===6?'works85':'sort85')));
  if(p!==6)for(let i=0;i<8;i++)save('street75'+i,10,new T.Group().add(cityPart(style+'Street'+i)));
  if(p===6)save('renovation',12,new T.Group().add(cityPart('scaffold75')));
  if(p!==6)save('dining75',12,new T.Group().add(cityPart('bistro75')));
@@ -806,6 +813,23 @@ function outdoor(v){
  if(t==='T'&&!indoor&&!cut&&cam.scatter)cam.scatter(u+scene.position.x,v+scene.position.z);
  if(house&&style&&!cut&&!top){
  const range=(cam.position.x-u)**2+(cam.position.z-v)**2;
+ if(range<(cam.low75?100:cam.light?260:680)){
+ if(p!==6){
+ stamp('side85',u,height,v);
+ const shop=Math.floor(hash(n)*4);
+ const kind=p===1&&shop>1?3:p===3&&shop>0?3:shop;
+ for(const dir of sides){
+ if((cam.position.z-v)*dir<2.92)continue;
+ const yaw=dir===1?0:Math.PI;
+ stamp('shop85'+kind,u,height,v,yaw);
+ if(cam.low75)continue;
+ const first=settings.sector?(settings.sector.y+y)*settings.atlas.width+settings.sector.x+x:n;
+ for(const j of sides)if(!round.broken?.['pane/'+first+'/'+dir+'/'+j])
+ for(const edge of sides)stamp('pane85',u+2.55*j+.768*edge,height+1.48,v+dir*2.981,yaw)
+ }
+ }
+ if(hash(n+71)<.49&&layout[n-W]==='.'&&layout[n-W+1]==='.')stamp('yard85',u-2.48,height,v-3.64,Math.PI)
+ }
  if(range<(cam.light?400:1089)){
  stamp('detail',u,height,v);
  if(p!==6){

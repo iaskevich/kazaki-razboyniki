@@ -176,8 +176,14 @@ export function finishFrame(renderer){
  float clear=smoothstep(.997,.9999,texture2D(depthMap,sampleUV).r);
  trans+=clear*weight;weight*=.76+.23*clear;
  }
- base+=vec3(.032,.022,.011)*trans*sunAt.z*(1.-smoothstep(.02,.68,radius))*smoothstep(2.,24.,z);
+ base+=vec3(.038,.027,.014)*trans*sunAt.z*(1.-smoothstep(.02,.68,radius))*smoothstep(2.,24.,z);
  }
+ }
+ // Diffuse shoulder and a restrained bloom around bright lamps.
+ if(night>.25&&max(max(base.r,base.g),base.b)>.26){
+ vec3 halo=texture2D(frame,at+px*vec2(2.,1.)).rgb+texture2D(frame,at-px*vec2(2.,1.)).rgb;
+ halo+=texture2D(frame,at+px*vec2(1.,-2.)).rgb+texture2D(frame,at-px*vec2(1.,-2.)).rgb;
+ base+=max(halo*.25-.49,vec3(0.))*.14;
  }
  float lum=dot(base,vec3(.2126,.7152,.0722));
  base=mix(vec3(lum),base,mix(1.025,.947,night));
@@ -186,6 +192,7 @@ export function finishFrame(renderer){
  // Keep the sky neutral while gently warming sunlit masonry.
  vec3 curve=base*base*(3.-2.*clamp(base,0.,1.));
  base=mix(base,curve,.097*(1.-night*.57));
+ base/=1.+max(lum-.69,0.)*.17;
  base*=exposure*mix(vec3(.971,1.,1.034),vec3(1.032,1.008,.984),smoothstep(.08,.69,lum));
  float rim=dot(at-.5,at-.5);
  if(speed>.04&&rim>.09){

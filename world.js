@@ -557,7 +557,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  weather.visible=!insideVenue&&!shower.visible&&rules.weather===3;
  if(weather.visible||shower.visible){
  weather.position.copy(focus);shower.position.copy(focus);
- const count=cam.userData.low75?213:cam.userData.light?444:particles.length/3;
+ const count=cam.userData.low75?144:cam.userData.light?356:particles.length/3;
  streaks.setDrawRange(0,count*2);drops.setDrawRange(0,count);
  for(let i=0;i<count*3;i+=3){
  particles[i+1]-=(window.visuals?.photo?0:dt)*(shower.visible?21:2.1);if(particles[i+1]<-14)particles[i+1]+=28;
@@ -794,6 +794,9 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  cam.userData.storm=rules.weather===1||round.event==='Ливень';
  cam.userData.mist=!active||insideVenue?0:round.event==='Туман'||rules.weather===2?.032:cam.userData.storm?.009:.0035;
  air.foot.value.set(player.x/16,player.y/16);
+ const wake=player.auto;
+ if(wake)air.wake85.value.set(wake.x,wake.z,Math.sin(wake.yaw)*wake.v/14,Math.cos(wake.yaw)*wake.v/14);
+ else air.wake85.value.set(-100,-100,0,0);
  const aim=photo?+document.getElementById('focal').value:menu?(portrait?55:44):player.scope?32:cinema?48:eye?77:themed?60+(dynamic?pace*4+driveSpeed*5:0):53;
  const fov=menu||photo||Math.abs(aim-cam.fov)<.04?aim:T.MathUtils.damp(cam.fov,aim,8,dt);
  if(cam.fov!==fov){cam.fov=fov;cam.updateProjectionMatrix()}
@@ -874,7 +877,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  else if(r.justMoved||r.wasSeated)travel(r,p,x,z,dt,snap,hero,clock);
  r.leftStep=r.rightStep=0;
  if(active&&p===player&&atlas&&!p.deck&&!p.auto&&!p.jump&&!p.lift&&!p.trip&&p.inside<0){
- const a=q.rotation.y,dx=.138*Math.cos(a),dz=-.138*Math.sin(a);
+ const a=q.rotation.y,stride85=.226*Math.sin(r.phase||0)*(r.walking||0);
+ const dx=.138*Math.cos(a)+stride85*Math.sin(a),dz=-.138*Math.sin(a)+stride85*Math.cos(a);
  const l=atlas.surface(x+dx,z+dz),b=atlas.surface(x-dx,z-dz);
  const ground=Math.max(0,Math.min(l,b));
  if(atlas.road(x/3,z/3)>0){
@@ -919,13 +923,16 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  yaw+=Math.atan2(Math.sin(a),Math.cos(a))*blend
  }
  if(player.id!==prevId||focus.distanceTo(pos)>5)focus.copy(pos);
- if(player.auto||player.trip||player.lift||player.commute)focus.copy(pos);else focus.lerp(pos,1-Math.exp(-dt*12));prevId=player.id;
+ if(player.auto&&dynamic)focus.lerp(pos,1-Math.exp(-dt*21));
+ else if(player.auto||player.trip||player.lift||player.commute)focus.copy(pos);
+ else focus.lerp(pos,1-Math.exp(-dt*12));
+ prevId=player.id;
  zoom+=((player.commute?1.76:player.auto?1.56:wide?1.75:1)*(1-blend)+.68*blend-zoom)*(1-Math.exp(-7*dt));pitch+=((player.auto?.51:themed?Math.max(.14,tilt-.13):tilt)*(1-blend)+.19*blend-pitch)*k;
  const distance=cinema?5.4:photo?(player.auto?9:5.2):6.85*zoom+(time>round.total-1.4?(time-round.total+1.4)*3:0);
  if(photo)pitch=tilt;
  if(cinema)pitch=.19;
  const impulse=Math.max(0,1-(round.transit-Math.max(cDrive?.hit??-1,cDrive?.bump??-1))/.32);
- const shake=dynamic&&cDrive?impulse*.068*Math.sin(61*round.transit):0;
+ const shake=dynamic&&cDrive?impulse*.055*Math.sin(53*round.transit)+.017*impulse*Math.sin(29*round.transit):0;
  const back=Math.cos(pitch)*distance+pull;
  cam.position.set(focus.x+Math.sin(yaw)*back+Math.cos(yaw)*(.73+lean*1.65),focus.y+1.55+Math.sin(pitch)*distance+shake+heave-(dynamic&&player.fall?.22*Math.sin(player.fall*4):0),focus.z+Math.cos(yaw)*back-Math.sin(yaw)*(.73+lean*1.65));
  if(dynamic){

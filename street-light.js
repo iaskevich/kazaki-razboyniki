@@ -34,11 +34,13 @@ function paving(material,mirror){
  float wear=texture2D(grit,street.xz*.008).r-.5;
  vec3 asphalt=texture2D(roadMap,street.xz*.21).rgb;
  float along80=mod(uv.x-9.,blocks.x>blocks.y?123.:87.);
+ float lawn85=smoothstep(4.53,4.71,edge)* (1.-smoothstep(6.49,6.61,edge));
  float shoulder80=smoothstep(3.23,3.43,edge+.17*grain);
  float grass80=1.-smoothstep(4.24,4.68,abs(along80-20.5)+grain);
  float gravel80=1.-smoothstep(5.73,6.18,abs(along80-49.)+grain);
  asphalt=mix(asphalt,vec3(.102,.147,.068)+grain*.12,grass80*shoulder80);
  asphalt=mix(asphalt,vec3(.21,.193,.17)+grain*.24,gravel80*shoulder80);
+ paving=mix(paving,vec3(.19,.259,.119)+grain*.23,lawn85*grass80);
  float track=abs(abs(edge-2.03)-.79);
  float rub=1.-smoothstep(.017,.31,track+.042*wear);
  float gutter=exp(-abs(edge-4.17)*4.6);
@@ -178,7 +180,7 @@ export function streetLighting(root,ground,cam,renderer,mirror){
  for(const s of [-.74,.74]){
  const a=x+s*d,b=z-s*f;
  const aim=yaw+(c.rack||0)*-.09+(s<0?-.036:.036);
- const beam=night?.109:.047;
+ const beam=(night?.118:.049)*(1-.43*Math.min(1,(c.panels?.[0]?.depth||0)/44));
  mark(a+5.8*Math.sin(aim),b+5.8*Math.cos(aim),2.9,9.6,aim,0xffe6b6,beam);
  if(cam.userData.film>.1)mark(a+4*f,b+4*d,.59,6.2,yaw,0xffefc9,.12*cam.userData.film);
  mark(a+2.4*f,b+2.4*d,1.2,.95,0,0xffefc9,.32,.81);

@@ -37,12 +37,25 @@ export function startImpacts(){
 }
 
 export function blocks({X,Z,atlas,cam,root,items,save,stamp,streetPart,onScreen,lights}){
- const props=[],drains=[];
+ const props=[],drains=[],edge=[];
+ const w=atlas.width*3,h=atlas.height*3;
+ for(let j=0;j<3;j++)save('edge85'+j,46,streetPart('edge85'+j));
+ const strip=new T.MeshLambertMaterial({color:0x888b82});
+ for(const axis of [0,1])for(const end of [0,1]){
+ const span=axis?h:w,side=end?1:-1,b=end?(axis?w:h):0;
+ const mesh=new T.Mesh(new T.BoxGeometry(axis?20:span,.14,axis?span:20),strip);
+ mesh.position.set(axis?b+side*10:w/2,-.09,axis?h/2:b+side*10);mesh.receiveShadow=true;root.add(mesh);
+ const yaw=axis?-side*Math.PI/2:end?Math.PI:0;
+ for(let i=0;i<Math.floor(span/11.64);i++){
+ const u=7+11.64*i,v=b+side*(6.37+(i%4)*.66);
+ edge.push({x:axis?v:u,z:axis?u:v,yaw,id:'edge85'+(i*i+axis+end+Math.floor(i/3))%3})
+ }
+ }
  for(const prefix of ['hydrant','relay','grove','bed','power','drain','rider','counter']){
  const n=['rider','counter'].includes(prefix)?2:['grove','bed'].includes(prefix)?6:3;
  for(let i=0;i<n;i++)save(prefix+'80'+i,16,streetPart(prefix+'80'+i))
  }
- for(const id of ['tow80','flyers80'])save(id,12,streetPart(id));
+ for(const id of ['tow80','flyers80','winch85','cabin85'])save(id,12,streetPart(id));
  let k=0;
  for(const axis of [0,1])for(const center of axis?X:Z)for(let j=0;j<3;j++)for(const side of [-1,1]){
  k++;
@@ -85,6 +98,10 @@ export function blocks({X,Z,atlas,cam,root,items,save,stamp,streetPart,onScreen,
  }
  function begin(p,t,snow,wet){
  time=t;pos=p;used=0;cold=snow;
+ const reach=cam.userData.low75?35:cam.userData.light?58:83;
+ if(Math.min(p.x,p.z,w-p.x,h-p.z)<reach)for(const o of edge){
+ if((p.x-o.x)**2+(p.z-o.z)**2<reach*reach&&onScreen(o.x,8,o.z,15))stamp(o.id,o.x,0,o.z,o.yaw)
+ }
  const range=cam.userData.low75?13:cam.userData.light?23:36;
  for(const o of props){
  const {id,x,z,yaw,k}=o;
@@ -104,14 +121,17 @@ export function blocks({X,Z,atlas,cam,root,items,save,stamp,streetPart,onScreen,
  const {x,z,yaw,model}=c,s=Math.sin(yaw),a=Math.cos(yaw);
  if(c.hp===0){
  if(age>17&&age<=24){
- const offset=5.56+Math.max(0,20-age)**2-3.49*Math.min(1,Math.max(0,age-20));
- stamp('tow80',x+s*offset,.02,z+a*offset,yaw)
+ const heading=c.towYaw??yaw,tx=Math.sin(heading),tz=Math.cos(heading);
+ const offset=5.56+Math.max(0,19.3-age)**2*2.4-3.49*T.MathUtils.smoothstep(age,19.3,21.4);
+ stamp('tow80',x+tx*offset,.02,z+tz*offset,heading);
+ stamp('winch85',x+tx*offset,.02,z+tz*offset,heading)
  }
  return
  }
  if(c.driver==null&&!c.v&&!crew)return;
  if(cold||Math.abs(c.v)<2)mist(x-2.32*s,.33,z-2.32*a,4,.51,-s,-a);
  if((pos.x-x)**2+(pos.z-z)**2>225)return;
+ if(c.driver!=null&&model!==6)stamp('cabin85',x,[.57,.61,.64,.71,.73,.48][model],z,yaw,model===1?.9:1);
  for(let j=0;j<Math.min(4,crew||1);j++){
  const side=j%2?.39:-.39,d=(model===6?.97:.21)-(j>1?.85:0);
  stamp('rider80'+j%2,x+a*side+s*d,[.76,.78,.8,.92,.92,.615,1.18][model],z+a*d-s*side,yaw,model===5?.86:1)

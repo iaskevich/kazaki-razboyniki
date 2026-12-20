@@ -2,10 +2,10 @@ import * as T from 'three';
 export {climate} from './climate.js';
 
 // Shared across instanced street trees and the grass of each streamed district.
-export const air={wetFilm:{value:0},petals:{value:0},waterLevel:{value:0},foot:{value:new T.Vector2(-100,-100)},windTime:{value:0},seasonTint:{value:new T.Color()},storm:{value:0},snowPack:{value:0}};
+export const air={wake85:{value:new T.Vector4(-100,-100,0,0)},wetFilm:{value:0},petals:{value:0},waterLevel:{value:0},foot:{value:new T.Vector2(-100,-100)},windTime:{value:0},seasonTint:{value:new T.Color()},storm:{value:0},snowPack:{value:0}};
 export function breeze(shader,grass=false){
  Object.assign(shader.uniforms,air);
- shader.vertexShader='uniform float windTime,storm;uniform vec2 foot;varying float leafTone;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+ shader.vertexShader='uniform vec4 wake85;uniform float windTime,storm;uniform vec2 foot;varying float leafTone;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
  #include <begin_vertex>
  leafTone=1.;
  #ifdef USE_INSTANCING
@@ -26,6 +26,9 @@ export function breeze(shader,grass=false){
  flow.y+=.22*sin(position.z*4.+wave*2.2);
  leafTone=.73+.36*smoothstep(1.,6.,position.y)+.082*ripple;
  `}
+ vec2 car=loc-wake85.xy;
+ float slipstream=1.-smoothstep(1.,35.,dot(car,car));
+ flow+=slipstream*(.66*car*length(wake85.zw)-wake85.zw)*(.75+.28*ripple);
  // Project the prevailing wind into the local axes of each rotated clump.
  transformed.xz+=flex*vec2(dot(flow,instanceMatrix[0].xz),dot(flow,instanceMatrix[2].xz));
  #endif`);
@@ -59,7 +62,9 @@ export function weatherRig(scene,sky){
  const flash=rain&&strike<.55?.56*Math.exp(-strike*9)+.22*Math.exp(-Math.abs(strike-.24)*44):0;
  u.flash75.value=flash;
  if(active&&!inside){
- const cloud=rain?.68:rules.weather===2?.46:season===2?.19:0;
+ const weatherFront=.5+.5*Math.sin(state.time*.091+1.7);
+ const cloud=rain?.5+.28*weatherFront:rules.weather===2?.31+.28*weatherFront:season===2?.19:weatherFront*.14;
+ u.storm.value=rain?.64+.36*weatherFront:cloud*.57;
  const noonMix=Math.min(1,height*1.34);
  scene.fog.color.copy(rose).lerp(daySky,noonMix).lerp(nightSky,dim);
  scene.fog.color.lerp(season===2?cold:blue,cloud*(1-dim*.93)).addScalar(flash*.45);
