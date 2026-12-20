@@ -117,10 +117,19 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const atlas=settings.atlas,cache=new Map();
  const mirror=atlas&&roadMirror(renderer,ground);
  const doors=new Map();
- const drawTraffic=atlas&&streets({doors,scene,ground,mirror,atlas,settings,box,ball,shape,flush,cylinder,renderer,cam});
+ // Cull instances before submitting the batches. Leave a margin for nearby shadows.
+ const bounds=new T.Frustum(),projector=new T.Matrix4(),sphereTest=new T.Sphere();
+ const onScreen=(x,y,z,r)=>{
+ if(!cam.userData.light)return true;
+ sphereTest.center.set(x,y,z);sphereTest.radius=r;
+ return bounds.intersectsSphere(sphereTest)
+ };
+ const drawTraffic=atlas&&streets({onScreen,doors,scene,ground,mirror,atlas,settings,box,ball,shape,flush,cylinder,renderer,cam});
  const drawPlace=atlas?drawAtlas:themed?makePlace({scene,cam,layout,W,H,settings,box,ball,shape,flush,cylinder,cone,orb,lit,ground,sun,renderer,rim}):null;
  let current=null;
  function drawAtlas(pos,match,clock,room,railway,player,all,effects,visible){
+ cam.updateMatrixWorld();
+ bounds.setFromProjectionMatrix(projector.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
  const under=current.place===9;
  drawTraffic(pos,match,under,all.filter(visible),effects,player);
  for(const [s,v] of cache)v.group.visible=false;
@@ -134,13 +143,13 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  group.fog=scene.fog;group.hemi=scene.children[0];
  const plane=new T.Mesh(new T.PlaneGeometry(s.w*3,s.h*3),new T.MeshLambertMaterial({map:new T.Texture()}));
  plane.rotation.x=-Math.PI/2;plane.receiveShadow=true;plane.position.set(s.w*1.5,.01,s.h*1.5);group.add(plane);
- const local={position:new T.Vector3()};
+ const local={position:new T.Vector3(),inView:(u,v,r)=>onScreen(x+u,r*.5,z+v,r),light:false};
  const update=makePlace({scene:group,cam:local,layout:s.data,W:s.w,H:s.h,settings:{...settings,place:s.place,sector:s},box,ball,shape,flush,cylinder,cone,orb,lit,ground:plane,sun,renderer,rim});
  cache.set(s,{group,update,local})
  }
  const {group,local,update}=cache.get(s);
  group.visible=true;group.main=s===current;
- local.position.copy(cam.position).sub(group.position);
+ local.light=cam.userData.light;local.position.copy(cam.position).sub(group.position);
  const top=room?.top,tx=top%W-s.x,ty=Math.floor(top/W)%H-s.y;
  const localRoom=tx>=0&&tx<s.w&&ty>=0&&ty<s.h?{...room,top:ty*s.w+tx+(room.deck||0)*s.w*s.h}:null;
  update(pos.clone().sub(group.position),match,clock,localRoom,railway,player);
@@ -588,7 +597,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const budget=eco?430000:light?900000:ultra?4100000:2200000;
  const pixel=Math.min(devicePixelRatio,eco?1:light?1.32:ultra?2:1.55,ultra?2560/w:1800/w,Math.sqrt(budget/(w*h)))*(active&&!photo?quality:1);
  const detail=eco?.58:light?Math.min(.77,quality):quality;
- cam.userData.light=light||quality<.8;
+ cam.userData.light=!photo&&(light||quality<.8);
  if(ratio!==w/h||canvas.width!==Math.floor(w*pixel)){
  ratio=w/h;cam.aspect=ratio;cam.updateProjectionMatrix();renderer.setPixelRatio(pixel);renderer.setSize(w,h,false)
  }

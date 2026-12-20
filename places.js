@@ -626,8 +626,9 @@ function outdoor(v){
  sun.color.setHex(indoor?0xece8d9:0xa2bedf)
  }
  for(let j=0;j<2;j++){
- const l=lights[j];l.visible=main&&!outside;l.color.setHex(p===7?(j?0xffd2a1:0xb9e1ff):p===6?0xffbb72:p===9?0xc3e6ff:0xffe5c8);
- l.intensity=round.black?0:indoor?31:night?17:0;
+ // A fixed light count avoids recompiling every material at district borders.
+ const l=lights[j];l.visible=main;l.color.setHex(p===7?(j?0xffd2a1:0xb9e1ff):p===6?0xffbb72:p===9?0xc3e6ff:0xffe5c8);
+ l.intensity=round.black||outside?0:indoor?31:night?17:0;
  l.position.set(Math.round(pos.x/9)*9+(j?4:-4),4.3+pos.y,Math.round(pos.z/9)*9-3)
  }
  if(indoor&&!outside)cam.position.y=Math.min(cam.position.y,p===9?7.06:p===4?8.45:split?player.deck||player.lift?15.5:5.55:9.66);
@@ -712,6 +713,7 @@ function outdoor(v){
 
  for(let y=Math.max(0,az-18);y<Math.min(H,az+19);y++)for(let x=Math.max(0,ax-18);x<Math.min(W,ax+19);x++){
  const n=y*W+x,t=layout[n];
+ if(cam.light&&!metro&&!split&&(t==='.'||!cam.inView(x*3+1.5,y*3+1.5,t==='H'?17:8)))continue;
  if(split){
  // Cut away only those ceiling tiles that would cross the camera during a ride.
  const u=x*3+1.5,v=y*3+1.5;
@@ -736,7 +738,7 @@ function outdoor(v){
 
  if(t==='.'||t==='H'&&(layout[n-1]==='H'||layout[n-W]==='H'))continue;
  const house=t==='H',u=x*3+(house?4.5:1.5),v=y*3+(house?3:1.5);
- if((u-pos.x)**2+(v-pos.z)**2>2600)continue;
+ if((u-pos.x)**2+(v-pos.z)**2>(cam.light&&!house?1296:2600))continue;
  if(!split&&house&&room?.type==='door'&&room.top===n)continue;
  if(t==='R'){stamp('track',u,0,v+1.5);continue}
  if(t==='r')continue;

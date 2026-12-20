@@ -80,7 +80,8 @@ export function verge(scene,W,H,grass,hash){
  s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>',
  '#include <normal_fragment_begin>\nnormal=normalize(viewMatrix[1].xyz);')
  };
- const tufts=new T.InstancedMesh(geo,grassMaterial,1700);
+ const budget=matchMedia('(pointer:coarse)').matches?800:1700;
+ const tufts=new T.InstancedMesh(geo,grassMaterial,budget);
  tufts.count=0;tufts.frustumCulled=false;tufts.receiveShadow=true;scene.add(tufts);
  for(const n of grass){
  const u=n%W,v=Math.floor(n/W);
@@ -98,8 +99,8 @@ export function verge(scene,W,H,grass,hash){
  lastX=pos.x;lastZ=pos.z;tufts.count=0;
  for(const [x,z,yaw,s] of points){
  const d=(x-pos.x)**2+(z-pos.z)**2;
- if(d>340)continue;
- mat.makeRotationY(yaw).scale(scale.set(s,s*Math.min(1,(340-d)/164),s)).setPosition(x,.012,z);
+ if(d>(budget===800?175:340))continue;
+ mat.makeRotationY(yaw).scale(scale.set(s,s*Math.min(1,budget===800?(175-d)/85:(340-d)/164),s)).setPosition(x,.012,z);
  tufts.setMatrixAt(tufts.count++,mat);
  if(tufts.count===tufts.instanceMatrix.count)break
  }

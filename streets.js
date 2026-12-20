@@ -8,7 +8,7 @@ import {streetLighting} from './street-light.js';
 import * as T from 'three';
 
 // Road centres in metres. Each block has an 8 m carriageway and two 5 m sidewalks.
-export function streets({doors,scene,ground,atlas,settings,box,ball,shape,flush,cylinder,renderer,cam,mirror}){
+export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,shape,flush,cylinder,renderer,cam,mirror}){
  const X=[9,132,255,378],Z=[9,96,183,270],w=atlas.width*3,h=atlas.height*3;
  const root=new T.Group(),library=new T.Group();library.visible=false;
  scene.add(root);root.add(library);
@@ -289,6 +289,7 @@ export function streets({doors,scene,ground,atlas,settings,box,ball,shape,flush,
  let refresh=-1;
  const near=(x,z,pos,r=57)=>(x-pos.x)**2+(z-pos.z)**2<r*r;
  function pedestrian(x,z,yaw,i,s,r,time){
+ if(!onScreen(x,1,z,3))return;
  lights.shadow(x,z,yaw);
  const person=residents[i%residents.length],outfit=outfits[Math.floor(i/residents.length)],pool=crowd[person.gear.actor];
  let actor=pool.actors[pool.used++];
@@ -543,7 +544,7 @@ export function streets({doors,scene,ground,atlas,settings,box,ball,shape,flush,
  for(let j=0;j<pool.used;j++)pool.actors[j].root.visible=false;
  pool.used=0
  }
- if(time<refresh||time-refresh>(match.dark?.045:.085)){refresh=time;renderer.shadowMap.needsUpdate=true}
+ if(time<refresh||time-refresh>(cam.userData.light?.13:match.dark?.045:.085)){refresh=time;renderer.shadowMap.needsUpdate=true}
  for(const group of templates.values())for(const mesh of group)mesh.count=0;
  for(const d of damaged.values())d.group.visible=false;
  drawShops(pos,actors,time);
@@ -590,14 +591,16 @@ export function streets({doors,scene,ground,atlas,settings,box,ball,shape,flush,
  }
  for(const base of fleet){
  const car=match.cars?.[base.id]??base;
- if(car===true||!near(car.x,car.z,pos,68))continue;
+ if(car===true||!near(car.x,car.z,pos,cam.userData.light?46:68))continue;
  const {x,z,yaw,model}=car;
  if(x<0||z<0||x>w||z>h)continue;
  if(car.v>1)hazards.push({x:x+Math.sin(yaw)*car.v*.58,z:z+Math.cos(yaw)*car.v*.58,radius:4.35})
+ if(!onScreen(x,1,z,6)&&!near(x,z,pos,14))continue;
  if(Math.hypot(x-cam.position.x,z-cam.position.z)<2.1&&cam.position.y<2.7)continue;
  vehicle(car===reserved?{...car,model:player.gear.model,paint:player.gear.paint,kit:player.gear.kit}:car,time)
  }
  for(const item of items)if(near(item.x,item.z,pos)){
+ if(!onScreen(item.x,2.5,item.z,item.id==='curb'?2:7)&&!near(item.x,item.z,pos,10))continue;
  if(player.auto&&item.id!=='curb'&&item.id!=='drain'&&item.id!=='cover'){
  const dx=cam.position.x-pos.x,dz=cam.position.z-pos.z;
  const t=Math.max(0,Math.min(1,((item.x-pos.x)*dx+(item.z-pos.z)*dz)/(dx*dx+dz*dz||1)));
