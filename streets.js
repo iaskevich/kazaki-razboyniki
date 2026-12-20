@@ -410,7 +410,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  }}
  }}
  // Cars on each axis start in waves. Braking and acceleration share the same ramp.
- const district=blocks({X,Z,atlas,cam,root,items,save,stamp,streetPart,onScreen});
+ const district=blocks({X,Z,atlas,cam,root,items,save,stamp,streetPart,onScreen,lights});
  const extras=boulevard({atlas,cam,save,stamp,lights,onScreen});
  const cycle=26,pedestrians=[];
  for(let axis=0;axis<=1;axis++){
@@ -741,6 +741,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  const wet=settings.weather===1||match.event==='Ливень'||window.visuals?.raining;
  lacquer.userData.wet.value=cam.userData.film||0;
  sweep80=wet?.68*(1-Math.cos(time*7.9)):0;
+ for(const group of templates.values())for(const mesh of group)mesh.count=0;
  district.begin(pos,time,settings.weather===3,wet);
  if(!player.auto&&!player.deck&&player.inside<0)district.breath(player.x/16,player.y/16,player.face||0,1.56);
  tyres.begin(time,wet);
@@ -750,7 +751,6 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  pool.used=0
  }
  if(time<refresh||time-refresh>(cam.userData.light?.13:match.dark?.045:.085)){refresh=time;renderer.shadowMap.needsUpdate=true}
- for(const group of templates.values())for(const mesh of group)mesh.count=0;
  for(const d of damaged.values())d.group.visible=false;
  drawShops(pos,actors,time);
  for(const p of actors){

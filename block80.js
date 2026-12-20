@@ -36,7 +36,7 @@ export function startImpacts(){
  }catch{fallback()}
 }
 
-export function blocks({X,Z,atlas,cam,root,items,save,stamp,streetPart,onScreen}){
+export function blocks({X,Z,atlas,cam,root,items,save,stamp,streetPart,onScreen,lights}){
  const props=[],drains=[];
  for(const prefix of ['hydrant','relay','grove','bed','power','drain','rider','counter']){
  const n=['rider','counter'].includes(prefix)?2:['grove','bed'].includes(prefix)?6:3;
@@ -57,12 +57,12 @@ export function blocks({X,Z,atlas,cam,root,items,save,stamp,streetPart,onScreen}
  };
  add('hydrant80'+k%3,14,4.94);
  add('drain80'+k%3,26,4.31);
- add('bed80'+k%6,21,5.1);
+ add('bed80'+k%6,24.5,5.1);
  add('grove80'+(k*5+j)%6,35,7.91);
  add('relay80'+(k+j)%3,42,7.89);
  add('flyers80',51,4.95);
  add('power80'+k%3,63,7.96);
- if(props.at(-1)?.id.startsWith('power'))props.at(-1).yaw=axis?0:Math.PI/2;
+ if(props.at(-1)?.k===k&&props.at(-1).id.startsWith('power'))props.at(-1).yaw=axis?0:Math.PI/2;
  add('bed80'+(k+2)%6,70,5.16);
  if(!axis){add('counter80'+k%2,81,7.97);add('grove80'+(k+3)%6,101,8)}
  }
@@ -89,6 +89,10 @@ export function blocks({X,Z,atlas,cam,root,items,save,stamp,streetPart,onScreen}
  for(const o of props){
  const {id,x,z,yaw,k}=o;
  if((x-p.x)**2+(z-p.z)**2>range*range||!onScreen(x,2,z,5))continue;
+ if(id.startsWith('grove')&&(x-p.x)**2+(z-p.z)**2<(cam.userData.low75?81:324)){
+ stamp('tree'+k%3,x,0,z,yaw,.87+.043*(k%5));continue
+ }
+ if(!id.startsWith('drain')&&id!=='flyers80')lights.shadow(x,z,yaw);
  if(id==='flyers80'){
  const gust=Math.sin(.91*t+k);
  stamp(id,x+.68*gust,.08+.11*gust**6,z+.28*Math.cos(t),gust,1,.31*gust)
