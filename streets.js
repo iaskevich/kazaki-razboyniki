@@ -1,4 +1,5 @@
 import {kit} from './interior.js';
+import {residents} from './residents.js';
 import {citizen,animateCitizen} from './cast.js';
 import {splitDoors} from './doors.js';
 import {prop,sycamore,vehicleShape,enamel,breakWindows} from './models.js';
@@ -139,9 +140,9 @@ export function streets({doors,scene,ground,atlas,settings,box,ball,shape,flush,
  // Pool by skeleton so crossing a block never forces a rig swap.
  const crowd=Array.from({length:3},()=>({used:0,actors:[]}));
  const outfits=['#b86e46','#477870','#c59b56','#77455b','#435871','#b25d57','#39616d','#727651'].map((color,i)=>({
- id:i,noBag:i===0||i===3||i===6,gear:{actor:[0,2,1,0,2,1,0,1][i],style:1},coat:new T.Color(color),
- shoe:new T.Color([0xf3ede2,0x676269,0x38373d][i%3])
+ coat:new T.Color(color),shoe:new T.Color([0xf3ede2,0x676269,0x38373d][i%3])
  }));
+ const combinations=residents.length*outfits.length;
  // Furniture, planted verges, crossing lights.
  post(0,2.63,0,.085,5.26,ink);post(0,.42,0,.17,.84,steel);
  box(0,5.25,.66,.12,.13,1.41,ink);box(0,5.16,1.45,.58,.18,1.19,steel);
@@ -207,26 +208,32 @@ export function streets({doors,scene,ground,atlas,settings,box,ball,shape,flush,
  const roads=axis?X:Z,span=axis?87:123;
  for(const lane of roads)for(const dir of [-1,1]){
  for(let i=0;i<3;i++){
- const origin=9+i*span;
- for(let j=0;j<9;j++)pedestrians.push({axis,refuge:lane+dir*8.26,side:lane+dir*(5.85+1.92*rand()),origin:origin+9,length:span-18,phase:rand()*span*2,speed:1.28+rand()*.7,model:Math.floor(rand()*8),size:.79+rand()*.18})
+ const origin=9+i*span,available=residents.map(p=>p.id);
+ // One draw per person, as before, so the rest of the seeded city stays unchanged.
+ function nextLook(){
+ const n=Math.floor(rand()*available.length*outfits.length);
+ const person=available.splice(Math.floor(n/outfits.length),1)[0];
+ return person+residents.length*(n%outfits.length)
+ }
+ for(let j=0;j<9;j++)pedestrians.push({axis,refuge:lane+dir*8.26,side:lane+dir*(5.85+1.92*rand()),origin:origin+9,length:span-18,phase:rand()*span*2,speed:1.28+rand()*.7,model:nextLook(),size:.97+rand()*.06})
  }
  }}
  let refresh=-1;
  const near=(x,z,pos,r=57)=>(x-pos.x)**2+(z-pos.z)**2<r*r;
  function pedestrian(x,z,yaw,i,s,r,time){
  lights.shadow(x,z,yaw);
- const outfit=outfits[i],pool=crowd[outfit.gear.actor];
+ const person=residents[i%residents.length],outfit=outfits[Math.floor(i/residents.length)],pool=crowd[person.gear.actor];
  let actor=pool.actors[pool.used++];
  if(!actor){
  actor=citizen(new T.Group());root.add(actor.root);pool.actors.push(actor)
  }
- const size=.48+.58*s;
+ const size=person.height*s*.98;
  actor.root.visible=true;actor.root.position.set(x,0,z);
- actor.root.rotation.y=yaw;actor.root.scale.set(size*(.93+.043*(i%4)),size,size);
+ actor.root.rotation.y=yaw;actor.root.scale.set(size,size,size);
  actor.dye.copy(outfit.coat);actor.shoe.copy(outfit.shoe);
  actor.phase=r.pace;actor.walking=r.walking;actor.run=r.run;actor.turn=r.turn;
  const far=cam.position.distanceToSquared(actor.root.position)>36;
- animateCitizen(actor,outfit,time,far);
+ animateCitizen(actor,person,time,far);
  if(!actor.model.frustumCulled){
  actor.model.boundingSphere=new T.Sphere(new T.Vector3(0,.9,0),1.25);
  actor.model.frustumCulled=true
@@ -489,9 +496,9 @@ export function streets({doors,scene,ground,atlas,settings,box,ball,shape,flush,
  const phase=clock-18.16,progress=Math.min(1,Math.max(0,phase/7.45));
  const way=dir*(Math.floor(time/cycle)%2?-1:1),d=way*(progress*13-6.5);
  const a=x+(axis?dir*7.35:d),b=z+(axis?d:-dir*5.9);
- const i=mod(Math.floor(x+z)+axis*2+dir,8);
+ const i=mod(Math.floor(x*17+z*31)+axis*19+dir*7,combinations);
  const mid=axis?z:x;
- if(near(a,b,pos,42))react([x,z,axis,dir].join(),a,b,axis?(way>0?0:pi):way*pi/2,i,.9,progress*53,phase>0&&phase<7.45?1:0,axis,mid-6.5,mid+6.5,0,true,time,hazards)
+ if(near(a,b,pos,42))react([x,z,axis,dir].join(),a,b,axis?(way>0?0:pi):way*pi/2,i,1,progress*53,phase>0&&phase<7.45?1:0,axis,mid-6.5,mid+6.5,0,true,time,hazards)
  }
  }}
  for(const p of pedestrians){

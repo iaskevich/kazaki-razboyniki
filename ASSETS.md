@@ -32,3 +32,7 @@
 Илья, Ника и Марк собраны в Blender на основе ресурсов [MakeHuman](https://www.makehumancommunity.org/) (CC0). Для Ники используется вариант в красной куртке и джинсах. Данные скелетов, шагов, текстур и двух уровней детализации уже включены в `cast-data.js`. Исходные GLB хранятся отдельно.
 
 Для повторной упаковки установите sharp 0.35.6 и meshoptimizer 1.3.0. Из корня проекта запустите `node tools/pack-cast.mjs Ilya.glb Nika.glb Mark.glb` с путями к трём экспортам в указанном порядке. Затем пересоберите `world.min.js` командой `esbuild world.js --bundle --minify --outfile=world.min.js`.
+
+## Прохожие
+
+Для жителей города используются три базовых скелета и 12 вариантов пропорций в `residents.js`. Причёски short01, short03, short04, bob01, bob02, afro01 и braid01 взяты из [системного набора MakeHuman Community](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) (CC0). В `hair-data.js` хранятся сетки, подогнанные к голове каждого базового персонажа, и общий атлас WebP. Геометрия создаётся по мере появления жителей и повторно используется для каждого из двух уровней детализации.

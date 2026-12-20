@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {residentMesh,hairAtlas} from './residents.js';
 import source from './cast-data.js';
 
 const decode=(s,Type=Uint8Array)=>new Type(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer);
@@ -24,18 +25,26 @@ export function citizen(root){
  const torso=new T.Group(),head=new T.Group(),bandSocket=new T.Group();
  const limbs=[-1,1].map(s=>({s,leg:new T.Group(),boot:new T.Group(),foot:new T.Group(),arm:new T.Group(),hand:new T.Group()}));
  const cloth=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.76,alphaTest:.21});
- const shoe=new T.Color(),dye=new T.Color(),amount={value:0},hair={value:0};
+ const skinTone=new T.Color(),tint=new T.Color(),shoe=new T.Color(),dye=new T.Color(),amount={value:0},hair={value:0};
  cloth.onBeforeCompile=shader=>{
- Object.assign(shader.uniforms,{shoe:{value:shoe},dye:{value:dye},amount,hair});
+ Object.assign(shader.uniforms,{skinTone:{value:skinTone},tint:{value:tint},cuts:{value:hairAtlas()},shoe:{value:shoe},dye:{value:dye},amount,hair});
  shader.vertexShader='attribute float fabric;varying float region;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nregion=fabric;');
- shader.fragmentShader='varying float region;uniform vec3 shoe,dye;uniform float amount,hair;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+ shader.fragmentShader='varying float region;uniform sampler2D cuts;uniform vec3 shoe,dye,tint,skinTone;uniform float amount,hair;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
  #include <map_fragment>
+ if(region>5.5){
+ diffuseColor.rgb*=skinTone;
+ diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.14+tint*.24,(region-6.)*.01);
+ }else if(region>4.5)diffuseColor=texture2D(cuts,vMapUv);
  if(region>2.5 && region<3.5 && hair>.5)discard;
+ if(hair<-.5 && ((region>4.5 && region<5.5) || (region>2.5 && region<3.5))){
+ float luma=dot(diffuseColor.rgb,vec3(.299,.587,.114));
+ diffuseColor.rgb=tint*clamp(.42+3.1*sqrt(luma),.42,2.4);
+ }
  if(region>.5 && region<1.5)diffuseColor.rgb*=shoe;
  if(region>1.5 && region<2.5)diffuseColor.rgb=mix(diffuseColor.rgb,dye*(.34+1.65*dot(diffuseColor.rgb,vec3(.333))),amount);
  `)
  };
- return {root,torso,head,bandSocket,limbs,cloth,shoe,dye,amount,hairMask:hair,phase:0,walking:0}
+ return {root,torso,head,bandSocket,limbs,cloth,skinTone,tint,shoe,dye,amount,hairMask:hair,phase:0,walking:0}
 }
 function bind(r,id){
  if(r.model){r.model.skeleton.dispose();r.model.removeFromParent()}
@@ -65,21 +74,13 @@ function bind(r,id){
 const tmp=new T.Quaternion(),other=new T.Quaternion(),globalQ=Array.from({length:15},()=>new T.Quaternion());
 const X=new T.Vector3(1,0,0),Y=new T.Vector3(0,1,0),Z=new T.Vector3(0,0,1);
 const rotate=(i,axis,a)=>globalQ[i].premultiply(tmp.setFromAxisAngle(axis,a));
-// Share the same buffers but drop bags and straps for unencumbered pedestrians.
-const plain=new WeakMap();
-function withoutBag(g){
- if(plain.has(g))return plain.get(g);
- const copy=new T.BufferGeometry();
- for(const [key,value] of Object.entries(g.attributes))copy.setAttribute(key,value);
- copy.setIndex(new T.BufferAttribute(g.index.array.filter(i=>g.attributes.fabric.array[i]!==4),1));
- plain.set(g,copy);return copy
-}
 export function animateCitizen(r,p,clock,far=false,seat=false){
  const gear=p.gear||{},id=gear.actor===1||gear.actor===2?gear.actor:0;
  if(r.actorId!==id)bind(r,id);
  const {model,bones,data}=r;
- model.visible=!p.prop;const body=far?data.far:data.near;model.geometry=p.noBag?withoutBag(body):body;model.castShadow=!far;
- r.amount.value=p.camo?.89:gear.style?.72:0;r.hairMask.value=gear.hair?1:0;
+ model.visible=!p.prop;const body=far?data.far:data.near;model.geometry=p.spec?residentMesh(body,p,far):body;model.castShadow=!far;
+ r.amount.value=p.camo?.89:gear.style?.72:0;r.hairMask.value=p.spec?-1:gear.hair?1:0;
+ if(p.spec){r.tint.copy(p.hairColor);r.skinTone.copy(p.skin)}
  const moving=seat?Math.min(1,r.transfer?.start!=null?Math.max(0,1-r.phase/6):0):r.walking||0;
  const phase=r.phase,run=(r.run||0)*moving,turn=r.turn||0,breath=Math.sin(clock*2.55+p.id);
  const time=(phase/(2*Math.PI)%1+1)%1*32,a=Math.floor(time)+1,b=a%32+1,f=time%1;
