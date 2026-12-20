@@ -21,10 +21,10 @@ const close=p=>p.click('.closeClub');
 try{
 const a=await open(),g=await open();await a.evaluate(()=>{profile.coins=57;profile.points=490;save()});
 await auth(a,0,true);await auth(g,1,true);
-await close(a);await a.evaluate(()=>{setup(false);player.steps=6;player.activeSeconds=6;finish(false,'ok');$('xpReport').querySelector('button').click()});await a.waitForFunction(()=>$('savedState').textContent.startsWith('Сохранено'));
+await close(a);await a.click('#castPicker button:nth-child(2)');await a.evaluate(()=>{setup(false);player.steps=6;player.activeSeconds=6;finish(false,'ok');$('xpReport').querySelector('button').click()});await a.waitForFunction(()=>$('savedState').textContent.startsWith('Сохранено'));
 await a.evaluate(()=>{life.buy(profile,'decor',1);save()});await a.waitForFunction(()=>$('savedState').textContent.startsWith('Сохранено'));
 const coins=await a.evaluate(()=>profile.coins);
-const third=await open();await auth(third,0,false);assert(coins>57);assert.equal(await third.evaluate(()=>profile.coins),coins);
+const third=await open();await auth(third,0,false);assert(coins>57);assert.equal(await third.evaluate(()=>profile.actor),1);assert.equal(await third.evaluate(()=>profile.coins),coins);
 assert.deepEqual(await third.evaluate(()=>[profile.look,profile.rounds,career.progress(profile).xp]),[4,1,await a.evaluate(()=>career.progress(profile).xp)]);
 assert(await third.evaluate(()=>life.owned(profile,'decor',1)));
 console.log('cross device ok');

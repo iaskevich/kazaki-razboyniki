@@ -136,7 +136,7 @@ const places=['Двор','Деревня','Парк','Мегаполис'],weath
 const skins=['Искра','Ветер','Лис','Север'],tints=['#ffd36a','#72e9da','#fa9ccc','#b498ff','#9cdc52'];
 const clean=(s,max=16)=>String(s||'').replace(/[<>\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,max);
 const identity=()=>({name:profile.name,look:profile.look,tint:profile.tint,job:+profile.job||0,gear:life.loadout(profile),boost:profile.boost});
-const fit=g=>({model:[0,1,2,5,6].includes(g?.model)?g.model:-1,paint:/^#[0-9a-f]{6}$/i.test(g?.paint)?g.paint:'',kit:[1,2].includes(g?.kit)?g.kit:0,style:[1,2,3,4,5].includes(g?.style)?g.style:0,...Object.fromEntries(['hair','face','shoes','dance'].map(k=>[k,[1,2,3].includes(g?.[k])?g[k]:0]))});
+const fit=g=>({actor:[1,2].includes(g?.actor)?g.actor:0,model:[0,1,2,5,6].includes(g?.model)?g.model:-1,paint:/^#[0-9a-f]{6}$/i.test(g?.paint)?g.paint:'',kit:[1,2].includes(g?.kit)?g.kit:0,style:[1,2,3,4,5].includes(g?.style)?g.style:0,...Object.fromEntries(['hair','face','shoes','dance'].map(k=>[k,[1,2,3].includes(g?.[k])?g[k]:0]))});
 const validate=u=>({name:clean(u?.name)||'Гость',gear:fit(u?.gear),look:[0,1,2,3,4,5,6,7].includes(u?.look)?u.look:0,tint:tints[u?.tint]?Number(u.tint)||0:0,job:[0,1,2,3,4].includes(u?.job)?u.job:0,boost:!!u?.boost});
 const jobNames=[['Следопыт','Спринтер','Наблюдатель','Капитан','Искатель'],['Ниндзя','Акробат','Хамелеон','Иллюзионист','Спасатель']];
 const happenings=['Блэкаут','Туман','Ливень','Последний поезд','Лунная ночь','Тайник','Перехват','Смена сторон'];
@@ -847,7 +847,7 @@ function populate(side){
  all=slots.map((n,i)=>{
  const me=net?members.get(i)?.profile:(i===(side?2:0)?identity():null);
  return {...point(n),r:isRed(i),startRed:isRed(i),id:i,next:n,old:n,aim:n,caught:false,safe:0,step:0,trail:n,dir:1,face:0,energy:1,
- km:0,steps:0,activeSeconds:0,gear:fit(me?.gear),badge:!!me?.badge,job:me?.job??i%5,name:me?.name||names[i],look:me?.look??i%4,tint:me?.tint??i%5,boost:me?.boost||false,
+ km:0,steps:0,activeSeconds:0,gear:fit(me?.gear||{actor:[0,2,1,0,2,0,2,1,1,0][i]}),badge:!!me?.badge,job:me?.job??i%5,name:me?.name||names[i],look:me?.look??0,tint:me?.tint??i%5,boost:me?.boost||false,
  score:0,caps:0,saves:0,jobs:0,cd:[0,0,0,0],flash:0,scan:0,camo:0,scope:0,noise:0,cover:0,inside:-1,roof:false,carry:-1,interact:0,blink:0,emotion:'',emote:0,jump:0,locked:0}
  });
  startExtra();regroup();player=all[net&&side!=null?net.id:side?2:0];red=player.r;spawns=slots;energy=1;

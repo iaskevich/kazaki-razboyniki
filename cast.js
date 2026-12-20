@@ -1,0 +1,119 @@
+import * as T from 'three';
+import source from './cast-data.js';
+
+const decode=(s,Type=Uint8Array)=>new Type(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer);
+const cache=[];
+function geometry(data){
+ const [p,n,uv,w,j,i,k]=data,g=new T.BufferGeometry();
+ const attr=(name,array,size,norm=false)=>g.setAttribute(name,new T.BufferAttribute(array,size,norm));
+ attr('position',Float32Array.from(decode(p,Int16Array),x=>x/15000),3);
+ attr('normal',decode(n,Int8Array),3,true);attr('uv',decode(uv,Uint16Array),2,true);
+ attr('skinIndex',decode(j),4);attr('skinWeight',decode(w),4,true);attr('fabric',decode(k),1);
+ g.setIndex(new T.BufferAttribute(decode(i,Uint16Array),1));return g
+}
+function load(id){
+ if(cache[id])return cache[id];
+ const data=source[id],map=new T.TextureLoader().load('data:image/webp;base64,'+data.texture);
+ map.flipY=false;map.colorSpace=T.SRGBColorSpace;
+ const bones=data.bones.map(b=>({...b,turn:decode(b.turn,Float32Array)}));
+ return cache[id]={map,bones,move:decode(bones[0].move,Float32Array),near:geometry(data.near),far:geometry(data.far)}
+}
+
+// The original stunt controls also drive bikes, dance variants and door transfers.
+export function citizen(root){
+ const torso=new T.Group(),head=new T.Group(),bandSocket=new T.Group();
+ const limbs=[-1,1].map(s=>({s,leg:new T.Group(),boot:new T.Group(),foot:new T.Group(),arm:new T.Group(),hand:new T.Group()}));
+ const cloth=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.76,alphaTest:.21});
+ const shoe=new T.Color(),dye=new T.Color(),amount={value:0},hair={value:0};
+ cloth.onBeforeCompile=shader=>{
+ Object.assign(shader.uniforms,{shoe:{value:shoe},dye:{value:dye},amount,hair});
+ shader.vertexShader='attribute float fabric;varying float region;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nregion=fabric;');
+ shader.fragmentShader='varying float region;uniform vec3 shoe,dye;uniform float amount,hair;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+ #include <map_fragment>
+ if(region>2.5 && hair>.5)discard;
+ if(region>.5 && region<1.5)diffuseColor.rgb*=shoe;
+ if(region>1.5 && region<2.5)diffuseColor.rgb=mix(diffuseColor.rgb,dye*(.34+1.65*dot(diffuseColor.rgb,vec3(.333))),amount);
+ `)
+ };
+ return {root,torso,head,bandSocket,limbs,cloth,shoe,dye,amount,hairMask:hair,phase:0,walking:0}
+}
+function bind(r,id){
+ if(r.model){r.model.skeleton.dispose();r.model.removeFromParent()}
+ const data=load(id),bones=data.bones.map(b=>{
+ const o=new T.Bone();o.name=b.name;o.position.fromArray(b.pos);o.quaternion.fromArray(b.rotation);return o
+ });
+ r.cloth.map=data.map;
+ const mesh=new T.SkinnedMesh(data.near,r.cloth);mesh.name='CityActor'+id;
+ data.bones.forEach((b,i)=>(b.parent<0?mesh:bones[b.parent]).add(bones[i]));
+ mesh.updateMatrixWorld(true);mesh.bind(new T.Skeleton(bones));mesh.frustumCulled=false;
+ const scale=1.06;
+ mesh.scale.setScalar(scale);mesh.receiveShadow=true;r.root.add(mesh);
+ if(r.teamBand){
+ bones[3].add(r.teamBand);
+ const radius=[.085,.077,.076][id];r.teamBand.scale.set(radius,.066,radius)
+ }
+ r.model=mesh;r.actorId=id;r.data=data;r.bones=bones;
+ // Place old wardrobe attachments relative to the animated head and wrist.
+ const socket=(parent,bone,offset)=>{
+ const holder=new T.Group();holder.matrixAutoUpdate=false;holder.matrix.copy(mesh.skeleton.boneInverses[bone]);
+ holder.matrix.setPosition(offset);bones[bone].add(holder);holder.add(parent)
+ };
+ const crown=new T.Vector3(0,[1.582,1.475,1.64][id],[.059,.052,.062][id]).applyMatrix4(mesh.skeleton.boneInverses[2]);
+ socket(r.head,2,crown);r.head.scale.setScalar(.87);
+ socket(r.bandSocket,5,new T.Vector3(0,-.022,0))
+}
+const tmp=new T.Quaternion(),other=new T.Quaternion(),globalQ=Array.from({length:15},()=>new T.Quaternion());
+const X=new T.Vector3(1,0,0),Y=new T.Vector3(0,1,0),Z=new T.Vector3(0,0,1);
+const rotate=(i,axis,a)=>globalQ[i].premultiply(tmp.setFromAxisAngle(axis,a));
+export function animateCitizen(r,p,clock,far=false,seat=false){
+ const gear=p.gear||{},id=gear.actor===1||gear.actor===2?gear.actor:0;
+ if(r.actorId!==id)bind(r,id);
+ const {model,bones,data}=r;
+ model.visible=!p.prop;model.geometry=far?data.far:data.near;model.castShadow=!far;
+ r.amount.value=p.camo?.89:gear.style?.72:0;r.hairMask.value=gear.hair?1:0;
+ const moving=seat?Math.min(1,r.transfer?.start!=null?Math.max(0,1-r.phase/6):0):r.walking||0;
+ const phase=r.phase,run=(r.run||0)*moving,turn=r.turn||0,breath=Math.sin(clock*2.55+p.id);
+ const time=(phase/(2*Math.PI)%1+1)%1*32,a=Math.floor(time)+1,b=a%32+1,f=time%1;
+ for(let i=0;i<15;i++){
+ const spec=data.bones[i],q=bones[i].quaternion;
+ q.fromArray(spec.turn,0);
+ if(moving)q.slerp(tmp.fromArray(spec.turn,4*a).slerp(other.fromArray(spec.turn,4*b),f),moving);
+ globalQ[i].copy(q);if(i)globalQ[i].premultiply(globalQ[spec.parent])
+ }
+ const v=data.move,root=bones[0].position;
+ for(let j=0;j<3;j++)root.setComponent(j,v[j]+moving*(v[3*a+j]*(1-f)+v[3*b+j]*f-v[j]));
+ root.y+=.004*breath+.034*run*(1-Math.cos(phase*2));
+ const duck=p.sneak&&!seat?.19:0;
+ root.y-=duck*.35;
+ rotate(1,X,.13*run+duck+.014*breath);rotate(1,Z,-turn*.13*moving);
+ rotate(2,Y,.41*turn+.055*breath*(1-moving));rotate(2,X,.009*breath);
+ if(p.slide||p.dance||seat||p.ride===3){
+ rotate(1,X,r.torso.rotation.x);rotate(1,Z,r.torso.rotation.z);
+ rotate(2,X,r.torso.rotation.x*.78);
+ if(seat)root.y+=r.torso.position.y+Math.cos(r.torso.rotation.x)-1;
+ if(p.dance)root.y+=.1*Math.abs(Math.sin(clock*7))
+ }
+ for(let h=0;h<2;h++){
+ const arm=3+h*3,leg=9+h*3,l=r.limbs[1-h],s=l.s;
+ const swing=s*Math.cos(phase),lift=Math.max(0,-s*Math.sin(phase));
+ rotate(arm,X,(.42*swing-.16)*run+.024*breath);
+ rotate(arm+1,X,(.41*swing-.89)*run);
+ rotate(arm+2,X,(.41*swing-.73)*run);
+ rotate(leg,X,-.33*swing*run-.25*run*lift-duck*.99);
+ rotate(leg+1,X,.63*run*lift+duck*.99);
+ if(seat||p.ride||p.jump||p.slide){
+ const raised=p.slide?-.99:p.jump?-.6+s*.4:p.ride===1?l.leg.rotation.x:seat?l.leg.rotation.x:0;
+ rotate(leg,X,raised);rotate(leg+1,X,seat?raised+l.boot.rotation.x:p.jump?.49:p.ride===1?.36:0);
+ if(p.ride||seat)rotate(leg+2,X,.07)
+ }
+ if(p.dance||p.jump||seat||p.ride){
+ const reach=p.dance?l.arm.rotation.x:seat?l.arm.rotation.x-.18:p.ride?-1.06:-.46;
+ for(let j=0;j<3;j++){
+ rotate(arm+j,X,reach+(j&&seat?l.hand.rotation.x+.22:0));
+ if(p.jump||p.dance)rotate(arm+j,Z,p.jump?.51*s:l.arm.rotation.z*.48)
+ }
+ }
+ }
+ // Convert world-axis adjustments back to parent space, preserving bind lengths.
+ for(let i=1;i<15;i++)bones[i].quaternion.copy(globalQ[data.bones[i].parent]).invert().multiply(globalQ[i]);
+}

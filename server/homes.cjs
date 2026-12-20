@@ -20,10 +20,10 @@ module.exports=function(db,send){
  h={visitors:new Map(),allowed:new Set(),room:{home,items:items.filter(s=>s.startsWith('decor')),placed}};
  homes.set(id,h)
  }else if(!h||!h.allowed.has(id)||!friends(id,owner)||h.visitors.size>=5||h.visitors.has(id)||[...h.visitors.keys()].some(k=>one('SELECT 1 FROM muted WHERE (src=? AND dst=?) OR (src=? AND dst=?)',id,k,k,id)))return fail('Нужно приглашение друга в открытую квартиру');
- const p={ws,name:user.name,x:h.visitors.size*.47,z:.65,mic:false};
+ const p={ws,gear:life.loadout(life.read(JSON.parse(user.profile))),name:user.name,x:h.visitors.size*.47,z:.65,mic:false};
  h.visitors.set(id,p);
  const update=()=>{
- const people=[...h.visitors.values()].map(({name,x,z,mic})=>({name,x,z,mic}));
+ const people=[...h.visitors.values()].map(({name,x,z,mic,gear})=>({name,x,z,mic,gear}));
  for(const a of h.visitors.values())send(a.ws,{type:'people',people})
  };
  send(ws,{type:'flat',room:h.room,host:owner===id});update();

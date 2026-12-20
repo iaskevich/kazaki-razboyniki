@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
-import {walker,vehicleShape,enamel} from './models.js';
+import {citizen,animateCitizen} from './cast.js';
+import {vehicleShape,enamel} from './models.js';
 import {travel} from './motion.js';
 
 export function kit(group,n,mat,model=0){
@@ -36,9 +37,9 @@ window.flatView=(canvas,walk)=>{
  const m=new T.Mesh(cube,mat(color));m.position.set(x,y,z);m.scale.set(w,h,d);
  m.castShadow=m.receiveShadow=true;root.add(m);return m
  }
- let floor,car,garage,span=4,targets=[],frame,last=0,blocks=[];
+ let floor,car,garage,span=4,targets=[],localGear,frame,last=0,blocks=[];
  function build(p,show){
- if(car){car.geometry.dispose();car.material.dispose();car.children.forEach(m=>m.geometry.dispose())}car=null;root.clear();garage=show;blocks=[];
+ if(car){car.geometry.dispose();car.material.dispose();car.children.forEach(m=>m.geometry.dispose())}car=null;root.clear();garage=show;blocks=[];localGear=life.loadout(p);
  const tier=p.home||0,a=span=4+tier*.63;
  floor=box(0,-.14,0,a*2,.28,7,show?'#485666':'#a37352');
  const wall=['#6b8581','#405c76','#7d594f','#537a65','#383556'][tier];
@@ -46,7 +47,7 @@ window.flatView=(canvas,walk)=>{
  camera.position.set(4.5,2.85,6.7);camera.lookAt(0,.72,0);
  box(0,.01,0,5.7,.024,5.7,'#293947');
  for(const x of [-2.55,2.55])box(x,.03,0,.045,.02,5.22,'#ffd481');
- const shape=life.loadout(p);
+ const shape=localGear;
  car=new T.Mesh(vehicleShape(Math.max(0,shape.model),shape.paint||['#d33325','#ffbd23','#3494ac','#ffffff','#41736e','#673e61','#eeeeee'][Math.max(0,shape.model)]),enamel());
  car.castShadow=true;root.add(car);kit(car,shape.kit,mat(shape.kit===2?'#55fff7':'#172839'),shape.model);
  lamp.position.set(1,4,2);return
@@ -101,10 +102,10 @@ window.flatView=(canvas,walk)=>{
  if(car)car.rotation.y=-.48+Math.sin(now*.00038)*.55;
  actors.forEach(a=>a.root.visible=false);
  if(!garage)targets.forEach((p,i)=>{
- let a=actors[i];if(!a){a={...walker(new T.Group()),phase:0,walking:0};scene.add(a.root);actors.push(a)}
+ let a=actors[i];if(!a){a={...citizen(new T.Group()),phase:0,walking:0};scene.add(a.root);actors.push(a)}
  a.root.visible=true;a.dye.set(i?0xe54533:0x2964e7);
  const delta=new T.Vector3(p.x,0,p.z).sub(a.root.position).clampLength(0,Math.max(.02,dt*4/(1-Math.exp(-dt*16)||1)));
- travel(a,{id:i},a.root.position.x+delta.x,a.root.position.z+delta.z,dt,false,false,now/1000)
+ travel(a,{id:i},a.root.position.x+delta.x,a.root.position.z+delta.z,dt,false,false,now/1000);animateCitizen(a,{id:i,gear:p.gear||localGear},now/1000)
  });
  renderer.render(scene,camera)
  }

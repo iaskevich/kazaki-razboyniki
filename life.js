@@ -6,7 +6,7 @@ const life=(()=>{
  decor:[['Диван',90],['Фикус',65],['Проигрыватель',210],['Картина',180],['Аквариум',690],['Рояль',1850]],
  paint:[['Заводская',0],['Бирюза',135,'#10b899'],['Янтарь',220,'#ff9312'],['Аметист',510,'#7437cf'],['Полночь',980,'#26324b'],['Золото',3100,'#dfad49']],
  kit:[['Стандарт',0],['Спойлер',350],['Неон',920]],
- hair:[['Кепка',0],['Кудри',230],['Пучок',370]],
+ hair:[['Своя причёска',0],['Кудри',230],['Пучок',370]],
  face:[['Без грима',0],['Полосы',145],['Борода',260]],
  shoes:[['Белые',0],['Синие',195],['Алые',230],['Лайм',430]],
  dance:[['Танец',0],['Волна',360],['Прыжки',575]],
@@ -21,7 +21,7 @@ const life=(()=>{
  const keys=Object.keys(catalogue),goods=keys.flatMap(k=>catalogue[k].map((a,i)=>[k+i,a[1]])).filter(a=>a[1]);
  const owned=(p,k,i)=>!!catalogue[k]?.[i]&&(!catalogue[k][i][1]||p.items?.includes(k+i));
  function read(p){
- const s={items:goods.map(x=>x[0]).filter(k=>Array.isArray(p.items)&&p.items.includes(k))};
+ const s={actor:[1,2].includes(p.actor)?p.actor:0,items:goods.map(x=>x[0]).filter(k=>Array.isArray(p.items)&&p.items.includes(k))};
  for(const k of keys)s[k]=owned(s,k,p[k])&&Number.isInteger(p[k])?p[k]:0;
  for(const k of ['shift','pass','passXP','guideBits','winsDay','festival','costume'])s[k]=num(p[k]);
  if(Number.isSafeInteger(p.xp))s.xp=num(p.xp);
@@ -88,7 +88,7 @@ const life=(()=>{
  for(const [key,cost] of goods)if(local.items.includes(key)&&!a.items.includes(key)&&!base.items.includes(key)){
  if(balance>=cost){balance-=cost;a.items.push(key)}
  }
- for(const k of [...keys,'placed','shift','skip'])if(local[k]!==base[k])a[k]=local[k];
+ for(const k of [...keys,'actor','placed','shift','skip'])if(local[k]!==base[k])a[k]=local[k];
  a.costume=Math.max(a.costume,local.costume);a.guideBits|=local.guideBits;
  n.coins=Math.max(0,balance);Object.assign(n,read(a))
  }
@@ -103,7 +103,7 @@ const life=(()=>{
 
  function loadout(p){
  const car=catalogue.car[p.car||0]?.[2];
- return {model:car??-1,paint:catalogue.paint[p.paint||0]?.[2]||'',kit:p.kit||0,style:p.style||0,hair:p.hair||0,face:p.face||0,shoes:p.shoes||0,dance:p.dance||0}
+ return {actor:[1,2].includes(p.actor)?p.actor:0,model:car??-1,paint:catalogue.paint[p.paint||0]?.[2]||'',kit:p.kit||0,style:p.style||0,hair:p.hair||0,face:p.face||0,shoes:p.shoes||0,dance:p.dance||0}
  }
  return {validSave,catalogue,shift,mission,day,season,weekend,owned,read,buy,loadout,reward,merge,tier,prize,passCoins}
 })();

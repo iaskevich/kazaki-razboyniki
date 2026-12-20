@@ -2,7 +2,7 @@ import {kit} from './interior.js';
 import {vehicleShape,enamel} from './models.js';
 import {travel,transfer} from './motion.js';
 import {roadMirror} from './night.js';
-import {walker} from './models.js';
+import {citizen,animateCitizen} from './cast.js';
 import {streets} from './streets.js';
 import {makePlace} from './places.js';
 import * as T from 'three';
@@ -17,6 +17,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(53,1,.12,170);
  const vec=(x,y,z)=>new T.Vector3(x,y,z);
  scene.fog=new T.FogExp2(0xfaa389,.022);
+ const touch=matchMedia("(pointer:coarse)").matches;
  const useShadows=renderer.capabilities.maxTextureSize>=2048;
  renderer.shadowMap.enabled=useShadows;
  renderer.shadowMap.type=T.PCFSoftShadowMap;
@@ -25,7 +26,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  scene.add(new T.HemisphereLight(0xd5dbff,0xd59acc,1.36));
  const sun=new T.DirectionalLight(0xffcd8e,2.58);
  sun.position.set(cx-45,50,cz-40);sun.target.position.set(cx,0,cz);scene.add(sun,sun.target);
- sun.castShadow=useShadows;sun.shadow.mapSize.set(2048,2048);
+ sun.castShadow=useShadows;sun.shadow.mapSize.setScalar(touch?1024:2048);
  const span=Math.hypot(width,depth)*.515;
  Object.assign(sun.shadow.camera,{left:-span,right:span,top:span,bottom:-span,near:.5,far:145});sun.shadow.camera.updateProjectionMatrix();
  sun.shadow.bias=-.00023;sun.shadow.normalBias=.036;
@@ -260,7 +261,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const banner=new T.Sprite(new T.SpriteMaterial({map:signMap,depthWrite:false}));banner.scale.set(themed?1.42:2.65,themed?.42:.79,1);banner.position.set(cx,2.85,cz-1.17);scene.add(banner);
  function runner(i){
  const root=new T.Group();scene.add(root);
- const actor=walker(root);
+ const actor=citizen(root);
  const ring=new T.Mesh(new T.RingGeometry(.56,.64,36),new T.MeshBasicMaterial({color:'#fff574',side:T.DoubleSide}));ring.rotation.x=-Math.PI/2;ring.position.y=.033;root.add(ring);
  const shadow=new T.Mesh(new T.PlaneGeometry(1.96,1.58),new T.MeshBasicMaterial({map:glowMap,color:'#1c102b',transparent:true,opacity:.89,depthWrite:false}));shadow.rotation.x=-Math.PI/2;shadow.position.y=.022;root.add(shadow);
  const marker=new T.Mesh(new T.OctahedronGeometry(.155),new T.MeshBasicMaterial({color:'#ffffc1'}));root.add(marker);marker.userData.noMirror=ring.userData.noMirror=true;
@@ -471,7 +472,10 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  // Keep the personalised colour on a fitted wrist cuff.
  r.band=new T.Mesh(cylinder,new T.MeshStandardMaterial());
  r.band.position.set(.152,-.155,.053);r.band.scale.set(.062,.058,.062);r.band.rotation.z=.785;
- r.limbs[1].hand.add(r.band);
+ r.band.position.set(0,0,0);r.band.rotation.z=0;r.bandSocket.add(r.band);
+ r.teamBand=new T.Mesh(cylinder,new T.MeshStandardMaterial({roughness:.68}));
+ r.teamBand.position.set(0,.138,0);
+ r.teamBand.scale.set(.078,.06,.078);
  const hat=new T.MeshStandardMaterial({roughness:.86});
  const dome=new T.Mesh(sphere,hat),visor=new T.Mesh(sphere,hat);
  dome.scale.set(.117,.098,.145);dome.position.set(0,1.937,-.051);
@@ -540,7 +544,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  dust.setAttribute('position',new T.Float32BufferAttribute(dots,3));
  const motes=new T.Points(dust,new T.PointsMaterial({color:'#ffed9a',size:.065,transparent:true,opacity:.83,depthWrite:false}));scene.add(motes);
  const ray=new T.Ray(),hit=new T.Vector3(),focus=new T.Vector3();let prevId=-1,ratio=0,pitch=.53,zoom=1;
- let quality=1,slowFrames=0,fastFrames=0,wasMenu;
+ let quality=touch?.86:1,slowFrames=0,fastFrames=0,wasMenu;
  let displayCar,displayId;
  function showroom(gear,x){
  const model=Math.max(0,gear?.model??0),paint=gear?.model>=0?gear.paint:null;
@@ -572,12 +576,15 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  else if(active&&dt<.022){fastFrames++;slowFrames=0}
  if(slowFrames>=15){quality=Math.max(.62,quality-.16);slowFrames=0}
  if(fastFrames>=180){quality=Math.min(1,quality+.1);fastFrames=0}
- const pixel=Math.min(devicePixelRatio,1.55,1720/w)*(active?quality:1);
+ const pixel=Math.min(devicePixelRatio,touch?1.32:1.55,1720/w,Math.sqrt((touch?1050000:2400000)/(w*h)))*(active?quality:1);
  if(ratio!==w/h||canvas.width!==Math.floor(w*pixel)){
  ratio=w/h;cam.aspect=ratio;cam.updateProjectionMatrix();renderer.setPixelRatio(pixel);renderer.setSize(w,h,false)
  }
  let k=1-Math.exp(-dt*16);
  banner.visible=!menu&&!hub&&!player.deck;
+ if(menu){
+ rim.color.set(0xfff1e7);rim.position.set(2,3,6);rim.intensity=2.24
+ }
  if(menu!==wasMenu){sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;wasMenu=menu}
  for(const piece of borders)piece.mesh.visible=!(menu&&piece.side&&!piece.i);
  const portrait=w<=740&&ratio<1.13;
@@ -606,7 +613,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  r.hat.color.copy(r.dye).multiplyScalar(.56);const style=p.gear?.style||0;
  if(style){r.hat.color.set(['','#232437','#4dd5ad','#cc346b','#ffc346','#66edff'][style]);r.dye.lerp(r.hat.color,.22)}
  const gear=p.gear||{};
- r.cap.forEach(m=>m.visible=!gear.hair);r.hair.forEach((m,i)=>m.visible=i+1===gear.hair);r.faces.forEach((m,i)=>m.visible=i+1===gear.face);
+ r.teamBand.visible=active&&!p.prop;r.teamBand.material.color.set(p.r?0xff3528:0x208dff);
+ r.cap.forEach(m=>m.visible=false);r.hair.forEach((m,i)=>m.visible=i+1===gear.hair);r.faces.forEach((m,i)=>m.visible=i+1===gear.face);
  r.shoe.set([0xffffff,0x457dff,0xff4835,0xbcff22][gear.shoes||0]);
  r.band.material.color.set(tints[p.tint]);r.extras.forEach((e,i)=>{if(e)e.visible=i===p.look});
  r.label.visible=active&&(p!==player||p.emote||p.carry>=0);
@@ -638,6 +646,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(!movingSeat&&p.auto){q.position.set(p.x/16,0,p.y/16);q.visible=r.cast.visible=false}
  else if(movingSeat)r.cast.position.set(q.position.x+.63,.024,q.position.z+.56);
  else if(r.justMoved||r.wasSeated)travel(r,p,x,z,dt,snap,hero,clock);
+ if(q.visible)animateCitizen(r,p,clock,active&&p!==player&&Math.hypot(x-player.x/16,z-player.y/16)>(touch?7:11),!!movingSeat);
  r.wasSeated=!!p.auto;
  r.justMoved=!!movingSeat;
  }

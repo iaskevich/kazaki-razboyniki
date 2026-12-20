@@ -164,7 +164,7 @@ function draw(){
  }else if(tab===2)work();
  else if(tab===3)pass();
  else if(tab===4){
- title('Цвет одежды и кепки');store('style');
+ title('Цвет одежды');store('style');
  for(const [key,label] of [['hair','Причёска'],['face','Лицо'],['shoes','Обувь'],['dance','Движение · G']]){title(label);store(key)}
  btn('Аксессуары',()=>{dialog.close();$('who').click()});
  if(profile.costume)btn('Праздничная расцветка',()=>{profile.style=5;save();updateProfile();draw()});

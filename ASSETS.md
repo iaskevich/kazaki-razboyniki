@@ -26,3 +26,9 @@
 - В интерьерах используются [шкафчики](https://tevy.dev/models/locker-room-tall-lockers), [стеллажи](https://tevy.dev/models/bookshelf), [лавки](https://tevy.dev/models/empty-mall-bench) и [кашпо](https://tevy.dev/models/empty-mall-planter).
 - Для метро добавлены [стены](https://tevy.dev/models/metro-platform-back-wall), [колонны](https://tevy.dev/models/metro-platform-column), [сиденья](https://tevy.dev/models/metro-platform-bench) и [урны](https://tevy.dev/models/metro-platform-litter-bin).
 - Из коллекции Poly Haven взяты [трава](https://polyhaven.com/a/grass_ground), [бетонные плиты](https://polyhaven.com/a/concrete_pavement), [брусчатка](https://polyhaven.com/a/pavement_03), [паркет](https://polyhaven.com/a/herringbone_parquet), [терраццо](https://polyhaven.com/a/terrazzo_tiles), [плитка](https://polyhaven.com/a/interior_tiles), [штукатурка](https://polyhaven.com/a/painted_plaster_wall) и [древесина](https://polyhaven.com/a/wood_table_001).
+
+## Игровые персонажи
+
+Илья, Ника и Марк собраны в Blender на основе ресурсов [MakeHuman](https://www.makehumancommunity.org/) (CC0). Для Ники используется вариант в красной куртке и джинсах. Данные скелетов, шагов, текстур и двух уровней детализации уже включены в `cast-data.js`. Исходные GLB хранятся отдельно.
+
+Для повторной упаковки установите sharp 0.35.6 и meshoptimizer 1.3.0. Из корня проекта запустите `node tools/pack-cast.mjs Ilya.glb Nika.glb Mark.glb` с путями к трём экспортам в указанном порядке. Затем пересоберите `world.min.js` командой `esbuild world.js --bundle --minify --outfile=world.min.js`.

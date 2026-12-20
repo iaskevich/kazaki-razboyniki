@@ -522,8 +522,22 @@ body[data-mode=pause] main header{z-index:16}
 .hero #contract progress{margin-top:4px}
 }
 
+#castPicker{display:none}
+.hero #castPicker{position:absolute;display:flex;z-index:5;top:max(2.8%,var(--top));left:5%;border-radius:13px;gap:3px;padding:3px;background:#091020dc;border:1px solid #ffffff36}
+#castPicker button{font-size:14px;font-weight:750;min-width:74px;min-height:40px;border:none;border-radius:9px;background:transparent;color:white;box-shadow:none;padding:6px 12px}
+#castPicker button[aria-pressed=true]{background:var(--acid);color:#111720}
+@media(max-width:960px),(max-height:650px){
+.hero #castPicker{top:auto;left:auto;right:var(--edge);bottom:var(--base);transform:none}
+#castPicker button{min-width:64px;padding:4px 9px;font-size:13px}
+.hero #contract{display:none}
+}
+@media(max-width:740px) and (max-aspect-ratio:113/100){
+.hero #castPicker{bottom:auto;top:calc(var(--top) + 47px);left:auto;right:3%;transform:none}
+.hero #launch #contract{display:none}
+#castPicker button{min-width:54px;padding:4px 7px}
+}
 </style>
-<main><div id="launch"><span id="stamp">Сезон 01　 /　 Лето во дворе</span><header><h1><b>Казаки</b><span>-</span><i>разбойники</i></h1><div> <button id="pause" hidden>Пауза</button> <button id="home" hidden>В меню</button></div></header>
+<main><nav id="castPicker" aria-label="Выбрать персонажа"><button>Илья</button><button>Ника</button><button>Марк</button></nav><div id="launch"><span id="stamp">Сезон 01　 /　 Лето во дворе</span><header><h1><b>Казаки</b><span>-</span><i>разбойники</i></h1><div> <button id="pause" hidden>Пауза</button> <button id="home" hidden>В меню</button></div></header>
 <div id="room" hidden>
 <strong id="status" role="status"></strong>
 <div id="invite" hidden><input readonly id="link" aria-label="Ссылка для друзей"> <button id="inviteFriends" hidden>Позвать друзей</button><button id="copy">Скопировать ссылку</button></div>
