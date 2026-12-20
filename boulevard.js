@@ -128,6 +128,7 @@ export function boulevard({atlas,cam,save,stamp,lights,onScreen}){
  const bus=atlas.bus(row,t,offset);
  if(!near(bus.x,bus.z,low?43:63))continue;
  stamp('bus65',bus.x,0,bus.z,bus.yaw);
+ if(near(bus.x,bus.z,low?12:25))stamp('bus90',bus.x,0,bus.z,bus.yaw);
  if(bus.open)stamp('walk65',bus.x,2.61,bus.z+1.14,0,.66);
  lights.shadow(bus.x,bus.z,bus.yaw);
  if(bus.v>2)hazards.push({x:bus.x,z:bus.z,radius:5,contact:true})

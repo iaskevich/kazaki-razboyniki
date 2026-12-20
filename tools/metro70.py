@@ -74,12 +74,15 @@ for model in range(7):
    def inner(p):return (p[0]*.001,p[1]+.018,z+(p[2]-z)*.001)
    quad([ring[k],ring[k-1],inner(ring[k-1]),inner(ring[k])],c)
  prev=section(.158,w-.083,-2.009,2.02,.235)
- for y,a,l,t,d,c in [(.236,w-.037,-2.11,2.13,.25,7),(.321,w-.013,-2.17,2.164,.278,43),(.49,w-.009,-2.191,2.19,.275,43),(belt-.159,w,-2.175,2.162,.26,43),(belt-.069,w-.014,-2.127,2.06,.301,43),(belt,w-.063,-2.043,1.965,.326,43)]:
+ # Different haunch widths and bumper overhangs for each wheelbase.
+ bulge=[.025,.019,.031,.035,.022,.054,.009][model]
+ beltInset=[.069,.078,.051,.034,.043,.105,.027][model]
+ for y,a,l,t,d,c in [(.236,w-.037,-2.11,2.13,.25,7),(.321,w-.013,-2.17,2.164,.278,43),(.49,w-.009,-2.191,2.19,.275,43),(.54,w+bulge,-2.182,2.172,.304,43),(belt-.159,w,-2.175,2.162,.26,43),(belt-.069,w-.014,-2.127,2.06,.301,43),(belt,w-beltInset,-2.043,1.965,.326,43)]:
   curr=section(y,a,l,t,d);band(prev,curr,c);prev=curr
  cap(prev,43)
  rake=[.694,.609,.245,.23,.109,.802,.15][model]
  nose=[.68,.661,.59,.49,.554,.72,.21][model]
- low=section(belt,w-.064,back,front,.209)
+ low=section(belt,w-beltInset,back,front,.209)
  mid=section(top-.137,w-.157,back+.766*rake,front-.806*nose,.179)
  roof=section(top-.064,w-.196,back+rake,front-nose,.173)
  band(low,mid,44);band(mid,roof,44)
@@ -143,6 +146,24 @@ for model in range(7):
   for j in range(6):panel(-.188+j*.074,top+.083,.111,.046,.079,7)
  if model in (0,2,5):
   for j in range(8):box(-.275+j*.078,.49,2.23,.031,.213,.021,2)
+ # Projector housings, lower grille, side skirts and a divided rear valance.
+ for s in (-1,1):
+  box(s*.572,belt-.185,2.194,.529,.135,.053,7)
+  for j in range(3):
+   box(s*(.407+j*.157),belt-.171,2.23,.132,.055,.037,45,.059*s)
+  box(s*.744,.416,2.203,.276,.105,.034,7)
+  box(s*.744,.425,2.223,.207,.022,.026,45)
+  box(s*.573,belt-.256,-2.196,.52,.039,.041,46)
+  box(s*.576,.308,-2.175,.263,.084,.052,15)
+  box(s*.576,.308,-2.203,.208,.051,.032,7)
+  box(s*(w-.012),.277,.021,.04,.031,1.94,15)
+  for z in [b,f]:
+   # Stationary calipers sit inside each rim.
+   box(s*(track+.076),r+.053,z-.122,.049,.167,.082,12)
+ if model in (2,3,4):
+  for s in (-1,1):
+   box(.51*s,top+.064,(front+back)/2,.054,.069,(front-back)*.59,15)
+   for d in [-1,1]:box(.51*s,top+.008,(front+back)/2+d*(front-back)*.276,.066,.12,.121,7)
  module('motor70'+str(model))
 for s in [-1,1]:
  spoke(0,.31,s*.731,.31,.093,.092,7,22)

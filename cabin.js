@@ -56,10 +56,31 @@ export function cabin(cam,scene,renderer){
  const axis=new T.Group();axis.position.set(x,-.39,-1.09);rig.add(axis);
  box(axis,0,.36,0,.011,.57,.011);return axis
  });
+ const glass90=new T.Mesh(new T.PlaneGeometry(3,1.52),new T.ShaderMaterial({
+ transparent:true,depthWrite:false,uniforms:{tick:{value:0}},
+ vertexShader:`varying vec2 pane;
+ void main(){pane=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ fragmentShader:`varying vec2 pane;uniform float tick;
+ void main(){
+ vec2 grid=pane*vec2(63.,39.);
+ grid.y+=tick*.64;
+ vec2 tile=floor(grid);
+ float hash=fract(sin(dot(tile,vec2(72.35,11.53)))*3246.2);
+ vec2 p=fract(grid)-.5+.5*vec2(hash-.5,fract(hash*39.)-.5);
+ float a=length(p);
+ float bead=(1.-smoothstep(.045,.148,a))*step(.71,hash);
+ vec2 from=pane-vec2(pane.x<0.?-.25:.26,-.39);
+ float arm=-1.49+1.94*(.5-.5*cos(tick*5.));
+ float wash=(1.-smoothstep(.49,.68,length(from)))*(1.-smoothstep(.04,.62,abs(atan(-from.x,from.y)-arm)));
+ gl_FragColor=vec4(vec3(.77,.88,.98),bead*(.21+.46*smoothstep(.0,.098,p.y))*(1.-wash));
+ }`
+ }));
+ glass90.position.z=-1.103;rig.add(glass90);
  let last,previous;
  const draw=(car,t,rain,dt)=>{
  rig.scale.x=Math.min(1,cam.aspect*1.54);
  rig.visible=!!car;if(!car){previous=undefined;return}
+ glass90.visible=!!rain&&!cam.userData.low75;glass90.material.uniforms.tick.value=t;
  reflect(car,t);
  const diff=car.yaw-(previous??car.yaw);previous=car.yaw;
  wheel.rotation.z=T.MathUtils.damp(wheel.rotation.z,T.MathUtils.clamp(Math.sin(diff)/Math.max(.006,dt),-1,1),8,dt);

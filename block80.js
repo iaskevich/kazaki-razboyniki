@@ -102,7 +102,7 @@ export function blocks({X,Z,atlas,cam,root,items,save,stamp,streetPart,onScreen,
  if(Math.min(p.x,p.z,w-p.x,h-p.z)<reach)for(const o of edge){
  if((p.x-o.x)**2+(p.z-o.z)**2<reach*reach&&onScreen(o.x,8,o.z,15))stamp(o.id,o.x,0,o.z,o.yaw)
  }
- const range=cam.userData.low75?13:cam.userData.light?23:36;
+ const range=cam.userData.low75?11:cam.userData.light?23:36;
  for(const o of props){
  const {id,x,z,yaw,k}=o;
  if((x-p.x)**2+(z-p.z)**2>range*range||!onScreen(x,2,z,5))continue;

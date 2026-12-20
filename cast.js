@@ -161,7 +161,7 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  if(r.actorId!==id)bind(r,id);
  const {model,bones,data}=r;
  model.visible=!p.prop;const full=far?data.far:data.near,body=r.reduced?full.reduced:full;model.geometry=p.spec?residentMesh(body,p,far,r.reduced):body;model.castShadow=!far;
- r.amount.value=p.camo?.89:gear.style?.72:0;r.hairMask.value=p.spec?-1:gear.hair?1:0;
+ r.amount.value=r.uniform90?.96:p.camo?.89:gear.style?.72:0;r.hairMask.value=p.spec?-1:gear.hair?1:0;
  if(p.spec){r.tint.copy(p.hairColor);r.skinTone.copy(p.skin)}
  const remaining=seat?0:p.fall||r.fall||0;
  const fall=Math.min(1,(.78-remaining)/.21,remaining/.47);

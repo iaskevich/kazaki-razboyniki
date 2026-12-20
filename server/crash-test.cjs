@@ -38,6 +38,9 @@ assert.equal(impact(14,20),0);
  const g=match(),c=g.cop.auto,id=c.id;
  pose(g.cop,72,96,Math.PI/2,14);pose(g.robber,76.8,96,-Math.PI/2,14);
  c.hp=10;g.step(.05);
+ const call=g.frames[0].round.calls90[0];
+ assert.equal(call.fire,true);
+ assert.deepEqual(call,g.frames[1].round.calls90[0]);
  let towing=false;
  for(let k=0;k<505;k++){
  g.step(.05);

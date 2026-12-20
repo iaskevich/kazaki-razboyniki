@@ -213,7 +213,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if((s.place===9)!==under)continue;
  const x=s.x*3,z=s.y*3;
  const dx=Math.max(0,x-pos.x,pos.x-x-s.w*3),dz=Math.max(0,z-pos.z,pos.z-z-s.h*3);
- const reach=cam.userData.low75?28:cam.userData.light?44:53;
+ const reach=cam.userData.low75?24:cam.userData.light?44:53;
  if(dx*dx+dz*dz>reach*reach){
  const c=player.auto;
  if(c&&!pending80&&!cache.has(s)&&!cam.userData.low75&&window.requestIdleCallback){
@@ -242,7 +242,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(!under)for(const {x,z,sector:s,n} of facades){
  const d=(x-pos.x)**2+(z-pos.z)**2;
  if(d>10000||!onScreen(x,7,z,17))continue;
- const span=cam.userData.low75?11:18;
+ const span=cam.userData.low75?9:18;
  if(cache.get(s)?.group.visible&&d<=2600&&Math.abs(Math.floor(pos.x/3)-s.x-n%s.w)<=span&&Math.abs(Math.floor(pos.z/3)-s.y-Math.floor(n/s.w))<=span)continue;
  const k=Math.imul(n^settings.key,0x45d9f3b),v=Math.floor(((k^(k>>>16))>>>0)%10007/10007*4);
  const h=s.place===3?11+4*v:6.12;
@@ -494,6 +494,9 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const interior=flush();
  let selected=0,inRoom=false;
  const floors=[interior];
+ if(atlas){
+ const elevator=rideMesh('lift90');elevator.position.set(0,.08,-2.53);interior.add(elevator)
+ }
  for(let j=1;j<3;j++){
  const office=j===1;
  box(0,.038,0,8.8,.12,5.86,office?'#967053':'#545859');
@@ -515,6 +518,10 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  }
  box(0,2.52,-2.66,1.8,.073,.081,'#ffde93');
  const floor=flush();
+ const elevator=rideMesh('lift90');elevator.position.set(0,.096,-2.47);floor.add(elevator);
+ if(!office){
+ const stairs=rideMesh('stairs90');stairs.position.set(2.84,.097,-.69);floor.add(stairs)
+ }
  if(office){
  const desk=rideMesh('counter800');desk.position.set(0,.11,1.94);floor.add(desk)
  }
@@ -524,6 +531,9 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  }
  floors.push(floor)
  }
+ const sublevel=floors[2].clone();
+ sublevel.children.at(-1).geometry=vehicleShape(2,'#b78a4a');
+ sublevel.children.at(-1).rotation.y=Math.PI;scene.add(sublevel);floors.push(sublevel);
  const torch=new T.SpotLight(0xffefba,170,23,.64,.55,1.25);scene.add(torch,torch.target);
  const drops=new T.BufferGeometry(),particles=new Float32Array(2400);
  for(let i=0;i<particles.length;i++)particles[i]=R()*28-14;
@@ -575,7 +585,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  else drops.attributes.position.needsUpdate=true
  }
  const room=objects[player.inside];inRoom=room?.type==='door';
- selected=player.floor70===1?1:player.floor70===-1?2:0;
+ selected=player.floor70===1?1:player.floor70===-1?(player.lower90?3:2):0;
  floors.forEach((floor,i)=>{
  floor.visible=inRoom&&selected===i;
  if(floor.visible)floor.position.set(room.hx/16,level(player),room.hy/16)
@@ -810,7 +820,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  r.cloth.color.set(!menu&&inShade(p)?'#adbffd':'#ffffff');
  const hero=menu&&p.id===0;
  const x=hero?anchor:p.x/16,z=hero?cz+7.85+(p.r?.17:-.06):p.y/16;
- q.visible=!(menu&&p.id!==0)&&(!(p.inside>=0&&p.inside===player.inside)||(p.floor70||0)===(player.floor70||0));
+ q.visible=!(menu&&p.id!==0)&&(!(p.inside>=0&&p.inside===player.inside)||(p.floor70||0)===(player.floor70||0)&&(p.floor70!==-1||!!p.lower90===!!player.lower90));
  r.throw70=Math.max(0,(p.throw70||0)-round.transit);
  if(!q.visible){r.cast.visible=false;continue}
 
@@ -883,6 +893,13 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const ground=Math.max(0,Math.min(l,b));
  if(atlas.road(x/3,z/3)>0){
  q.position.y+=ground;r.leftStep=l-ground;r.rightStep=b-ground
+ }
+ }
+ if(p.floor70===-1&&p.inside>=0){
+ const room=objects[p.inside];
+ if(room&&p.x-room.hx>32){
+ const i=T.MathUtils.clamp(Math.floor((room.hy+14-p.y)/4.6),0,9);
+ q.position.y+=i*.141;r.leftStep=.066*Math.max(0,Math.sin(r.phase));r.rightStep=.066*Math.max(0,-Math.sin(r.phase))
  }
  }
  if(p.lift){

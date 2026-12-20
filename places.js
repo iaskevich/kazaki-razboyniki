@@ -756,7 +756,7 @@ function outdoor(v){
  }}
  }
 
- const span75=cam.low75&&!split&&!metro?11:18;
+ const span75=cam.low75&&!split&&!metro?9:18;
  for(let y=Math.max(0,az-span75);y<Math.min(H,az+span75+1);y++)for(let x=Math.max(0,ax-span75);x<Math.min(W,ax+span75+1);x++){
  const n=y*W+x,t=layout[n];
  if(cam.light&&!metro&&!split&&(t==='.'||!cam.inView(x*3+1.5,y*3+1.5,t==='H'?17:8)))continue;
@@ -834,7 +834,7 @@ function outdoor(v){
  stamp('detail',u,height,v);
  if(p!==6){
  if(!cam.low75||range<160)stamp('crown'+Math.floor(hash(n)*4),u,height,v);
- if(range<(cam.low75?105:cam.light?239:675))stamp('street75'+Math.floor(hash(n+371)*8),u,height,v)
+ if(range<(cam.low75?72:cam.light?239:675))stamp('street75'+Math.floor(hash(n+371)*8),u,height,v)
  }else if(hash(n)>.53&&range<460)stamp('renovation',u,height,v+3.57);
  if(p!==6&&range<(cam.light?121:324))for(const side of sides){
  if((cam.position.z-v)*side<0)continue;

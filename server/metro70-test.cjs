@@ -15,7 +15,14 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  await p.evaluate(()=>{round.wait=0;const o=objects.find(o=>o.type==='door'&&!o.deck);player.interact=0;use(player,o)});
  for(const i of [1,-1,0]){
  await p.waitForFunction(()=>!document.getElementById('actd').disabled);
- await p.tap('#actd');await p.waitForFunction(n=>player.floor70===n,i)
+ await p.tap('#actd');await p.waitForFunction(n=>player.floor70===n,i);
+ if(i===-1){
+ await p.evaluate(()=>{
+ const o=objects[player.inside];player.x=o.hx+40;player.y=o.hy-17;
+ shiftRoom(player,{x:0,y:-1},.05)
+ });
+ await p.waitForFunction(()=>player.lower90)
+ }
  }
  await p.evaluate(()=>{exitPlace(player);player.nextRide=4;action(player,'ride')});
  await p.waitForFunction(()=>player.ride===4);

@@ -147,6 +147,10 @@ export function streetLighting(root,ground,cam,renderer,mirror){
  power=!match.black&&cam.userData.lamps>.08;
  rig.start(pos,driver,night||cam.userData.storm);lights.count=shade.count=0
  },
+ beacon(x,y,z,color){
+ mark(x,z,6.4,6.4,0,color,night?.24:.092);
+ mark(x,z,.84,.66,0,color,.64,y);gleam(x,z,color,night?.41:.26)
+ },
  shadow(x,z,yaw){mark(x,z,1.56,1.2,yaw)},
  lamp(x,z){
  if(!power)return;

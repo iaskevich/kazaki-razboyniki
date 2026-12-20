@@ -1,6 +1,7 @@
 import {boulevard} from './boulevard.js';
+import {responseScene,trafficLevels} from './response90.js';
 import {blocks,startImpacts} from './block80.js';
-import {frontage} from './fronts.js';
+import {frontage,passing90} from './fronts.js';
 import {chassis,suspension} from './chassis.js';
 import {tyreEffects} from './tyre-effects.js';
 import {plan,stopPlan,sample,DAY} from './schedule.js';
@@ -145,7 +146,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  for(let i=0;i<paint.length;i++){
  const mesh=new T.InstancedMesh(vehicleShape(i,paint[i]),lacquer,64);
  mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=true;mesh.count=0;
- templates.set('car'+i,[mesh]);root.add(mesh)
+ templates.set('car'+i,[mesh]);root.add(mesh);trafficLevels(templates,root,i,mesh)
  }
  // Build a private mesh only for damaged cars. The undamaged traffic shares
  // instanced models. Always start from the pristine shape, including on replay.
@@ -189,6 +190,9 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  const runningGear=chassis(templates,root,lacquer),tyres=tyreEffects(root,cam);
  function bentCar(c,y,pitch,roll,detail){
  const open=doors.get(c.id)||[0,0];
+ if(c.hp===0&&c.panels){
+ for(let j=0;j<2;j++)if(c.panels[j+2]?.depth>31&&c.panels[j+2].depth<49)open[j]=.57
+ }
  const key=Number(!!c.repair)+':'+Number(c.hp===0)+':'+Number(detail)+':'+c.model+(c.paint||"")+":"+c.kit+JSON.stringify(c.panels)+open.map(Boolean).join();
  let entry=damaged.get(c.id);
  if(entry?.key!==key){
@@ -197,6 +201,15 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  if(detail)runningGear.strip(geo,c.model);
  if(c.panels){
  breakWindows(geo,c.panels);
+ if(c.hp===0){
+ const kept=[],idx=geo.index.array,p=geo.attributes.position;
+ for(let j=0;j<idx.length;j+=3){
+ const i=idx[j],x=p.getX(i),z=p.getZ(i),side=c.panels[x>0?3:2];
+ if(side?.depth>=48&&side.pos*z>=0&&Math.abs(x)>.59&&Math.hypot(p.getY(i)-.34,Math.abs(z)-1.4)<.525)continue;
+ kept.push(i,idx[j+1],idx[j+2])
+ }
+ geo.setIndex(kept)
+ }
  const dropMirror=[2,3].map(k=>c.panels[k]?.depth>=26&&c.panels[k].pos>-.38);
  if(dropMirror.some(Boolean)){
  const kept=[],indices=geo.index.array,pos=geo.attributes.position;
@@ -427,6 +440,7 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  // Cars on each axis start in waves. Braking and acceleration share the same ramp.
  save('mirror85',12,new T.Mesh(new RoundedBoxGeometry(.252,.14,.164,2,.06),spoiler));
  const district=blocks({X,Z,atlas,cam,root,items,save,stamp,streetPart,onScreen,lights});
+ const response=responseScene({atlas,save,stamp,part:streetPart,cam,onScreen,lights,pedestrian});
  const extras=boulevard({atlas,cam,save,stamp,lights,onScreen});
  const cycle=26,pedestrians=[];
  for(let axis=0;axis<=1;axis++){
@@ -479,7 +493,9 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  const size=person.height*s*.98;
  actor.root.visible=true;actor.root.position.set(x,0,z);
  actor.root.rotation.y=yaw;actor.root.scale.set(size,size,size);
- actor.dye.copy(outfit.coat);actor.shoe.copy(outfit.shoe);
+ actor.uniform90=r.uniform90;
+ if(r.uniform90)actor.dye.setHex(r.uniform90);else actor.dye.copy(outfit.coat);
+ actor.shoe.copy(outfit.shoe);
  actor.fall=Math.max(0,(r.down||0)-time);actor.identity=r;actor.alert=r.until>time;
  actor.cold75=!!(settings.weather===3&&!r.walking&&!r.sitting);
  actor.call85=!!r.call85;
@@ -723,9 +739,23 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  lights.car(c);
  const {x,z,yaw,model,hp=100}=c;
  const age=time-(c.hit??-3),jolt=Math.max(0,1-age*3);
+ if(!cam.userData.low75&&Math.abs(c.v)>.5){
+ const dist=(x-cam.position.x)**2+(z-cam.position.z)**2;
+ if(dist<529){
+ let far=passing90[0];for(const v of passing90)if(v.w>far.w)far=v;
+ if(dist<far.w)far.set(x,z,model%2,dist)
+ }
+ }
+ if(hp>0&&!cam.userData.light&&cam.userData.mist>.006&&cam.userData.lamps>.34&&Math.hypot(cam.position.x-x,cam.position.z-z)<22){
+ for(const s of [-.68,.68])stamp('beam90',x+2.16*Math.sin(yaw)+s*Math.cos(yaw),0,z+2.16*Math.cos(yaw)-s*Math.sin(yaw),yaw)
+ }
  district.vehicle(c,age,crew);
  const detail=(c.driver!=null||crew>0)&&hp>0&&Math.hypot(cam.position.x-x,cam.position.z-z)<(cam.userData.light?18:30);
  const tail=suspension(c,time,history.get(c.id),detail?atlas.surface:null);
+ if(!hp&&age<18)for(const side of [-1,1]){
+ const panel=c.panels?.[side>0?3:2];
+ if(panel?.depth>=48)runningGear.loose(c,age,side,panel.pos>=0?1:-1)
+ }
  const wreck=hp===0&&(c.panels?.[2]?.depth>=49||c.panels?.[3]?.depth>=49);
  const u=wreck?T.MathUtils.clamp(age/.93,0,1):0;
  const trajectory=wreck&&window.roll75;
@@ -733,7 +763,7 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  const angle=a?T.MathUtils.lerp(a[0],b[0],frame%1):u*(2-u)*Math.PI;
  const roll=angle*(c.panels?.[2]?.depth>=49?1:-1);
  const height=[1.55,1.57,1.63,1.81,1.8,1.32,2.65][model];
- const drop=pickup?1.04*pickup+(wreck?height:-.17)+.17*Math.sin(pi*pickup):a?T.MathUtils.lerp(a[1],b[1],frame%1)*Math.max(1,height/1.54)-height*.5*Math.cos(roll):wreck?height*(1-Math.cos(roll))*.5+Math.abs(Math.sin(roll))*1.23:hp===0?-.17:detail?tail.heave:0,pitch=hp===0?.082*(1-pickup)-.245*Math.sin(pi*pickup):.069*jolt*Math.sin(age*31)+(detail?tail.pitch:0);
+ const drop=pickup?1.04*pickup+(wreck?height:-.17)+.17*Math.sin(pi*pickup):a?T.MathUtils.lerp(a[1],b[1],frame%1)*Math.max(1,height/1.54)-height*.5*Math.cos(roll):wreck?height*(1-Math.cos(roll))*.5+Math.abs(Math.sin(roll))*1.23:hp===0?-.17:detail?tail.heave+(tail.lift90||0):0,pitch=hp===0?.082*(1-pickup)-.245*Math.sin(pi*pickup):.069*jolt*Math.sin(age*31)+(detail?tail.pitch:0);
  if(detail){
  runningGear.draw(c,tail);
  tyres.car(c,tail)
@@ -749,7 +779,11 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  lights.stop(x+lampPoint.x,drop+lampPoint.y,z+lampPoint.z,yaw,flashing)
  }
  }
- if(detail||c.paint||c.kit||c.panels||doors.has(c.id))bentCar(c,drop,pitch,detail?tail.roll:roll,detail);else stamp('car'+model,x,drop,z,yaw,1,pitch);
+ if(detail||c.paint||c.kit||c.panels||doors.has(c.id))bentCar(c,drop,pitch,detail?tail.roll:roll,detail);else{
+ const distance=Math.hypot(cam.position.x-x,cam.position.z-z)*(cam.userData.low75?1.47:1);
+ const id=distance<10?'car':distance<23?'lod0':distance<40?'lod1':'lod2';
+ stamp(id+model,x,drop,z,yaw,1,pitch)
+ }
  for(const k in c.panels){
  const panel=c.panels[k],t=time-panel.broken;
  if(+k>=2&&panel.depth>=26&&panel.pos>-.38&&t>=0&&t<2.6){
@@ -767,7 +801,16 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  }
  }
  if(hp>=65)return;
- const density=hp===0?10:hp<35?7:4;
+ if(!hp&&age<13.94){
+ const fire=Math.min(1,age*2,(14-age)*.4);
+ const fx=x+Math.sin(yaw)*1.63,fz=z+Math.cos(yaw)*1.63;
+ for(let j=0;j<(cam.userData.low75?4:9);j++){
+ const a=mod(time*1.83+j*.371,1);
+ stamp(j%2?'fire90':'gold90',fx+.31*Math.sin(4*j+a),.94+.91*a,fz+.31*Math.cos(7*j+a),a,fire*(1-a)*.44)
+ }
+ lights.beacon(fx,1.1,fz,0xff6924)
+ }
+ const density=hp===0?(age>14?2:9):hp<35?7:4;
  for(let i=0;i<density;i++){
  const f=mod(time*(hp===0?.71:.97)+i/density,1),angle=i*3.81+c.id;
  const a=x+Math.sin(yaw)*1.72+Math.sin(angle+f*4)*(.19+f*.27)+f*.56;
@@ -780,6 +823,7 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  cam.userData.releaseDebris=()=>debris?.dispose();
  return function drawStreets(pos,match,below,actors,effects,player){
  const time=match.transit,hazards=[];
+ for(const v of passing90)v.w=999;
  root.visible=!below;
  if(below)return;
  const wet=settings.weather===1||match.event==='Ливень'||window.visuals?.raining;
@@ -839,13 +883,16 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  for(const key in match.broken){
  if(!key.startsWith('pane/'))continue;
  const [start,x,z,side]=match.broken[key],t=time-start;
- if(t<0||t>1||!near(x,z,pos,24))continue;
+ if(t<0||t>9||!near(x,z,pos,cam.userData.low75?11:21))continue;
  for(let i=0;i<(cam.userData.light?12:27);i++){
- const y=1.43+t*(i%6*.58)-5.7*t*t;
- if(y>0)stamp('splinter',x+t*2*Math.cos(i*4),y,z+side*t*(.5+i%5*.28),i+t*6,1.36,i+11*t)
+ const v=i%6*.58,land=(v+Math.sqrt(v*v+28.06))/9.81;
+ const elapsed=Math.max(0,t-land),u=Math.min(t,land)+.22*(1-Math.exp(-elapsed*4));
+ const y=t<land?1.43+t*v-4.905*t*t:.047+.27*Math.exp(-elapsed*5)*Math.abs(Math.sin(elapsed*18));
+ stamp('splinter',x+u*2*Math.cos(i*4),y,z+side*u*(.5+i%5*.28),i+u*6,1.36*Math.min(1,9-t),t<land?i+11*t:pi/2)
  }
  }
  extras(pos,match,player,hazards);
+ response(match,pos,hazards);
  const fleet=atlas.fleet(match,actors);
  let reserved=null,best=5.25;
  if(player.gear?.model>=0&&!player.usedCar&&!player.auto&&!player.deck){
@@ -858,7 +905,7 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  }
  for(const base of fleet){
  const car=match.cars?.[base.id]??base;
- if(car===true||!near(car.x,car.z,pos,cam.userData.low75?32:cam.userData.light?46:68))continue;
+ if(car===true||!near(car.x,car.z,pos,cam.userData.low75?26:cam.userData.light?46:68))continue;
  const {x,z,yaw,model}=car;
  if(x<0||z<0||x>w||z>h)continue;
  if(car.v>5)hazards.push({x,z,radius:2.4,contact:true});
@@ -909,7 +956,7 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  }
  vehicle(car===reserved?{...car,model:player.gear.model,paint:player.gear.paint,kit:player.gear.kit}:car,time,boarded?1:0)
  }
- for(const original of items)if(near(original.x,original.z,pos,cam.userData.low75?29:cam.userData.light?46:57)){
+ for(const original of items)if(near(original.x,original.z,pos,cam.userData.low75?25:cam.userData.light?46:57)){
  const moved=match.pushes?.[original.key];
  const item=moved?{...original,x:moved.x,z:moved.z}:original;
  if(!onScreen(item.x,2.5,item.z,item.id==='curb'?2:7)&&!near(item.x,item.z,pos,10))continue;
@@ -1007,7 +1054,7 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  }
  }}
  for(const p of pedestrians){
- const radius=cam.userData.low75?15:cam.userData.light?25:38;
+ const radius=cam.userData.low75?12:cam.userData.light?25:38;
  const along=p.axis?pos.z:pos.x,across=p.axis?pos.x:pos.z;
  if(Math.abs(across-p.side)>radius+12||along<p.origin-radius||along>p.origin+p.length+radius||!sample(p,time))continue;
  const x=p.axis?p.b:p.u,z=p.axis?p.u:p.b;
@@ -1028,6 +1075,7 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  resident.courier=out&&courier;resident.phone=!resident.walking&&!courier;
  pedestrian(x,z+dir*(1.96+1.55*walk),out===(dir>0)?0:pi,courier?3+12*(seed%8):seed%combinations,1,resident,time)
  }
+ for(const v of passing90)if(v.w===999)v.set(-500,-500,0,999);
  district.end();tyres.end();lights.end();
  for(const [id,d] of damaged)if(!d.group.visible)discard(id,d);
  for(const group of templates.values())for(const mesh of group){

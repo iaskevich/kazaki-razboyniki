@@ -115,7 +115,7 @@ export function finishFrame(renderer){
  texture2D(frame,at+vec2(r.x,-r.y)).rgb+texture2D(frame,at+vec2(-r.x,r.y)).rgb;
  base=mix(base,soft*.25,.67);
  }else if(dot(slope,slope)>.014){
- vec2 edge=normalize(slope)*px*.52;
+ vec2 edge=normalize(slope)*px*.62;
  base=mix(base,(texture2D(frame,at+edge).rgb+texture2D(frame,at-edge).rgb)*.5,.39);
  }
  if(film70.y>0.){
@@ -176,7 +176,7 @@ export function finishFrame(renderer){
  float clear=smoothstep(.997,.9999,texture2D(depthMap,sampleUV).r);
  trans+=clear*weight;weight*=.76+.23*clear;
  }
- base+=vec3(.038,.027,.014)*trans*sunAt.z*(1.-smoothstep(.02,.68,radius))*smoothstep(2.,24.,z);
+ base+=vec3(.041,.029,.016)*trans*sunAt.z*(1.-smoothstep(.02,.68,radius))*smoothstep(2.,24.,z);
  }
  }
  // Diffuse shoulder and a restrained bloom around bright lamps.

@@ -4,6 +4,7 @@ import {surface75} from './materials75.js';
 import kit,{palette} from './city-kit.js';
 import {texture} from './models.js';
 
+export const passing90=Array.from({length:3},()=>new T.Vector4(-500,-500,0,0));
 const shapes=new Map();
 const displays={court:[4,5,6,7],old:[5,5,9,9],glass:[4,9,8,8]};
 const tones=palette.map(s=>new T.Color('#'+s));
@@ -158,15 +159,16 @@ export function frontage(style){
  const power={value:0},hours={value:0};
  mat.userData={power,hours};
  mat.onBeforeCompile=s=>{
- Object.assign(s.uniforms,{hours,power,signs65:{value:graphics65()},snowPack:air.snowPack,neighborhood:{value:district},interiors:{value:atlas()},timber:{value:texture('wood_table_001')},masonry:style==='court'?surface75('brick'):{value:texture(style==='old'?'painted_plaster_wall':'concrete_wall_004')}});
- s.vertexShader='attribute vec4 panel;varying vec3 plate,site;varying vec2 unitSeed;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+ Object.assign(s.uniforms,{passing90:{value:passing90},hours,power,signs65:{value:graphics65()},snowPack:air.snowPack,neighborhood:{value:district},interiors:{value:atlas()},timber:{value:texture('wood_table_001')},masonry:style==='court'?surface75('brick'):{value:texture(style==='old'?'painted_plaster_wall':'concrete_wall_004')}});
+ s.vertexShader='attribute vec4 panel;varying vec3 plate,site,window90;varying vec2 unitSeed;\n'+s.vertexShader.replace('#include <begin_vertex>',`
  #include <begin_vertex>
- plate=panel.xyz;site=position;unitSeed=vec2(0.,panel.x>=18.&&panel.x<20.?panel.w:panel.w/251.);
+ window90=(modelMatrix*vec4(position,1.)).xyz;plate=panel.xyz;site=position;unitSeed=vec2(0.,panel.x>=18.&&panel.x<20.?panel.w:panel.w/251.);
  #ifdef USE_INSTANCING
+ window90=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
  vec3 center=instanceMatrix[3].xyz;
  unitSeed.x=fract(dot(center.xz,vec2(.2147,.4121)));
  #endif`);
- s.fragmentShader='uniform float hours,power,neighborhood,snowPack;uniform sampler2D interiors,masonry,timber,signs65;varying vec3 plate,site;varying vec2 unitSeed;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+ s.fragmentShader='varying vec3 window90;uniform vec4 passing90[3];uniform float hours,power,neighborhood,snowPack;uniform sampler2D interiors,masonry,timber,signs65;varying vec3 plate,site;varying vec2 unitSeed;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
  float type=floor(plate.x+.5);
  vec2 uv=plate.yz;
 
@@ -239,6 +241,18 @@ export function frontage(style){
  inside*=1.-.18*silhouette;
  inside+=power*silhouette*vec3(.135,.087,.034)*step(.78,fract(refl.y*42.))*step(.46,fract(refl.x*130.));
  outgoingLight=inside+vec3(.085,.134,.197)*(.18+horizon+fres)*mix(1.,.17,power);
+ if(shop&&length(vViewPosition)<15.){
+ for(int n=0;n<3;n++){
+ vec4 car=passing90[n];
+ float d=dot(car.xy-window90.xz,refl.xz);
+ vec3 h=window90+refl*d;
+ float dist=length(h.xz-car.xy);
+ float top=1.46-.59*smoothstep(.97,1.91,dist);
+ float mask=step(.1,d)*step(d,23.)*(1.-smoothstep(1.83,2.03,dist))*smoothstep(.09,.23,h.y)*(1.-smoothstep(top-.1,top,h.y));
+ outgoingLight=mix(outgoingLight,mix(vec3(.095,.134,.16),vec3(.241,.103,.065),car.z),mask*.34);
+ outgoingLight+=mask*smoothstep(1.43,1.78,dist)*(1.-smoothstep(.0,.17,abs(h.y-.75)))*vec3(.51,.151,.048)*(.17+.54*power);
+ }
+ }
  if(frame<.029||(!shop&&abs(uv.x-.5)<.015))outgoingLight=vec3(.022,.029,.034);
  }else if(type>=20.&&type<=23.){
  float signId=type-20.+4.*max(0.,neighborhood);

@@ -165,7 +165,7 @@ function buildAtlas(key){
  }
  sectors.push({x:0,y:0,w:W,h:11,data:track.join(''),place:9});
  for(let j=0;j<track.length;j++)a[area+j]=track[j];
- atlas={garages:serviceBays(),fleet:trafficPlan(rules.key),sectors,stops,gates,labels,index,road,width:W,height:H};
+ atlas={response90,garages:serviceBays(),fleet:trafficPlan(rules.key),sectors,stops,gates,labels,index,road,width:W,height:H};
  installFurniture(atlas);routes65(atlas);
  return a.join('')
 }
@@ -273,6 +273,40 @@ function commute65(p){
  p.x=v.x*16;p.y=v.z*16;p.face=v.yaw;p.next=cell(p)
 }
 
+// Server records the call once. Clients reconstruct the convoy from the match clock.
+function dispatch90(x,z,fire=false,repair=false){
+ const calls=round.calls90??=[];
+ const existing=calls.find(q=>Math.hypot(x-q.x,z-q.z)<23&&round.transit-q.start<17);
+ if(existing){existing.fire||=fire;existing.repair||=repair;return}
+ if(calls.length>=4)return;
+ const col=9+123*Math.round((x-9)/123),row=9+87*Math.round((z-9)/87);
+ const axis=Math.abs(col-x)<Math.abs(row-z),lane=axis?col:row;
+ const along=axis?z:x;
+ const side=(axis?x:z)>lane?1:-1;
+ calls.push({x,z,start:round.transit,axis,lane,along,side,fire,repair})
+}
+function response90(match){
+ const vehicles=[];
+ for(const call of match.calls90||[]){
+ const age=match.transit-call.start,{axis,lane,along,side}=call;
+ const max=axis?279:387;
+ const dir=along<40?-1:along>max-40?1:axis?-side:side;
+ for(const [kind,delay,offset,stay] of [['patrol90',.7,12,21],['medic65',1.7,5.9,14],['engine90',3,19,16],['repair90',10,25,23]]){
+ if(kind==='engine90'&&!call.fire||kind==='repair90'&&!call.repair)continue;
+ const t=age-delay;
+ if(t<0||age>stay+4)continue;
+ const stop=along-dir*offset;
+ const u=Math.min(1,t/5),v=Math.max(0,(age-stay)/4);
+ const a=stop-dir*54*(1-u)**2+dir*58*v*v;
+ if(a<2||a>max-2)continue;
+ const merge=Math.max(Math.min(1,v*7),kind==='medic65'?Math.min(1,Math.max(0,(5-t)*1.6)):0);
+ const b=lane+side*(2.92-2.69*merge);
+ vehicles.push({id:-vehicles.length-1,x:axis?b:a,z:axis?a:b,yaw:axis?(dir>0?0:Math.PI):dir*Math.PI/2,
+ v:21.6*(1-u)+29*v,kind,call,age,parked:u===1&&v===0,pickup85:true})
+ }
+ }
+ return vehicles
+}
 function trafficPlan(key){
  const cars=[],pi=Math.PI,mod=(a,b)=>((a%b)+b)%b;
  function add(x,z,yaw,route){
@@ -320,6 +354,8 @@ function trafficPlan(key){
  const o=match.cars?.[base.id]??base;
  if(o!==true&&!o.route)obstacles.push(o)
  }
+ const convoy=response90(match);
+ obstacles.push(...convoy);
  const lanes=Array.from({length:8},()=>[]);
  for(const o of obstacles){
  const x=Math.round((o.x-9)/123),z=Math.round((o.z-9)/87);
@@ -518,6 +554,7 @@ function carContact(c,o,x,z,yaw){
  }
  }
  hit(c,-impulse*mo*nc);hit(o,impulse*mc*no);
+ if(damage>=18||c.hp===0||o.hp===0||round.cars[o.id]?.hp===0)dispatch90(best.x,best.z,c.hp===0||o.hp===0||round.cars[o.id]?.hp===0);
  effect('crash',{x:best.x*16,y:best.z*16},.72,39,'−'+damage+'%');
  return true
 }
@@ -619,10 +656,12 @@ function strikeFurniture(c){
  if(Math.abs(a*d-b*f)>.98+radius||Math.abs(a*f+b*d)>2.31+radius)continue;
  const force=Math.min(1,Math.abs(c.v)/16);
  round.broken[item.key]=[+round.transit.toFixed(3),+Math.atan2(f*c.v,d*c.v).toFixed(3),+force.toFixed(2)];
+ if(rail||item.id==='kiosk'||item.id==='lamp')dispatch90(item.x,item.z,false,true);
  if(item.id==='lamp'){
  c.panels=impactPanels(c,{x:item.x,z:item.z},Math.ceil(24*force));
  c.hit=round.transit;c.hp=Math.max(0,c.hp-Math.ceil(21*force));
  effect('crash',{x:item.x*16,y:item.z*16},.72,39,'Фонарь');
+ if(!c.hp)dispatch90(c.x,c.z,true,true);
  c.v=c.hp?c.v*.49:0
  }
  c.v*=rail?.83:item.id==="kiosk"?.72:item.id==="cone"?.985:.93;c.bump=round.transit
@@ -734,6 +773,7 @@ function driveCar(p,a,dt){
  c.slip=((c.slip||0)+(slip-(c.slip||0))*(1-Math.exp(-dt*9*grip)))*Math.min(1,speed/3);
  c.braking=!!braking&&speed>.2;
  c.v+=clamp((goal-c.v)/(rate*dt||1))*rate*dt;
+ const responders=round.calls90?.length?response90(round):null;
  const n=Math.max(1,Math.ceil(Math.abs(c.v)*dt/.38));
  for(let i=0;i<n;i++){
  // Straighten small deviations when the steering control is released.
@@ -763,7 +803,7 @@ function driveCar(p,a,dt){
  return Math.min(dx,dz)<6.42&&(u<=26||(u>=42&&u<=49)||u>=span-19)
  };
  if(!onRoad(x,z)||![-1.75,1.75].every(d=>onRoad(x+d*Math.sin(yaw),z+d*Math.cos(yaw)))){c.v=0;break}
- if(all.some(q=>q.auto&&!isRider(q)&&carContact(c,q.auto,x,z,yaw))||atlas.fleet(round,all).some(base=>{
+ if(responders?.some(o=>carContact(c,o,x,z,yaw))||all.some(q=>q.auto&&!isRider(q)&&carContact(c,q.auto,x,z,yaw))||atlas.fleet(round,all).some(base=>{
  const other=round.cars[base.id]??base;
  return other!==true&&Math.abs(other.x-x)<=5&&Math.abs(other.z-z)<=5&&carContact(c,other,x,z,yaw)
  }))break;
@@ -1176,7 +1216,7 @@ function use(p,o){
  if(occupant.r!==p.r){exitPlace(occupant);occupant.safe=0;tell('Укрытие обнаружено!')}
  return
  }
- p.inside=o.id;p.floor70=0;p.roof=o.type==='roof';p.locked=12;p.ride=0;
+ p.inside=o.id;p.lower90=false;p.floor70=0;p.roof=o.type==='roof';p.locked=12;p.ride=0;
  if(p.roof&&atlas&&human(p)){
  p.climbing={x:o.x+Math.sign(o.hx-o.x)*16,y:o.y,start:round.transit};
  p.interact=1.65
@@ -1243,6 +1283,7 @@ function action(p,key){
  if(key==='d'&&atlas&&objects[p.inside]?.type==='door'){
  if(p.nextFloor>round.transit)return;
  p.floor70=p.floor70===1?-1:p.floor70===-1?0:1;
+ p.lower90=false;
  p.nextFloor=round.transit+.82;
  p.x=objects[p.inside].hx;p.y=objects[p.inside].hy;return
  }
@@ -1290,7 +1331,11 @@ function shiftRoom(p,a,dt){
  if(!o.hx)return;
  const len=Math.max(1,Math.hypot(a.x,a.y));
  p.x=Math.max(o.hx-(p.floor70===-1?26:48),Math.min(o.hx+48,p.x+a.x/len*86*dt));
- p.y=Math.max(o.hy-26,Math.min(o.hy+26,p.y+a.y/len*86*dt))
+ const prev=p.y;
+ p.y=Math.max(o.hy-26,Math.min(o.hy+26,p.y+a.y/len*86*dt));
+ if(p.floor70===-1&&p.x-o.hx>32&&prev>o.hy-19&&p.y<=o.hy-19){
+ p.lower90=!p.lower90;p.x=o.hx;p.y=o.hy+15
+ }
 }
 function driveHuman(p,a,dt){
  p.face=Number.isFinite(a.face)?a.face:p.face;
@@ -1710,6 +1755,15 @@ function tick(dt){
  }
  if(atlas){
  clearWrecks(dt);
+ if(round.calls90?.length){
+ for(const q of round.calls90)if(q.repair&&round.transit-q.start>21){
+ for(const item of atlas.around(q.x,q.z)||[]){
+ const hit=round.broken[item.key];
+ if(hit&&hit[0]<=q.start+14&&Math.hypot(item.x-q.x,item.z-q.z)<10)delete round.broken[item.key]
+ }
+ }
+ if(round.transit-round.calls90[0].start>27)round.calls90=round.calls90.filter(q=>round.transit-q.start<=27)
+ }
  for(const k in round.pushes)if(!round.broken[k]&&round.transit-round.pushes[k].t>35)delete round.pushes[k];
  for(const key in round.broken)if(round.transit-round.broken[key][0]>32)delete round.broken[key]
  }
@@ -2439,7 +2493,7 @@ function liveUI(){
  if(atlas&&objects[player.inside]?.type==='door'){
  $('actd').textContent='4 · Лифт ↑ '+(player.floor70===1?'Паркинг':player.floor70===-1?'Холл':'Офис');
  $('actd').disabled=player.nextFloor>round.transit;
- $('ticker').textContent=(player.floor70===1?'Офис · 2 этаж':player.floor70===-1?'Паркинг · −1 этаж':'Холл · 1 этаж')+' · F — на улицу'
+ $('ticker').textContent=(player.floor70===1?'Офис · 2 этаж':player.floor70===-1?(player.lower90?'Паркинг · −2 · Лестница справа':'Паркинг · −1 · Лестница справа'):'Холл · 1 этаж')+' · F — на улицу'
  }
  if(cone70(player)){$('actc').textContent='3 · Бросить конус';$('actc').disabled=false}
  if(player.ride&&!player.auto)$('ticker').textContent=['','Велосипед','Электросамокат','Скейт','Мотоцикл'][player.ride]+' · V — слезть';

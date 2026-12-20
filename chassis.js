@@ -36,6 +36,15 @@ export function chassis(templates,root,paint){
  }
  return {
  strip(g,model){g.setIndex(prepare(model).shell)},
+ loose(c,age,sign,axle){
+ const {m}=prepare(c.model),[track,r,f,b]=axles[c.model];
+ const t=Math.min(2.4,Math.max(0,age)),along=(axle>0?f:b)+t*(2.7-.54*t),across=sign*(track+1.66*t-.31*t*t);
+ const bounce=Math.abs(Math.sin(8*t))*Math.exp(-2.5*t);
+ const tilt=T.MathUtils.smoothstep(t,1.19,2.32);
+ dummy.position.set(c.x+Math.sin(c.yaw)*along+Math.cos(c.yaw)*across,r+.67*bounce-tilt*(r-.115),c.z+Math.cos(c.yaw)*along-Math.sin(c.yaw)*across);
+ dummy.rotation.set(sign*along/r,c.yaw+sign*.34,sign*tilt*1.57,'YZX');dummy.scale.setScalar(1);
+ dummy.updateMatrix();if(m.count<m.instanceMatrix.count)m.setMatrixAt(m.count++,dummy.matrix)
+ },
  draw(c,state){
  const {m}=prepare(c.model),[track,r,f,b]=axles[c.model];
  const sn=Math.sin(c.yaw),cs=Math.cos(c.yaw);
@@ -46,7 +55,7 @@ export function chassis(templates,root,paint){
  const damaged=c.panels?.[sign===1?3:2];
  const loss=damaged?.depth>=28&&axle*damaged.pos>=0?.076:0;
  dummy.scale.set(1,1-loss/r,1-loss/r);
- dummy.position.set(x,r-loss+(state.contact?.[index++]||0),z);
+ dummy.position.set(x,r-loss+(state.contact?.[index++]||0)+(state.lift90||0),z);
  dummy.rotation.set(sign*(state.travel?.[index-1]??state.distance)/r,c.yaw+steer+(sign<0?Math.PI:0),0,'YXZ');
  dummy.updateMatrix();
  if(m.count<m.instanceMatrix.count)m.setMatrixAt(m.count++,dummy.matrix)
@@ -83,8 +92,18 @@ export function suspension(c,time,s,surface){
  const turn=Math.sin(c.yaw-s.angle),rate=turn/dt;
  const clamp=x=>Math.max(-1,Math.min(1,x));
  const stiffness=c.model===5?1.25:c.model===6?.8:1;
+ const cg=[.92,.87,1.04,1.21,1.14,.72,1.39][c.model];
+ if(surface&&front>.028&&(s.front90||0)<=.028&&Math.abs(v)>11&&!(s.land90>time)){
+ s.launch90=time;s.up90=Math.min(1.98,(Math.abs(v)-10)*.276)/Math.sqrt(cg);
+ s.land90=time+2*s.up90/9.81
+ }
+ s.front90=front;
+ const air=Math.max(0,time-(s.launch90??time));
+ s.lift90=surface?Math.max(0,(s.up90||0)*air-4.905*air*air):0;
+ if(s.air90&&!s.lift90)s.velocity-=Math.min(1.7,s.up90||0);
+ s.air90=s.lift90>0;
  const pitch=(rear-front)/2.78-.036*clamp((v-s.v)/dt/19)/stiffness;
- const roll=bank+.049*clamp(rate*v/18)/stiffness;
+ const roll=bank+cg*.049*clamp(rate*v/18)/stiffness;
  const count=Math.ceil(dt*90),h=dt/count;
  for(let i=0;i<count;i++){
  s.velocity+=h*(288*stiffness*((front+rear)*.5-s.heave)-18*s.velocity);

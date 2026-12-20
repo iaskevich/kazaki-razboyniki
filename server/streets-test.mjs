@@ -44,6 +44,8 @@ for(const [x,z] of [[43,12.69],[105,12.94]]){
  Object.assign(g.p,{x:x*16,y:z*16});
  g.input(0,-1);g.step(4);
  assert.ok(g.p.auto.x>x&&g.p.auto.hp<100);
+ assert.ok(g.frames[0].round.calls90.some(q=>q.repair));
+ assert.deepEqual(g.frames[0].round.calls90,g.frames[1].round.calls90);
  assert.ok(Object.keys(g.frames[0].round.broken).length);
  assert.deepEqual(g.frames[0].round.broken,g.frames[1].round.broken)
 }
