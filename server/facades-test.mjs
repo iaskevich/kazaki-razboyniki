@@ -29,5 +29,6 @@ for(const [name,encoded] of Object.entries(kit)){
  }
  if(facade){assert.equal(signs,2);assert.ok(rooms>=14)}
 }
-assert.ok(bytes<320*1024);
+for(const key of ['cycle','kick','spruce','hedge','bird','wings','cat','dog','basin','bus','medic'])assert.ok(kit[key+'65']);
+assert.ok(bytes<490*1024);
 console.log(Object.keys(kit).length,'Blender modules,',bytes,'bytes of packed geometry OK')

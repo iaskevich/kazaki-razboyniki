@@ -1,3 +1,4 @@
+import {boulevard} from './boulevard.js';
 import {frontage} from './fronts.js';
 import {chassis,suspension} from './chassis.js';
 import {tyreEffects} from './tyre-effects.js';
@@ -164,7 +165,10 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  const fold=Math.sin(23*along-9*y)*Math.sin(13*y+along);
  const amount=k*((end?.76:.43)+.11*Math.cos(12*along+5*y)+.043*fold);
  if(end)dz-=amount*sign;else dx-=amount*sign;
- dy+=k*(.15*Math.sin(7*along+edge*5)+.05);shade-=k*(.53+.24*fold)
+ // Accordion folds concentrate where the bonnet meets a crushed panel.
+ const crease=Math.max(0,depth-31)/33*reach*falloff;
+ dy+=k*(.15*Math.sin(7*along+edge*5)+.05)+crease*(end?.155:.072)*Math.sin(18*edge+along*3)*Math.min(1,(y-.37)*3);
+ if(end)dx+=crease*.083*Math.sin(13*y+along*4);else dz+=crease*.055*Math.sin(11*y);shade-=k*(.53+.24*fold)
  }
  vert.setXYZ(i,x+dx,y+dy,z+dz);
  color.setXYZ(i,color.getX(i)*shade,color.getY(i)*shade,color.getZ(i)*shade)
@@ -356,16 +360,15 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  items.push({x:axis?offset:d+2,z:axis?d+2:offset,yaw,id:'bike'})
  }
  if(j===2&&side===1&&!axis){
- const stop={x:d+7,z:offset+2.97,yaw,id:'shelter'};
- if(!atlas.garages.some(g=>Math.hypot(g.x-stop.x,g.z-stop.z)<12)){
+ const stop={...atlas.shelters[Z.indexOf(center)*3+i],yaw,id:'shelter'};
  items.push(stop,{id:'poster',x:stop.x-2.48,z:stop.z-.5,yaw:pi/2});stops.push(stop)
- }
  }
  if(j===2&&atlas.garages.some(g=>Math.hypot(g.x-(axis?offset:d),g.z-(axis?d:offset))<7))continue;
  items.push({x:axis?offset:d,z:axis?d:offset,yaw,id:j%2?'tree'+Math.floor(rand()*3):'lamp'})
  }}
  }}
  // Cars on each axis start in waves. Braking and acceleration share the same ramp.
+ const extras=boulevard({atlas,cam,save,stamp,lights,onScreen});
  const cycle=26,pedestrians=[];
  for(let axis=0;axis<=1;axis++){
  const roads=axis?X:Z,span=axis?87:123;
@@ -713,12 +716,13 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  if(y>0)stamp('splinter',x+t*2*Math.cos(i*4),y,z+side*t*(.5+i%5*.28),i+t*6,1.36,i+11*t)
  }
  }
+ extras(pos,match,player,hazards);
  const fleet=atlas.fleet(match,actors);
  let reserved=null,best=5.25;
  if(player.gear?.model>=0&&!player.usedCar&&!player.auto&&!player.deck){
  for(const base of fleet){
  const c=match.cars?.[base.id]??base;
- if(c===true||c.ownerTag||c.hp===0||c.slideAxis||c.v>.45)continue;
+ if(c===true||c.medic||c.ownerTag||c.hp===0||c.slideAxis||c.v>.45)continue;
  const d=Math.hypot(c.x-player.x/16,c.z-player.y/16);
  if(d<best){best=d;reserved=c}
  }
@@ -732,9 +736,17 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  if(car.v>1)hazards.push({x:x+Math.sin(yaw)*car.v*.58,z:z+Math.cos(yaw)*car.v*.58,radius:4.35})
  if(!onScreen(x,1,z,6)&&!near(x,z,pos,14))continue;
  if(Math.hypot(x-cam.position.x,z-cam.position.z)<2.1&&cam.position.y<2.7)continue;
+ if(car.medic){
+ stamp('medic65',x,0,z,yaw);
+ const k=Math.sin(time*17)>.12?.54:-.54;
+ stamp('blue65',x+Math.cos(yaw)*k+Math.sin(yaw)*1.84,2.65,z+Math.cos(yaw)*1.84-Math.sin(yaw)*k,yaw);
+ lights.car(car);continue
+ }
  vehicle(car===reserved?{...car,model:player.gear.model,paint:player.gear.paint,kit:player.gear.kit}:car,time)
  }
- for(const item of items)if(near(item.x,item.z,pos)){
+ for(const original of items)if(near(original.x,original.z,pos)){
+ const moved=match.pushes?.[original.key];
+ const item=moved?{...original,x:moved.x,z:moved.z}:original;
  if(!onScreen(item.x,2.5,item.z,item.id==='curb'?2:7)&&!near(item.x,item.z,pos,10))continue;
  if(['paper','poster','repair'].includes(item.id)){
  if(!near(item.x,item.z,pos,item.id==='paper'?14:cam.userData.light?26:41))continue;
@@ -779,6 +791,10 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  stamp('wicket',item.x,0,item.z,item.yaw+open*1.46);continue
  }
  if(item.id==='paper'){
+ if(!player.auto&&Math.sin(time*1.62-item.x*.32-item.z*.19)>.4){
+ const gust=Math.max(0,Math.sin(time*1.62-item.x*.32-item.z*.19)-.4);
+ stamp('paper',item.x+gust*.31,.056*gust,item.z+.17*gust,gust*.5);continue
+ }
  const car=player.auto;
  if(car&&Math.abs(car.v)>5&&Math.hypot(car.x-item.x,car.z-item.z)<5&&
  (item.gust==null||time<item.gust||time-item.gust>1.24))item.gust=time;
@@ -806,6 +822,8 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  for(const x of X)for(const z of Z)if(near(x,z,pos)){
  const signal=t=>t<6.8?2:t<8?1:0;
  for(const dir of [-1,1]){
+ stamp(clock>18.16&&clock<25.61?'walk65':'wait65',x+dir*8.78,2.54,z-dir*4.78,0);
+ stamp(clock>18.16&&clock<25.61?'walk65':'wait65',x+dir*4.78,2.54,z+dir*8.78,0);
  stamp('signal'+signal(clock),x+dir*8.78,0,z-dir*4.78,dir*pi/2);
  stamp('signal'+signal(mod(clock-9,cycle)),x+dir*4.78,0,z+dir*8.78,dir===1?0:pi);
  for(const axis of [0,1]){

@@ -180,17 +180,44 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  if(p.ride||seat)rotate(leg+2,X,.07)
  }
  if(p.dance||p.jump||seat||p.ride){
- const reach=p.dance?l.arm.rotation.x:seat?l.arm.rotation.x-.18:p.ride?-1.06:-.46;
+ const reach=p.dance?l.arm.rotation.x:seat?l.arm.rotation.x-.18:p.ride?-.78:-.46;
  for(let j=0;j<3;j++){
- rotate(arm+j,X,reach+(j&&seat?l.hand.rotation.x+.22:0));
+ rotate(arm+j,X,reach+(p.ride&&j?-.44:0)+(j&&seat?l.hand.rotation.x+.22:0));
  if(p.jump||p.dance)rotate(arm+j,Z,p.jump?.51*s:l.arm.rotation.z*.48)
  }
  }
  }
+ if(p.climbing){
+ const wave=Math.cos((r.climbPhase||0)*18.85);
+ for(let i=0;i<2;i++){
+ const phase=i?wave:-wave;
+ rotate(3+i*3,X,-2.42+phase*.49);rotate(4+i*3,X,-2.77+phase*.3);
+ rotate(9+i*3,X,-.68-phase*.52);rotate(10+i*3,X,.44+phase*.24)
+ }
+ }
+ if(r.rollPhase){
+ const bend=Math.sin(r.rollPhase*Math.PI);
+ root.y-=.49*bend;
+ for(let i=0;i<2;i++){
+ rotate(9+i*3,X,-bend*1.65);rotate(10+i*3,X,1.23*bend);
+ rotate(3+i*3,X,-1.58*bend);rotate(4+i*3,X,-2.31*bend)
+ }
+ rotate(1,X,.81*bend);rotate(2,X,1.37*bend);
+ for(let i=0;i<15;i++)rotate(i,X,r.rollPhase*6.283185);
+ bones[0].quaternion.copy(globalQ[0])
+ }
  // Brace on one knee, bring both hands out and rise through the hips.
  if(brace>0){
  const side=Number.isFinite(p.fallYaw)?Math.sign(Math.sin(p.fallYaw-r.root.rotation.y))||1:p.id%2?1:-1;
- root.y-=brace*.485;
+ const impulse=Math.min(1,(p.fallForce||3)/6);
+ // Damped response of the torso and limbs to the shared impact impulse.
+ const age=Math.max(0,.78-remaining),spring=(rate,lag)=>Math.sin(rate*Math.max(0,age-lag))*Math.exp(-5*age)*impulse;
+ root.y-=brace*(.456+.08*impulse);
+ rotate(1,Z,side*spring(17,0)*.51);rotate(2,Z,side*spring(19,.043)*.69);
+ for(let i=0;i<2;i++){
+ rotate(3+i*3,Z,(i?1:-1)*spring(16,.032)*.93);
+ rotate(4+i*3,X,spring(18,.064)*.93);rotate(10+i*3,X,spring(13,.077)*.6)
+ }
  rotate(1,X,brace*.88);rotate(1,Z,side*brace*.21);
  rotate(2,X,.44*brace);
  for(let h=0;h<2;h++){

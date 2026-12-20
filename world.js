@@ -1,3 +1,4 @@
+import {frontage} from './fronts.js';
 import {seasonal} from './seasonal.js';
 import {climate,air,weatherRig,snowTrail} from './atmosphere.js';
 import {cabin} from './cabin.js';
@@ -126,13 +127,38 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  sphereTest.center.set(x,y,z);sphereTest.radius=r;
  return bounds.intersectsSphere(sphereTest)
  };
- const drawTraffic=atlas&&streets({onScreen,doors,scene,ground,mirror,atlas,settings,box,ball,shape,flush,cylinder,renderer,cam});
+ // Coarse occlusion for small street actors. Only reject a sphere if an
+ // entire projected section fits behind a solid exterior wall.
+ const facades=[];
+ if(atlas)for(const s of atlas.sectors)if([0,1,3].includes(s.place)){
+ for(let i=0;i<s.w*s.h;i++)if(s.data[i]==='H'&&s.data[i-1]!=='H'&&s.data[i-s.w]!=='H'){
+ facades.push({x:(s.x+i%s.w)*3+4.5,z:(s.y+Math.floor(i/s.w))*3+3})
+ }
+ }
+ const masks=[];
+ const streetVisible=(x,y,z,r)=>{
+ if(!onScreen(x,y,z,r))return false;
+ if(!cam.userData.light||r>3)return true;
+ const a=cam.position;
+ for(const b of masks){
+ const u=((b.x-a.x)*(x-a.x)+(b.z-a.z)*(z-a.z))/((x-a.x)**2+(z-a.z)**2||1);
+ if(u<=0||u>=.88||a.y+(y+r-a.y)*u>5.9)continue;
+ if(Math.abs(a.x+u*(x-a.x)-b.x)+r*u<4.32&&Math.abs(a.z+u*(z-a.z)-b.z)+r*u<2.87)return false
+ }
+ return true
+ };
+ const drawTraffic=atlas&&streets({onScreen:streetVisible,doors,scene,ground,mirror,atlas,settings,box,ball,shape,flush,cylinder,renderer,cam});
  const drawPlace=atlas?drawAtlas:themed?makePlace({scene,cam,layout,W,H,settings,box,ball,shape,flush,cylinder,cone,orb,lit,ground,sun,renderer,rim}):null;
  let current=null;
  function drawAtlas(pos,match,clock,room,railway,player,all,effects,visible){
  cam.updateMatrixWorld();
  bounds.setFromProjectionMatrix(projector.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
  const under=current.place===9;
+ masks.length=0;
+ if(cam.userData.light&&!under)for(const b of facades){
+ const d=(b.x-cam.position.x)**2+(b.z-cam.position.z)**2;
+ if(d>81&&d<1296&&(b.x-pos.x)**2+(b.z-pos.z)**2>100)masks.push(b)
+ }
  drawTraffic(pos,match,under,all.filter(visible),effects,player);
  for(const [s,v] of cache)v.group.visible=false;
  for(const s of atlas.sectors){
@@ -262,6 +288,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const ink=sign.getContext('2d');ink.fillStyle='#152944';ink.fillRect(0,0,256,76);ink.strokeStyle='#69d4ff';ink.lineWidth=6;ink.strokeRect(4,4,248,68);ink.font='900 52px Arial';ink.textAlign='center';ink.fillStyle='#fff';ink.fillText('ШТАБ',128,57);
  const signMap=new T.CanvasTexture(sign);signMap.colorSpace=T.SRGBColorSpace;
  const banner=new T.Sprite(new T.SpriteMaterial({map:signMap,depthWrite:false}));banner.scale.set(themed?1.42:2.65,themed?.42:.79,1);banner.position.set(cx,2.85,cz-1.17);scene.add(banner);
+ const rideMesh=frontage('street');
  function runner(i){
  const root=new T.Group();scene.add(root);
  const actor=citizen(root);
@@ -493,6 +520,9 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  box(0,.72,0,1.3,1.4,1.3,'#916045');for(let j of [.12,1.31])box(0,j,0,1.42,.15,1.42,'#cf935d');
  r.crate=flush(r.root);r.rides=[null];
  for(let j=1;j<=3;j++){
+ if(j<3){
+ const ride=rideMesh(j===1?'cycle65':'kick65');r.root.add(ride);r.rides.push(ride);continue
+ }
  const rad=[0,.34,.19,.095][j];
  for(let s of [-1,1])shape(cylinder,0,rad,.53*s,rad,.13,rad,'#1b2039',0,0,1.57);
  box(0,.16,0,.43,.105,1.45,j===3?'#76e8ce':'#ffac44');
@@ -558,7 +588,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  dust.setAttribute('position',new T.Float32BufferAttribute(dots,3));
  const motes=new T.Points(dust,new T.PointsMaterial({color:'#ffed9a',size:.065,transparent:true,opacity:.83,depthWrite:false}));scene.add(motes);
  const reduce=matchMedia('(prefers-reduced-motion: reduce)');
- let bank=0,pull=0,driveSpeed=0;
+ let bank=0,pull=0,driveSpeed=0,heave=0,rate65=0;
  const ray=new T.Ray(),hit=new T.Vector3(),focus=new T.Vector3();let prevId=-1,ratio=0,pitch=.53,zoom=1;
  let quality=touch?.86:1,slowFrames=0,fastFrames=0,wasMenu;
  let displayCar,displayId;
@@ -584,7 +614,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const state=climate(round,rules,+options.seasonView||0);
  cam.userData.lamps=state.lamps;
  cam.userData.film=state.film;
- const eye=active&&!cinema&&!photo&&+options.lens===2;
+ const eye=active&&!player.commute&&!cinema&&!photo&&+options.lens===2;
  cam.userData.cabin=eye&&!!player.auto;
  if(photo){clock=options.still;yaw=options.angle;tilt=options.tilt;wide=false}
  const preset=options.quality,eco=preset==='eco',ultra=preset==='ultra';
@@ -636,6 +666,14 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  bank=T.MathUtils.damp(bank,leanTarget,6,dt);
  pull=T.MathUtils.damp(pull,cDrive?.braking?-.29:rush*.38,8,dt)
  }
+ if(dynamic&&(cDrive||player.ride||player.commute)){
+ const road=atlas?.surface(player.x/16,player.y/16)||0;
+ const target=road*.57+(cDrive?.braking?-.083:0);
+ const count=Math.max(1,Math.ceil(dt*90)),h=dt/count;
+ for(let j=0;j<count;j++){
+ rate65+=h*(152*(target-heave)-17*rate65);heave+=h*rate65
+ }
+ }else heave=rate65=0;
  cam.userData.speed=options.blurView==='off'?0:driveSpeed;
 
  cam.userData.storm=rules.weather===1||round.event==='Ливень';
@@ -657,9 +695,21 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  q.visible=!(menu&&p.id!==0);
  if(!q.visible){r.cast.visible=false;continue}
 
- const snap=p.trip||p.lift||Math.hypot(x-q.position.x,z-q.position.z)>3||!active;
+ const snap=p.trip||p.lift||p.commute||Math.hypot(x-q.position.x,z-q.position.z)>3||!active;
  if(!p.auto&&!r.car&&!r.transfer)travel(r,p,x,z,dt,snap,hero,clock);
  q.position.y=level(p)+(p.trip?.52:0)+(p.roof?6.02-Math.abs(p.y/16-objects[p.inside].hy/16)*.54:p.jump&&p.vault?.93*Math.sin(p.jump/.39*Math.PI):p.jump?1.5*Math.sin(p.jump/.55*Math.PI):0);
+ const climb=p.climbing||p.leap||p.drop65;
+ if(climb){
+ const u=T.MathUtils.clamp((round.transit-climb.start)/(p.climbing?1.62:p.leap?.85:.88),0,1);
+ const f=p.climbing?T.MathUtils.smoothstep(u,.74,1):u;
+ q.position.x=T.MathUtils.lerp(climb.x/16,x,f);q.position.z=T.MathUtils.lerp(climb.y/16,z,f);
+ q.position.y=level(p)+(p.climbing?6.02*Math.min(1,u*1.3):p.leap?6.02+1.89*4*u*(1-u):6.02*(1-u*u));
+ q.rotation.y=Math.atan2(x-climb.x/16,z-climb.y/16);
+ r.climbPhase=u;
+ r.rollPhase=p.drop65?T.MathUtils.clamp((round.transit-climb.start-.88)/.42,0,1):0;
+ r.cast.visible=false
+ }else r.rollPhase=0;
+ q.rotation.z=p.ride?p.lean65||0:0;
  r.dye.set(p.camo?'#468c67':p.r?'#ea3120':'#1266f7');
  r.hat.color.copy(r.dye).multiplyScalar(.56);const style=p.gear?.style||0;
  if(style){r.hat.color.set(['','#232437','#4dd5ad','#cc346b','#ffc346','#66edff'][style]);r.dye.lerp(r.hat.color,.22)}
@@ -673,7 +723,10 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  r.crate.visible=!!p.prop;r.rides.forEach((m,i)=>{if(m)m.visible=i===p.ride&&!p.prop});
  for(const m of r.body)if(m!==r.label)m.visible=!p.prop;
  if(p.prop&&p.r!==player.r)r.label.visible=false;
- if(p.ride)q.position.y+=.08;
+ if(p.ride){
+ q.position.y+=p.ride===1?.068:.11;
+ if(Number.isFinite(p.heading65)&&p.spinSpeed>.05)q.rotation.y=p.heading65
+ }
  if(p.ride===1)for(const a of r.limbs)a.leg.rotation.x=-.77+.32*Math.sin(clock*9+a.s*1.6);
 
  r.light.visible=active&&p.flash>0;
@@ -722,6 +775,9 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  r.leftStep=step;r.rightStep=step*.24
  }
  }
+ if(p.commute){
+ q.position.set(p.x/16,0,p.y/16);q.visible=r.cast.visible=false
+ }
  if(q.visible)animateCitizen(r,p,clock,active&&p!==player&&Math.hypot(x-player.x/16,z-player.y/16)>(touch?7:11),!!movingSeat);
  r.wasSeated=!!p.auto;
  r.justMoved=!!movingSeat;
@@ -735,15 +791,15 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  yaw+=Math.atan2(Math.sin(a),Math.cos(a))*blend
  }
  if(player.id!==prevId||focus.distanceTo(pos)>5)focus.copy(pos);
- if(player.auto||player.trip||player.lift)focus.copy(pos);else focus.lerp(pos,1-Math.exp(-dt*12));prevId=player.id;
- zoom+=((player.auto?1.56:wide?1.75:1)*(1-blend)+.68*blend-zoom)*(1-Math.exp(-7*dt));pitch+=((player.auto?.51:themed?Math.max(.14,tilt-.13):tilt)*(1-blend)+.19*blend-pitch)*k;
+ if(player.auto||player.trip||player.lift||player.commute)focus.copy(pos);else focus.lerp(pos,1-Math.exp(-dt*12));prevId=player.id;
+ zoom+=((player.commute?1.76:player.auto?1.56:wide?1.75:1)*(1-blend)+.68*blend-zoom)*(1-Math.exp(-7*dt));pitch+=((player.auto?.51:themed?Math.max(.14,tilt-.13):tilt)*(1-blend)+.19*blend-pitch)*k;
  const distance=cinema?5.4:photo?(player.auto?9:5.2):6.85*zoom+(time>round.total-1.4?(time-round.total+1.4)*3:0);
  if(photo)pitch=tilt;
  if(cinema)pitch=.19;
  const impulse=Math.max(0,1-(round.transit-Math.max(cDrive?.hit??-1,cDrive?.bump??-1))/.32);
  const shake=dynamic&&cDrive?impulse*.068*Math.sin(61*round.transit):0;
  const back=Math.cos(pitch)*distance+pull;
- cam.position.set(focus.x+Math.sin(yaw)*back+Math.cos(yaw)*(.73+lean*1.65),focus.y+1.55+Math.sin(pitch)*distance+shake+(dynamic&&cDrive&&atlas?atlas.surface(cDrive.x,cDrive.z)*.44:0)-(dynamic&&player.fall?.22*Math.sin(player.fall*4):0),focus.z+Math.cos(yaw)*back-Math.sin(yaw)*(.73+lean*1.65));
+ cam.position.set(focus.x+Math.sin(yaw)*back+Math.cos(yaw)*(.73+lean*1.65),focus.y+1.55+Math.sin(pitch)*distance+shake+heave-(dynamic&&player.fall?.22*Math.sin(player.fall*4):0),focus.z+Math.cos(yaw)*back-Math.sin(yaw)*(.73+lean*1.65));
  if(dynamic){
  cam.lookAt(focus.x-Math.sin(yaw)*(2.4+pull)+Math.cos(yaw)*bank*.81,focus.y+1.14,focus.z-Math.cos(yaw)*(2.4+pull)-Math.sin(yaw)*bank*.81);
  cam.rotateZ(-bank*.032+shake*.08)

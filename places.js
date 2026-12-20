@@ -770,6 +770,7 @@ function outdoor(v){
  }
 
 
+ if(settings.sector?.fountain===n)continue;
  if(t==='.'||t==='H'&&(layout[n-1]==='H'||layout[n-W]==='H'))continue;
  const house=t==='H',u=x*3+(house?4.5:1.5),v=y*3+(house?3:1.5);
  if((u-pos.x)**2+(v-pos.z)**2>(cam.light&&!house?1296:2600))continue;
@@ -834,7 +835,7 @@ function outdoor(v){
  }
  }
  if(pools&&pools.count){pools.instanceMatrix.needsUpdate=true;pools.instanceColor.needsUpdate=true}
- for(const group of templates.values())for(const {mesh} of group)mesh.instanceMatrix.needsUpdate=true;
+ for(const group of templates.values())for(const {mesh} of group)if(mesh.count)mesh.instanceMatrix.needsUpdate=true;
  if(main&&(Math.abs(lastX-ax)+Math.abs(lastZ-az)>=3||!scene.wasMain)){
  lastX=ax;lastZ=az;sun.position.set(pos.x+scene.position.x-32,37,pos.z+scene.position.z-47);sun.target.position.set(pos.x+scene.position.x,0,pos.z+scene.position.z);renderer.shadowMap.needsUpdate=true
  }

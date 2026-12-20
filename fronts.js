@@ -121,13 +121,43 @@ function atlas(){
  sheet=new T.CanvasTexture(canvas);sheet.colorSpace=T.SRGBColorSpace;sheet.flipY=false;sheet.anisotropy=4;return sheet
 }
 
+let streetArt;
+function graphics65(){
+ if(streetArt)return streetArt;
+ const c=document.createElement('canvas');c.width=512;c.height=256;
+ const g=c.getContext('2d');
+ g.fillStyle='#132127';g.fillRect(0,0,512,64);
+ g.font='bold 46px Arial';g.fillStyle='#ffce64';g.fillText('11   ГОРОДСКАЯ',24,50,458);
+ for(let i=0;i<8;i++){
+ const x=i*64;
+ g.fillStyle='#17355b';g.fillRect(x,64,64,64);
+ g.strokeStyle='#d9e5df';g.strokeRect(x+4,68,56,56);
+ g.font='bold 32px Georgia';g.fillStyle='#f5ead2';g.fillText(String(11+i*4),x+13,107)
+ }
+ g.save();g.translate(9,228);g.transform(1,-.09,-.22,1,0,0);
+ g.lineJoin='round';g.font='italic 900 78px Arial';
+ for(const [width,ink] of [[14,'#202836'],[8,'#ffbc65'],[4,'#3d3243']]){
+ g.lineWidth=width;g.strokeStyle=ink;g.strokeText('ВЕТЕР',0,0,220)
+ }
+ g.fillStyle='#65e2d3';g.fillText('ВЕТЕР',0,0,220);g.restore();
+ for(let k=0;k<5;k++){
+ g.save();g.translate(280+k*43,182+(k%2)*27);g.rotate(.15*Math.sin(k*41));
+ g.fillStyle=['#efdebf','#93bab7','#ce6d4f'][k%3];g.fillRect(-25,-45,52,87);
+ g.fillStyle='#273044';g.font='bold 14px Arial';g.fillText(k%2?'КИНО':'КЛУБ',-21,-23);
+ for(let j=0;j<6;j++)g.fillRect(-20,-14+j*7,39-j%3*4,3);
+ g.restore()
+ }
+ streetArt=new T.CanvasTexture(c);streetArt.colorSpace=T.SRGBColorSpace;streetArt.flipY=false;
+ return streetArt
+}
+
 export function frontage(style){
  const district=['court','old','glass'].indexOf(style);
  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.74});
  const power={value:0},hours={value:0};
  mat.userData={power,hours};
  mat.onBeforeCompile=s=>{
- Object.assign(s.uniforms,{hours,power,snowPack:air.snowPack,neighborhood:{value:district},interiors:{value:atlas()},timber:{value:texture('wood_table_001')},masonry:{value:texture(style==='court'?'brick':style==='old'?'painted_plaster_wall':'concrete_wall_004')}});
+ Object.assign(s.uniforms,{hours,power,signs65:{value:graphics65()},snowPack:air.snowPack,neighborhood:{value:district},interiors:{value:atlas()},timber:{value:texture('wood_table_001')},masonry:{value:texture(style==='court'?'brick':style==='old'?'painted_plaster_wall':'concrete_wall_004')}});
  s.vertexShader='attribute vec4 panel;varying vec3 plate,site;varying vec2 unitSeed;\n'+s.vertexShader.replace('#include <begin_vertex>',`
  #include <begin_vertex>
  plate=panel.xyz;site=position;unitSeed=vec2(0.,panel.x>=18.&&panel.x<20.?panel.w:panel.w/251.);
@@ -135,7 +165,7 @@ export function frontage(style){
  vec3 center=instanceMatrix[3].xyz;
  unitSeed.x=fract(dot(center.xz,vec2(.2147,.4121)));
  #endif`);
- s.fragmentShader='uniform float hours,power,neighborhood,snowPack;uniform sampler2D interiors,masonry,timber;varying vec3 plate,site;varying vec2 unitSeed;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+ s.fragmentShader='uniform float hours,power,neighborhood,snowPack;uniform sampler2D interiors,masonry,timber,signs65;varying vec3 plate,site;varying vec2 unitSeed;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
  float type=floor(plate.x+.5);
  vec2 uv=plate.yz;
 
@@ -216,8 +246,33 @@ export function frontage(style){
  vec3 worldN=inverseTransformDirection(normalize(vNormal),viewMatrix);
  vec2 masonryUV=vec2(abs(worldN.x)>.6?site.z:site.x,-site.y);
  vec3 detail=texture2D(masonry,masonryUV*vec2(.32,.29)).rgb;
- outgoingLight*=mix(vec3(.49),vec3(1.59),detail)*(.64+.36*smoothstep(.1,1.18,site.y));
+ float age=fract(unitSeed.x*7.13+.15*neighborhood);
+ float drip=smoothstep(.38,.72,detail.r+age*.2)*exp(-abs(site.y-3.)*1.12);
+ float grime=exp(-max(site.y-.16,0.)*2.3)*(.31+age*.34)+drip*.21;
+ outgoingLight*=mix(vec3(.49),vec3(1.59),detail)*(1.-grime)*mix(vec3(.94,.96,.98),vec3(1.11,1.04,.94),age);
  }
+ if(type==40.){
+ outgoingLight=texture2D(signs65,vec2(uv.x,.246*(1.-uv.y))).rgb*(1.12+.53*power);
+ }else if(type==41.){
+ outgoingLight=texture2D(signs65,vec2((floor(unitSeed.x*8.)+.02+.96*uv.x)/8.,.255+.238*(1.-uv.y))).rgb*(.79-.52*power);
+ }else if(type==42.){
+ vec4 ink=texture2D(signs65,vec2(.5*(step(.5,unitSeed.x)+uv.x),.507+.486*(1.-uv.y)));
+ if(ink.a<.46)discard;
+ outgoingLight=ink.rgb*(.58-.39*power);
+ }else if(type==39.){
+ vec3 ray=reflect(-normalize(vViewPosition),normalize(vNormal));
+ outgoingLight=vec3(.019,.037,.058)+vec3(.125,.226,.32)*smoothstep(-.14,.67,ray.y)*(.94-.76*power);
+ outgoingLight+=vec3(.24,.151,.072)*power*smoothstep(.54,.76,cos(site.z*5.));
+ float stripe=cos(ray.x*21.+ray.z*7.);
+ float cabin=abs(cos(3.31*site.z+1.21*site.x));
+ float seats=1.-smoothstep(.034,.051,length(vec2(cabin*.16,site.y-1.771)));
+ seats+=step(site.y,1.68)*step(.38,cabin);
+ outgoingLight+=vec3(.048,.057,.063)*(.5+.5*power)*min(1.,seats);
+ outgoingLight+=vec3(.14,.16,.173)*smoothstep(.981,1.,cos(ray.x*4.+ray.y*5.+site.z*.31))*(1.-power);
+ outgoingLight+=vec3(.066,.091,.13)*smoothstep(.36,.52,ray.y+.25*stripe)*(1.-power);
+ outgoingLight*=.46+.54*smoothstep(.011,.14,abs(site.y-1.305));
+ }
+ if(type>=36.&&type<=38.)outgoingLight=mix(outgoingLight,vec3(.65,.739,.8),snowPack*.72);
  if(snowPack>.02&&type<16.){
  float top=inverseTransformDirection(normalize(vNormal),viewMatrix).y;
  outgoingLight=mix(outgoingLight,vec3(.67,.77,.9)*mix(1.,.19,power),snowPack*smoothstep(.6,.98,top));

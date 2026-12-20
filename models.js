@@ -147,6 +147,11 @@ export function enamel(){
  vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
  vec2 st=equirectUv(ray);st.y=1.-st.y;
  vec3 env=texture2D(streetView,st).rgb;
+ float skyline=floor(st.x*94.);
+ float roofline=.051+.27*fract(sin(skyline*93.42)*872.8);
+ float block=(1.-smoothstep(roofline-.018,roofline+.018,ray.y))*smoothstep(-.12,-.03,ray.y);
+ env*=1.-.31*block;
+ env+=dark*block*vec3(.72,.52,.24)*step(.62,fract(st.x*340.))*step(.65,fract(ray.y*21.));
  env=mix(env,env*vec3(.041,.071,.12)+vec3(.006,.013,.029)*max(ray.y,0.),dark);
  float fres=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
  if(finish>1.5)outgoingLight=reflectedLight.directSpecular+vec3(.008,.016,.025)*(1.-.66*dark)+env*(.31+.47*fres)+smoothstep(.35,.37,vColor.g)*vec3(.17,.29,.31);

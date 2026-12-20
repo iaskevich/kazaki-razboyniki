@@ -74,14 +74,23 @@ export function floorFinish(material,p,upper=false,width=0,height=0){
 // Each clump shares one fan of tapered blades. Only submit nearby clusters.
 export function verge(scene,W,H,grass,hash){
  if(!grass.size)return null;
- const verts=[],tints=[],points=[];
+ const verts=[],tints=[],points=[],compact=matchMedia('(pointer:coarse)').matches;
  for(let j=0;j<32;j++){
- const a=j*2.39996,d=.43*Math.sqrt(hash(j+312)),x=d*Math.sin(a),z=d*Math.cos(a);
+ const angle=j*2.39996,d=.43*Math.sqrt(hash(j+312)),x=d*Math.sin(angle),z=d*Math.cos(angle);
  const h=.064+.153*hash(j+150),dx=.013*Math.sin(j),dz=.013*Math.cos(j);
  const lean=.12+.24*hash(j+453);
- verts.push(x-dx,0,z-dz,x+dx,0,z+dz,x+lean*z,h,z-lean*x);
  const tip=.158+.103*hash(j+545);
+ const a=[x-dx,0,z-dz],b=[x+dx,0,z+dz],end=[x+lean*z,h,z-lean*x];
+ if(compact){
+ verts.push(...a,...b,...end);
  tints.push(.067,.101,.024,.071,.109,.028,tip*.65,tip,tip*.28)
+ }else{
+ const l=[x-.62*dx+.24*lean*z,h*.61,z-.62*dz-.24*lean*x];
+ const r=[x+.62*dx+.24*lean*z,h*.61,z+.62*dz-.24*lean*x];
+ const base=[.054,.082,.024],mid=[.09,.144,.042];
+ verts.push(...a,...b,...l,...l,...b,...r,...l,...r,...end);
+ tints.push(...base,...base,...mid,...mid,...base,...mid,...mid,...mid,tip*.72,tip,tip*.28)
+ }
  }
  const geo=new T.BufferGeometry();
  geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.setAttribute('color',new T.Float32BufferAttribute(tints,3));
@@ -93,7 +102,7 @@ export function verge(scene,W,H,grass,hash){
  s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>',
  '#include <normal_fragment_begin>\nnormal=normalize(viewMatrix[1].xyz);')
  };
- const budget=matchMedia('(pointer:coarse)').matches?800:1700;
+ const budget=compact?800:1500;
  const tufts=new T.InstancedMesh(geo,grassMaterial,budget);
  tufts.count=0;tufts.frustumCulled=false;tufts.receiveShadow=true;scene.add(tufts);
  for(const n of grass){
@@ -103,7 +112,7 @@ export function verge(scene,W,H,grass,hash){
  const k=n*83+j*5;
  const x=u*3+.18+hash(k)*2.64,z=v*3+.18+hash(k+1)*2.64;
  if(x<=0||x>=W*3||z<=0||z>=H*3)continue;
- points.push([x,z,hash(k+2)*6.28,.52+.75*hash(k+3)])
+ points.push([x,z,hash(k+2)*6.28,(.53+.77*hash(k+3))*(.91+.17*Math.sin(x*.83+z*.35))])
  }
  }
  const mat=new T.Matrix4(),scale=new T.Vector3();let lastX=-100,lastZ=-100;

@@ -21,7 +21,8 @@ function paving(material,mirror){
  '#include <worldpos_vertex>\n street=(modelMatrix*vec4(transformed,1.)).xyz;');
  shader.fragmentShader='varying vec3 street;uniform sampler2D grit,roadMap,pavers,reflection;uniform mat4 reflectedVP;uniform float snowPack,windTime,hasMirror,wetness,dusk,storm;\n'+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
  #include <roughnessmap_fragment>
- roughnessFactor=mix(.78,.49-.23*wetness,dusk*.62+wetness*(1.-dusk*.62));
+ float aggregate=texture2D(grit,street.xz*.184).r;
+ roughnessFactor=clamp(mix(.78,.49-.23*wetness,dusk*.62+wetness*(1.-dusk*.62))+.21*(aggregate-.5),.17,.97);
  `).replace('#include <opaque_fragment>',`
  vec2 blocks=abs(mod(street.xz-9.+vec2(61.5,43.5),vec2(123.,87.))-vec2(61.5,43.5));
  float edge=min(blocks.x,blocks.y);
@@ -40,6 +41,10 @@ function paving(material,mirror){
  vec3 stripe=mix(vec3(.61),vec3(1.),scuffed)*(.68+asphalt.r);
  outgoingLight*=mix(paving*paving*2.22,mix(tar*7.9,stripe,paint),road);
  outgoingLight*=(1.+grain*.26+wear*.25)*(1.-.39*gutter);
+ float cloud=texture2D(grit,street.xz*.00013+windTime*vec2(.00034,-.00017)).r;
+ outgoingLight*=1.-.22*smoothstep(.43,.76,cloud)*(1.-dusk);
+ float joint=min(abs(fract(street.x*.77)-.5),abs(fract(street.z*.77)-.5));
+ outgoingLight*=1.-.19*(1.-road)*(1.-smoothstep(.001,.016,joint));
  // Keep hard reflections off paint stripes and give wet tarmac a softer shoulder.
  float intensity=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
  outgoingLight*=1./(1.+.59*max(intensity-.38,0.));

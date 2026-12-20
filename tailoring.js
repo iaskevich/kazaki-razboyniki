@@ -25,7 +25,8 @@ export function updateMotion(r,p,t,far,seated,run){
  f[3]+=((scared?-.32:joy?.14:run*.26)-f[3])*k;
  const rate=1/Math.max(.004,dt),vx=(x-s.x)*rate,vz=(z-s.z)*rate,vy=(y-s.y)*rate;
  const c=Math.cos(yaw),a=Math.sin(yaw),spin=clamp(Math.atan2(Math.sin(yaw-s.yaw),Math.cos(yaw-s.yaw))*rate,-5,5);
- const gust=.58*Math.sin(t*2.2+x*.16)+.38*Math.sin(4*t+z*.2);
+ const wave=x*.32+z*.19-t*(globalThis.visuals?.raining?2.32:1.62);
+ const gust=(.58+.42*Math.sin(.36*wave))*(.39+Math.sin(wave+.9)+.41*Math.sin(wave*1.67-t));
  const dx=gust-.46*vx-clamp((vx-s.vx)*rate*.064,-3,3);
  const dz=.36-.46*vz-clamp((vz-s.vz)*rate*.064,-3,3);
  const lift=clamp(-vy*.55-(vy-s.vy)*rate*.04,-2,2);
