@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {residentMesh,hairAtlas} from './residents.js';
 import {strideSample} from './sprint.js';
+import {updateMotion,deformation} from './tailoring.js';
 import source from './cast-data.js';
 
 const decode=(s,Type=Uint8Array)=>new Type(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer);
@@ -27,22 +28,13 @@ export function citizen(root){
  const limbs=[-1,1].map(s=>({s,leg:new T.Group(),boot:new T.Group(),foot:new T.Group(),arm:new T.Group(),hand:new T.Group()}));
  const cloth=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.76,alphaTest:.21});
  const expression=new T.Vector4(),skinTone=new T.Color(),tint=new T.Color(),shoe=new T.Color(),dye=new T.Color(),amount={value:0},hair={value:0};
+ const folds=new Float32Array(24),face=new Float32Array(4);
  cloth.onBeforeCompile=shader=>{
- Object.assign(shader.uniforms,{expression:{value:expression},skinTone:{value:skinTone},tint:{value:tint},cuts:{value:hairAtlas()},shoe:{value:shoe},dye:{value:dye},amount,hair});
- shader.vertexShader='uniform vec4 expression;attribute float fabric;varying float region;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+ Object.assign(shader.uniforms,{folds:{value:folds},face:{value:face},expression:{value:expression},skinTone:{value:skinTone},tint:{value:tint},cuts:{value:hairAtlas()},shoe:{value:shoe},dye:{value:dye},amount,hair});
+ shader.vertexShader='uniform vec3 folds[8];uniform vec4 face;uniform vec4 expression;attribute float fabric;varying float region;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
  #include <begin_vertex>
  region=fabric;
- float below=expression.x-position.y;
- if(fabric==3.||fabric==5.){
- transformed.x+=expression.z*smoothstep(.08,.39,below);
- }else if(below<.235&&position.z>.095){
- vec2 eye=vec2(abs(position.x)-.033,below-.112);
- float lid=(1.-smoothstep(.012,.024,abs(eye.x)))*(1.-smoothstep(.009,.02,abs(eye.y)));
- transformed.y+=eye.y*expression.y*lid*.94;
- transformed.y+=expression.w*.004*(1.-smoothstep(.003,.018,length(vec2(abs(position.x)-.024,below-.177))));
- }else if(fabric==2.){
- transformed.z+=.002*expression.w*smoothstep(.6,1.3,position.y);
- }
+ ${deformation}
  `);
  shader.fragmentShader='varying float region;uniform sampler2D cuts;uniform vec3 shoe,dye,tint,skinTone;uniform float amount,hair;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
  #include <map_fragment>
@@ -59,7 +51,7 @@ export function citizen(root){
  if(region>1.5 && region<2.5)diffuseColor.rgb=mix(diffuseColor.rgb,dye*(.34+1.65*dot(diffuseColor.rgb,vec3(.333))),amount);
  `)
  };
- return {root,torso,head,bandSocket,limbs,cloth,expression,skinTone,tint,shoe,dye,amount,hairMask:hair,phase:0,walking:0}
+ return {root,torso,head,bandSocket,limbs,cloth,folds,face,expression,skinTone,tint,shoe,dye,amount,hairMask:hair,phase:0,walking:0}
 }
 function bind(r,id){
  if(r.model){r.model.skeleton.dispose();r.model.removeFromParent()}
@@ -106,8 +98,9 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  globalQ[i].copy(q);if(i)globalQ[i].premultiply(globalQ[spec.parent])
  }
  const sprint=run>.01&&!p.jump&&!p.slide&&!p.ride&&!seat?strideSample(phase):null;
+ updateMotion(r,p,clock,far,seat,run);
  const blink=Math.max(0,1-Math.abs(((clock+p.id*.937)%3.93)-1.7)*11);
- r.expression.set([1.81,1.71,1.88][id],blink,.026*turn+.022*moving*Math.sin(phase-.6),p.dance||r.chat?1:breath*.35);
+ r.expression.set([1.81,1.71,1.88][id],far?-1:blink,.026*turn+.022*moving*Math.sin(phase-.6),breath*.35);
  const v=data.move,root=bones[0].position;
  for(let j=0;j<3;j++)root.setComponent(j,v[j]+moving*(v[3*a+j]*(1-f)+v[3*b+j]*f-v[j]));
  root.y+=.004*breath;

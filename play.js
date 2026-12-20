@@ -1817,7 +1817,9 @@ function liveUI(){
  $('mini').hidden=!playing;$('state').hidden=!playing;
  $('curtain').hidden=!on||!round.wait||red;
  if(!$('curtain').hidden)$('curtain').textContent='Дай друзьям спрятаться · '+Math.ceil(round.wait)+' с';
- $('ambience').hidden=!on;$('ambience').textContent=on?modes[rules.kind][0]+' · '+(round.black?'Нет света '+Math.ceil(round.black)+' с':dark()?'Ночь':'Закат'):'';
+ const minutes=Math.floor((360+round.transit*1440/110)%1440);
+ const cityTime=String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
+ $('ambience').hidden=!on;$('ambience').textContent=on?modes[rules.kind][0]+' · '+(round.black?'Нет света '+Math.ceil(round.black)+' с':atlas?cityTime:dark()?'Ночь':'Закат'):'';
  $('radio').hidden=!net;$('comms').hidden=$('compass').hidden=!on;
  $('ticker').hidden=!on;if(!on)$('calls').hidden=true;
  $('stops').hidden=!on||!player?.trip;

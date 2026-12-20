@@ -1,3 +1,4 @@
+import {plan,stopPlan,sample,DAY} from './schedule.js';
 import {kit} from './interior.js';
 import {residents} from './residents.js';
 import {citizen,animateCitizen} from './cast.js';
@@ -283,9 +284,17 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  const person=available.splice(Math.floor(n/outfits.length),1)[0];
  return person+residents.length*(n%outfits.length)
  }
- for(let j=0;j<9;j++)pedestrians.push({axis,refuge:lane+dir*8.26,side:lane+dir*(5.85+1.92*rand()),origin:origin+9,length:span-18,phase:rand()*span*2,speed:1.28+rand()*.7,model:nextLook(),size:.97+rand()*.06})
+ const sector=atlas.sectors.slice(0,9).find(s=>(axis?s.y:s.x)*3===origin+9&&
+ (axis?s.x:s.y)*3+(dir<0?(axis?s.w:s.h)*3:0)===lane+dir*9);
+ for(let j=0;j<9;j++)pedestrians.push({sector,axis,refuge:lane+dir*8.26,side:lane+dir*(5.85+1.92*rand()),origin:origin+9,length:span-18,phase:rand()*span*2,speed:1.62+rand()*.56,model:nextLook(),size:.97+rand()*.06})
  }
  }}
+ pedestrians.forEach((p,i)=>plan(p,i%9));
+ for(const {x,z} of stops){
+ const n=mod(Math.floor(x*11+z),combinations);
+ const block=pedestrians.find(p=>!p.axis&&p.length===105&&Math.abs(p.refuge-z)<.5&&p.origin<x&&p.origin+p.length>x);
+ [0,31,7,14].forEach((offset,j)=>pedestrians.push(stopPlan(x,z,mod(n+offset,combinations),j,block)))
+ }
  let refresh=-1;
  const near=(x,z,pos,r=57)=>(x-pos.x)**2+(z-pos.z)**2<r*r;
  function pedestrian(x,z,yaw,i,s,r,time){
@@ -300,6 +309,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  actor.root.visible=true;actor.root.position.set(x,0,z);
  actor.root.rotation.y=yaw;actor.root.scale.set(size,size,size);
  actor.dye.copy(outfit.coat);actor.shoe.copy(outfit.shoe);
+ actor.identity=r;actor.alert=r.until>time;
  actor.sitting=!!r.sitting;actor.chat=!!r.chat;actor.phone=!!r.phone;
  actor.phase=r.pace;actor.walking=r.walking;actor.run=r.run;actor.turn=r.turn;
  const far=cam.position.distanceToSquared(actor.root.position)>36;
@@ -342,7 +352,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  for(const dir of [-1,1]){
  const front=n+1+(dir>0?2:-1)*s.w;
  if(s.data[front]!=='.'||s.data[front+dir*s.w]!=='.')continue;
- errands.push({x:(s.x+n%s.w+1.5)*3,z:(s.y+Math.floor(n/s.w)+1)*3,dir,seed:n});
+ errands.push({x:(s.x+n%s.w+1.5)*3,z:(s.y+Math.floor(n/s.w)+1)*3,dir,seed:n,turn:0,run:0});
  break
  }
  }
@@ -382,7 +392,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  r.b=advance(r.b,panic&&!cross?side:b,dt*3.4);
  const du=r.u-before,db=r.b-prev,walk=Math.hypot(du,db);
  if(walk>.0001)r.angle=Math.atan2(axis?db:du,axis?du:db);
- else if(!panic&&motion)r.angle=yaw;
+ else if(!panic&&(motion||!cross))r.angle=yaw;
  const da=r.angle-(r.facing??r.angle);
  r.facing=(r.facing??r.angle)+Math.atan2(Math.sin(da),Math.cos(da))*(1-Math.exp(-13*dt));
  r.pace+=walk*(panic?2.22:4.2);
@@ -399,8 +409,12 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  r.walking=(r.walking??motion)*(1-blend)+(walk>.0001?1:0)*blend;
  r.run=(r.run||0)*(1-blend)+(panic?1:wet?.23:0)*blend;
  r.turn=Math.sin(da)*.65;
- r.pet=!cross&&i%11===3;
- r.phone=!wet&&!panic&&!r.pet&&i%7===2;
+ const task=id.activity,arrived=!panic&&Math.hypot(r.u-u,r.b-b)<.19;
+ r.pet=id.role==='dog';
+ r.sitting=arrived&&(task==='sit'||task==='read');
+ r.chat=arrived&&task==='chat';
+ r.courier=task==='deliver';
+ r.phone=!panic&&(task==='read'||task==='phone'||task==='pickup'||(cross&&!wet&&i%7===2));
  pedestrian(a,d,r.facing,i,s,r,time);
  if(!window.visuals?.photo&&r.warn>time)stamp('alert',a,.08*Math.sin(time*13),d,0,s)
  }
@@ -629,31 +643,23 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  }
  }}
  for(const p of pedestrians){
- const u=mod(p.phase+time*p.speed,p.length*2),dir=u<p.length?1:-1;
- const d=p.origin+Math.min(u,p.length*2-u),x=p.axis?p.side:d,z=p.axis?d:p.side;
- if(near(x,z,pos,cam.userData.light?30:38))
- react(p,x,z,p.axis?(dir>0?0:pi):dir*pi/2,p.model,p.size,(time*p.speed+p.phase)*4,1,p.axis,p.origin,p.origin+p.length,p.refuge,false,time,hazards)
+ const radius=cam.userData.light?30:38;
+ const along=p.axis?pos.z:pos.x,across=p.axis?pos.x:pos.z;
+ if(Math.abs(across-p.side)>radius+12||along<p.origin-radius||along>p.origin+p.length+radius||!sample(p,time))continue;
+ const x=p.axis?p.b:p.u,z=p.axis?p.u:p.b;
+ if(near(x,z,pos,radius))
+ react(p,x,z,p.angle,p.model,p.size,(time*p.speed+(p.phase||0))*4,p.moving?1:0,p.axis,p.origin,p.origin+p.length,p.refuge,false,time,hazards)
  }
- for(const {x,z,dir,seed} of errands){
+ for(const resident of errands){
+ const {x,z,dir,seed}=resident;
  if(!near(x,z,pos,cam.userData.light?17:28))continue;
- const t=mod(time+seed,20),out=t<4;
- if(t>8)continue;
- const walk=out?t:8-t;
  const courier=seed%2===0;
- pedestrian(x,z+dir*(2.41+1.32*walk),out===(dir>0)?0:pi,courier?3+12*(seed%8):seed%combinations,1,
- {pace:t*5.1,walking:1,turn:0,run:0,courier:out&&courier},time)
- }
- // Seated passengers and a conversation by the stop.
- for(const {x,z} of stops){
- if(!near(x,z,pos,cam.userData.light?19:32))continue;
- const n=mod(Math.floor(x*11+z),combinations);
- const idle={pace:0,walking:0,run:0,turn:0};
- pedestrian(x+.73,z-.37,pi,n,1,{...idle,sitting:true,phone:true},time);
- pedestrian(x-1.1,z-.39,pi,mod(n+31,combinations),1,{...idle,sitting:true},time);
- if(near(x,z,pos,16)){
- pedestrian(x+2.95,z-.55,1.28,mod(n+7,combinations),1,{...idle,chat:true},time);
- pedestrian(x+4.19,z-.4,-1.79,mod(n+14,combinations),1,{...idle,chat:true},time)
- }
+ const t=mod(time-seed%25-(courier?6:32),DAY);
+ if(t>12)continue;
+ const out=t<6,walk=Math.min(t,12-t,4);
+ resident.pace=(out?walk:8-walk)*5.1;resident.walking=walk<4?1:0;
+ resident.courier=out&&courier;resident.phone=!resident.walking&&!courier;
+ pedestrian(x,z+dir*(2.91+1.31*walk),out===(dir>0)?0:pi,courier?3+12*(seed%8):seed%combinations,1,resident,time)
  }
  lights.end();
  for(const [id,d] of damaged)if(!d.group.visible)discard(id,d);
