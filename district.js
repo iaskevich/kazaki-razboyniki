@@ -58,8 +58,13 @@ window.coaching=()=>{
  const limit=[2,1,250,400][job];
  tip=job===3&&seats.length<2?'Нужен товарищ в сети':v>=limit?'Доиграй матч · +35 монет':life.mission[job]+' · '+v+'/'+limit
  }
- const key=name+tip;
+
  coach.hidden=mutedCoach||!!overview||document.querySelector('dialog[open]')!==null;
+ if(useGuide&&matchMedia('(pointer:coarse)').matches&&p.auto&&!p.caught)tip=driving?'Веди пальцем слева. Для выхода остановись и нажми «Выйти».':'Попроси остановку и нажми «Выйти».';
+ if(useGuide&&matchMedia('(pointer:coarse)').matches&&!p.auto&&!p.caught){
+ tip=({0:'Проведи пальцем слева, чтобы пройти 3 м. Справа поворачивай камеру.',1:'Двигайся и удерживай «Бег».',2:'Нажми кнопку со звездой, чтобы применить способность.',3:p.r?'Включи тихий шаг в тени и замри или выполни цель.':role,6:'Подойди к машине, нажми «За руль» и проедь 10 м.'})[i]||tip
+ }
+ const key=name+tip;
  if(lastTip!==key){$('stepNumber').textContent=name;$('stepTip').textContent=tip;lastTip=key}
 };
 $('skipLesson').onclick=()=>{mutedCoach=true;coach.hidden=true};

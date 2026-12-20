@@ -1,4 +1,5 @@
-import './interior.js';
+import {kit} from './interior.js';
+import {vehicleShape,enamel} from './models.js';
 import {travel,transfer} from './motion.js';
 import {roadMirror} from './night.js';
 import {walker} from './models.js';
@@ -540,6 +541,24 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const motes=new T.Points(dust,new T.PointsMaterial({color:'#ffed9a',size:.065,transparent:true,opacity:.83,depthWrite:false}));scene.add(motes);
  const ray=new T.Ray(),hit=new T.Vector3(),focus=new T.Vector3();let prevId=-1,ratio=0,pitch=.53,zoom=1;
  let quality=1,slowFrames=0,fastFrames=0,wasMenu;
+ let displayCar,displayId;
+ function showroom(gear,x){
+ const model=Math.max(0,gear?.model??0),paint=gear?.model>=0?gear.paint:null;
+ const id=[model,paint,gear?.kit].join('/');
+ if(displayId!==id){
+ if(displayCar){
+ scene.remove(displayCar);
+ displayCar.traverse(o=>{o.geometry?.dispose();o.material?.dispose()})
+ }
+ displayId=id;
+ displayCar=new T.Mesh(vehicleShape(model,paint||['#df4120','#ffbd23','#3494ac','#ffffff','#41736e','#673e61','#eeeeee'][model]),enamel());
+ displayCar.castShadow=displayCar.receiveShadow=true;
+ if(gear?.kit)kit(displayCar,gear.kit,new T.MeshStandardMaterial({color:gear.kit===2?'#55fff7':'#172839'}),model);
+ displayCar.rotation.y=-.91;
+ scene.add(displayCar)
+ }
+ displayCar.position.set(x,0,cz+5.52)
+ }
  function draw({railway,all,player,marks,clock,dt,yaw,active,visible,seats,wide,inShade,menu,time,tilt,lean=0,round,rules,objects,effects,tints}){
  if(atlas){
  const place=player.deck&&player.y<528?9:atlas.index(player.x/48,player.y/48);
@@ -561,7 +580,10 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  banner.visible=!menu&&!hub&&!player.deck;
  if(menu!==wasMenu){sun.shadow.needsUpdate=true;renderer.shadowMap.needsUpdate=true;wasMenu=menu}
  for(const piece of borders)piece.mesh.visible=!(menu&&piece.side&&!piece.i);
- const portrait=ratio<1.03;
+ const portrait=w<=740&&ratio<1.13;
+ const anchor=cx-1.75+(portrait?-.46:ratio*.51);
+ if(menu)showroom(all[0]?.gear,anchor+(portrait?.69:1.02));
+ if(displayCar)displayCar.visible=menu;
  const fov=menu?(portrait?55:44):player.scope?32:themed?60:53;
  if(cam.fov!==fov){cam.fov=fov;cam.updateProjectionMatrix()}
 
@@ -572,10 +594,9 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
 
  r.cast.visible=true;
  r.cloth.color.set(!menu&&inShade(p)?'#adbffd':'#ffffff');
- const hero=menu&&(p.id===0||p.id===2);
- const offset=portrait?0:Math.min(2.45,ratio*.81);
- const x=hero?cx-1.75+offset+(p.r?.704:-.644):p.x/16,z=hero?cz+7.85+(p.r?.17:-.06):p.y/16;
- q.visible=!(menu&&p.id!==0&&p.id!==2);
+ const hero=menu&&p.id===0;
+ const x=hero?anchor:p.x/16,z=hero?cz+7.85+(p.r?.17:-.06):p.y/16;
+ q.visible=!(menu&&p.id!==0);
  if(!q.visible){r.cast.visible=false;continue}
 
  const snap=p.trip||p.lift||Math.hypot(x-q.position.x,z-q.position.z)>3||!active;
@@ -640,8 +661,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  }else{
  prevId=-1;
  if(menu){
- cam.position.set(cx-1.75+Math.sin(clock*.28)*.08,portrait?1.48:1.18,cz+7.85+(portrait?Math.max(4.2,2.95/ratio):Math.max(4.45,5.95/ratio)));
- cam.lookAt(cx-1.75,portrait?1.25:1.18,cz+7.85);
+ cam.position.set(cx-1.75+Math.sin(clock*.28)*.08,portrait?1.48:1.18,cz+7.85+(portrait?Math.max(3.8,3.12/ratio):Math.max(3.86,5.15/ratio)));
+ cam.lookAt(cx-1.75,portrait?1.23:1.13,cz+7.85);
  }else{
  cam.position.set(cx+4,13,cz+19);cam.lookAt(cx,1,cz)
  }

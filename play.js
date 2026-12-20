@@ -1522,7 +1522,11 @@ function present(win,why,table){
 }
 function updateProfile(){
  window.guideLabel?.();
- $('season').textContent='Сезон · '+career.progress(profile).level;
+ const level=career.progress(profile),task=career.goals(profile).find(o=>!o.done);
+ $('contract').innerHTML='<span>Задание недели　 ↗</span>'+(task?task.name+'　'+task.value+' / '+task.max:'Все задания выполнены')+'<progress value="'+(task?task.value:1)+'" max="'+(task?task.max:1)+'"></progress>';
+ $('season').style.setProperty('--xp',(100-100*level.rest/level.cost)+'%');
+ $('season').title=level.rank+' · До уровня '+(level.level+1)+' ещё '+level.rest+' опыта';
+ $('season').textContent='Ур. '+level.level+'　'+(level.cost-level.rest)+' / '+level.cost+' XP';
  $('who').textContent=profile.name+'　·　'+profile.coins+' 🪙';
  $('nick').value=profile.name;$('wallet').textContent='Уровень '+career.progress(profile).level+' · '+profile.coins+' монет · Победы '+profile.wins+'/'+profile.games;
  $('badges').textContent=profile.medals.join(' · ')||'Первая медаль за победу';
@@ -1637,7 +1641,7 @@ function wrench(g,x,y,r){
 }
 function garageMap(g){
  g.fillStyle='#111d31';g.fillRect(0,0,384,384);
- g.fillStyle='#8ffadd';g.font='900 19px Arial';g.fillText('ГАРАЖИ ГОРОДА',192,25);
+ g.fillStyle='#8ffadd';g.font='900 19px Arial';g.fillText('ВЫБЕРИ ГАРАЖ',192,25);
  for(let i=0;i<4;i++){
  g.fillStyle='#54617a';g.fillRect(18,57+i*87,348,9);g.fillRect(18+i*113,57,9,270)
  }
@@ -1651,7 +1655,7 @@ function garageMap(g){
  g.fillStyle='#ffe066';g.strokeStyle='#10182a';g.lineWidth=2;
  g.beginPath();g.moveTo(0,12);g.lineTo(9,-9);g.lineTo(0,-5);g.lineTo(-9,-9);g.closePath();g.fill();g.stroke();g.restore();
  g.fillStyle='#e9fff5';g.font='bold 14px Arial';g.fillText('Остановись в гараже и нажми 4',192,351);
- g.font='12px Arial';g.fillText('М или нажатие на карту — свернуть',192,371)
+ g.font='12px Arial';g.fillText('Выбери гараж · Здесь — сброс метки',192,371)
 }
 function drawCityPlan(){
  const g=mg;
@@ -1683,7 +1687,7 @@ function drawCityPlan(){
  }
  g.fillStyle='#79f1d4';g.font='bold 14px Arial';
  g.fillText(player.trip?'Выход · '+stationName(player.trip.to):'Вы здесь · '+(underground(player)?'метро / '+stationNear(player).name:atlas.labels[active]),192,353);
- g.font='12px Arial';g.fillStyle='#bfd3ec';g.fillText('М или нажатие на карту — свернуть',192,373)
+ g.font='12px Arial';g.fillStyle='#bfd3ec';g.fillText('Выбери станцию · Здесь — сброс метки',192,373)
 }
 function cityMini(){
  const g=mg,below=underground(player);
@@ -1711,7 +1715,19 @@ function cityMini(){
  }
 }
 let overview=false,wasBelow=false,wasRiding=false;
-mini.onclick=()=>{
+let destination=null;
+mini.onclick=e=>{
+ if(overview&&atlas&&e.detail){
+ const r=mini.getBoundingClientRect(),x=(e.clientX-r.left)*384/r.width,y=(e.clientY-r.top)*384/r.height;
+ if(player.auto){
+ const g=atlas.garages.find(b=>Math.hypot(x-22.5-113*(b.x-9)/123,y-61.5-b.z+9)<23);
+ if(g)destination={x:g.x*16,y:g.z*16,name:'Гараж'};
+ }else{
+ const stop=atlas.stops.find(s=>Math.abs(x-70-122*Math.floor((s.entrance%W)/43))<58&&Math.abs(y-84-100*Math.floor(s.entrance/(31*W)))<46);
+ if(stop)destination={...point(stop.entrance),name:stop.name}
+ }
+ if(y>345)destination=null;
+ }
  if(W>=80){overview=!overview;mini.style.cursor=overview?'zoom-in':'zoom-out'}
 };
 function overlay(ctx,k){
@@ -1772,6 +1788,11 @@ function liveUI(){
  const angle=Math.atan2(g.x-c.x,c.z-g.z)+yaw+(rearView?Math.PI:0);
  guide=garageAt(c)?'Гараж · бесплатный ремонт':'↑↗→↘↓↙←↖'[(Math.round(angle*4/Math.PI)+8)%8]+' Гараж · '+Math.round(d(g))+' м · М'
  }
+ if(destination&&!player.trip&&!underground(player)){
+ const d=dist(destination,player)/16;
+ if(d<4){destination=null;tell('Ты на месте')}
+ else guide='↑↗→↘↓↙←↖'[(Math.round((Math.atan2(destination.x-player.x,player.y-destination.y)+yaw+(rearView?Math.PI:0))*4/Math.PI)+8)%8]+' '+destination.name+' · '+Math.round(d)+' м'
+ }
  if($('compass').textContent!==guide)$('compass').textContent=guide;
  const o=context(player);
  $('actuse').textContent='F · '+(o?(o.type==='door'?['В дом','В избу','В кафе','В здание','В класс','В павильон','В цех','В магазин','В домик','В вагон'][district(player)]:verbs[o.type]):'Действие');$('actuse').disabled=!o||player.interact>0;
@@ -1782,7 +1803,10 @@ function liveUI(){
  $('actuse').textContent='F · Выйти здесь';$('actuse').disabled=!railway(round.transit,player.trip.origin).open
  }
  for(const [i,s] of skills[+red].entries()){
- const b=$('act'+'abcd'[i]),cd=Math.ceil(player.cd?.[i]||0);b.textContent=(i+1)+' · '+s+(cd?' '+cd+'с':'');b.disabled=!!player.trip||!!player.lift||cd>0||player.caught
+ const b=$('act'+'abcd'[i]),cd=Math.ceil(player.cd?.[i]||0);b.textContent=(i+1)+' · '+s+(cd?' '+cd+'с':'');const cooling=!!cd&&!player.auto;
+ b.classList.toggle('cooling',cooling);
+ if(cooling)b.style.setProperty('--ready',100-100*player.cd[i]/[11,14,13,20][i]+'%');
+ b.disabled=!!player.trip||!!player.lift||cd>0||player.caught
  }
  const ping=effects.slice().reverse().find(e=>e.type==='call'&&(e.team==null||e.team===red));
  if(player.auto){
@@ -1797,6 +1821,7 @@ function liveUI(){
  }
  $('ticker').textContent=player.auto?(matchMedia('(pointer: coarse)').matches?'Веди пальцем слева · Газ и руль':'W/S · Газ / назад　A/D · Руль　Shift · Тормоз'):round.reportTime>0?round.report:ping?ping.txt:'';
  if(player.auto){
+ $('state').textContent='Прочность '+player.auto.hp+'% · Мест '+crew(player.auto).length+'/'+capacity;
  const c=player.auto,driver=all[c.driver],names=crew(c).filter(isRider).map(a=>a.name).join(', ');
  if(c.request>round.transit)$('ticker').textContent=isRider(player)?'Водитель получил просьбу остановиться':'Пассажир просит остановиться';
  else if(isRider(player))$('ticker').textContent='За рулём · '+driver.name+'　F · Выйти на остановке';
@@ -1816,19 +1841,50 @@ function liveUI(){
  if(round.transit-c.hit<.8)$('ticker').textContent='Удар · Осталось '+c.hp+'% прочности';
  $('state').style.color=c.hp<35?'#ff8970':c.hp<65?'#ffd162':'#fff2c5'
  }
+ document.body.classList.toggle('chase',!!patrol&&!player.caught);
+ const car=player.auto;
+ $('speedo').hidden=!car;
+ if(car){
+ const speed=Math.round(Math.abs(car.v)*3.6),gear=car.v<-.1?'R':speed?'D':'P';
+ const value=gear+'　'+speed+' км/ч';
+ if($('speedo').textContent!==value)$('speedo').textContent=value;
+ $('speedo').style.setProperty('--speed',Math.min(100,speed)+'%');
+ }
  soundscape()
 }
 function render(dt){
  if(window.playClip?.(dt))return;
  if(window.cityUI)window.cityUI(dt);window.coaching?.();
  document.body.classList.toggle('hero',mode==='menu');
+ if(document.body.dataset.mode!==mode){
  document.body.dataset.mode=mode;
+ document.body.classList.toggle('match',activeGame());
+ if(!activeGame()||mode==='result'){overview=false;destination=null}
+ if(!active()){$('speedo').hidden=true;$('calls').hidden=true}
+ }
+ const pad=$('stick');
+ pad.style.left=pointer?pointer.ox+'px':'';
+ pad.style.top=pointer?pointer.oy+'px':'';
+ pad.firstChild.style.transform=pointer?'translate('+pointer.x*26+'px,'+pointer.y*26+'px)':'';
  const below=!!(atlas&&player&&underground(player));
  if(below&&!wasBelow)yaw=0;
  if(below&&player.trip&&!wasRiding)overview=false;
  wasBelow=below;wasRiding=!!player?.trip;
  if(!player?.auto)rearView=false;
  liveUI();if(mode==='city')window.townHUD?.();else for(const k of 'abcd')$('act'+k).hidden=!!player?.auto&&((k==='d'||k==='a')&&isRider(player));
+ if(active()){
+ document.body.classList.toggle('driving',!!player.auto);
+ document.body.classList.toggle('bandit',!!red);
+ const dash=player.auto?'Тормоз':'Бег';
+ if($('dash').textContent!==dash)$('dash').textContent=dash;
+ for(const group of [$('tools'),$('moves')]){
+ if(group.hidden)continue;
+ for(const b of group.children){
+ const label=b.textContent.replace(/^(?:[A-Z1-4]|Пробел) · /,'');
+ if(b.dataset.label!==label)b.dataset.label=label
+ }
+ }
+ }
  if(active()&&player.auto){
  const delta=player.auto.yaw+Math.PI-yaw;
  yaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*12))
@@ -1841,9 +1897,8 @@ function render(dt){
  mg.save();
  const local=W>=80&&!overview;
  if(local){
- const sx=Math.max(0,Math.min(W*16-mini.width,player.x/3-mini.width/2));
- const sy=Math.max(0,Math.min(H*16-mini.height,player.y/3-mini.height/2));
- mg.translate(-sx,-sy);
+ mg.fillStyle='#111d32';mg.fillRect(0,0,384,384);
+ mg.translate(192,192);mg.rotate(-yaw-(rearView?Math.PI:0));mg.translate(-player.x/3,-player.y/3);
  }else if(W>=80)mg.scale(mini.width/(W*16),mini.height/(H*16));
  mg.drawImage(bg,0,0,W*16,H*16);
  if(W<80){mg.save();mg.globalAlpha=.48;mg.drawImage(shade,0,0,mini.width,mini.height);mg.restore()}
@@ -1854,11 +1909,20 @@ function render(dt){
  }
  if(atlas&&(!player.deck||underground(player)))cityMini();
  overlay(mg,1/3);
- mg.save();mg.translate(player.x/3,player.y/3);mg.rotate(yaw);mg.beginPath();mg.moveTo(0,0);mg.lineTo(-28,-38);mg.lineTo(28,-38);mg.closePath();mg.fillStyle='#fff9c997';mg.fill();mg.restore();
+ mg.save();mg.translate(player.x/3,player.y/3);mg.rotate(yaw+(rearView?Math.PI:0));mg.beginPath();mg.moveTo(0,0);mg.lineTo(-28,-38);mg.lineTo(28,-38);mg.closePath();mg.fillStyle='#fff9c997';mg.fill();mg.restore();
  for(const p of all)if(spot(p)&&p.x>=0&&(!p.prop||p.r===player.r)){
  mg.beginPath();mg.arc(p.x/3,p.y/3,(p===player?6:4)*(local?1.45:Math.max(1,W/23)),0,Math.PI*2);mg.fillStyle=p.r?'#fa3938':'#1950ff';mg.fill();mg.lineWidth=p===player?4:2;mg.strokeStyle=p===player?'#fff541':'#fff';mg.stroke()
  }
+ if(local&&destination&&!underground(player)){
+ const dx=(destination.x-player.x)/3,dy=(destination.y-player.y)/3,k=Math.min(1,158/Math.max(1,Math.hypot(dx,dy)));
+ mg.translate(player.x/3,player.y/3);mg.strokeStyle='#eaff61';mg.lineWidth=5;mg.setLineDash([9,8]);mg.beginPath();mg.moveTo(0,0);mg.lineTo(dx*k,dy*k);mg.stroke();
+ mg.fillStyle='#eaff61';mg.beginPath();mg.arc(dx*k,dy*k,11,0,7);mg.fill()
+ }
  mg.restore();
+ if(local){
+ mg.save();mg.translate(192,192);
+ mg.fillStyle='#edff61';mg.strokeStyle='#0a1629';mg.lineWidth=4;mg.beginPath();mg.moveTo(0,-20);mg.lineTo(14,15);mg.lineTo(0,9);mg.lineTo(-14,15);mg.closePath();mg.fill();mg.stroke();mg.restore()
+ }
 }
 setup(null);initInvite();updateProfile();let last=performance.now();
 function frame(t){
