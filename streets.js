@@ -1,7 +1,7 @@
 import {kit} from './interior.js';
-import {stride} from './motion.js';
+import {citizen,animateCitizen} from './cast.js';
 import {splitDoors} from './doors.js';
-import {prop,sycamore,walker,vehicleShape,enamel,breakWindows} from './models.js';
+import {prop,sycamore,vehicleShape,enamel,breakWindows} from './models.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {streetLighting} from './street-light.js';
 import * as T from 'three';
@@ -136,8 +136,12 @@ export function streets({doors,scene,ground,atlas,settings,box,ball,shape,flush,
  }
  const bevel=new RoundedBoxGeometry(1,1,1,1,.125);
  const smooth=(...args)=>shape(bevel,...args);
- const people=[],coat=['#e2733c','#459b8a','#e7bc42','#a969a5','#6174a3','#dd807b','#448198','#78864d'];
- let count=0;
+ // Pool by skeleton so crossing a block never forces a rig swap.
+ const crowd=Array.from({length:3},()=>({used:0,actors:[]}));
+ const outfits=['#b86e46','#477870','#c59b56','#77455b','#435871','#b25d57','#39616d','#727651'].map((color,i)=>({
+ id:i,noBag:i===0||i===3||i===6,gear:{actor:[0,2,1,0,2,1,0,1][i],style:1},coat:new T.Color(color),
+ shoe:new T.Color([0xf3ede2,0x676269,0x38373d][i%3])
+ }));
  // Furniture, planted verges, crossing lights.
  post(0,2.63,0,.085,5.26,ink);post(0,.42,0,.17,.84,steel);
  box(0,5.25,.66,.12,.13,1.41,ink);box(0,5.16,1.45,.58,.18,1.19,steel);
@@ -209,16 +213,24 @@ export function streets({doors,scene,ground,atlas,settings,box,ball,shape,flush,
  }}
  let refresh=-1;
  const near=(x,z,pos,r=57)=>(x-pos.x)**2+(z-pos.z)**2<r*r;
- function pedestrian(x,z,yaw,i,s,phase,motion){
+ function pedestrian(x,z,yaw,i,s,r,time){
  lights.shadow(x,z,yaw);
-
- let actor=people[count++];
+ const outfit=outfits[i],pool=crowd[outfit.gear.actor];
+ let actor=pool.actors[pool.used++];
  if(!actor){
- actor=walker(new T.Group(),true);root.add(actor.root);people.push(actor)
+ actor=citizen(new T.Group());root.add(actor.root);pool.actors.push(actor)
  }
+ const size=.48+.58*s;
  actor.root.visible=true;actor.root.position.set(x,0,z);
- actor.root.rotation.y=yaw;actor.root.scale.set(s*(.94+.046*(i%4)),s*(.968+.033*(i%3)),s);actor.dye.set(coat[i]);
- stride(actor,phase,Math.min(1,motion),Math.max(0,(motion-1)*2.5),0,Math.sin(phase+i))
+ actor.root.rotation.y=yaw;actor.root.scale.set(size*(.93+.043*(i%4)),size,size);
+ actor.dye.copy(outfit.coat);actor.shoe.copy(outfit.shoe);
+ actor.phase=r.pace;actor.walking=r.walking;actor.run=r.run;actor.turn=r.turn;
+ const far=cam.position.distanceToSquared(actor.root.position)>36;
+ animateCitizen(actor,outfit,time,far);
+ if(!actor.model.frustumCulled){
+ actor.model.boundingSphere=new T.Sphere(new T.Vector3(0,.9,0),1.25);
+ actor.model.frustumCulled=true
+ }
  }
  // Keep each walker on its own pavement or crossing. Remember the retreat
  // target briefly so the walker does not oscillate when the danger passes.
@@ -267,7 +279,11 @@ export function streets({doors,scene,ground,atlas,settings,box,ball,shape,flush,
  const detour=r.b+t*((axis?g.x:g.z)-g.side*1.75-r.b);
  if(axis)a=detour;else d=detour
  }
- pedestrian(a,d,r.facing,i,s,r.pace,walk>.0001?(panic?1.4:1):0);
+ const blend=1-Math.exp(-12*dt);
+ r.walking=(r.walking??motion)*(1-blend)+(walk>.0001?1:0)*blend;
+ r.run=(r.run||0)*(1-blend)+(panic?1:0)*blend;
+ r.turn=Math.sin(da)*.65;
+ pedestrian(a,d,r.facing,i,s,r,time);
  if(r.warn>time)stamp('alert',a,.08*Math.sin(time*13),d,0,s)
  }
  // Sparks expand from the shared contact point, then fall under gravity.
@@ -391,7 +407,11 @@ export function streets({doors,scene,ground,atlas,settings,box,ball,shape,flush,
  const time=match.transit,hazards=[];
  root.visible=!below;
  if(below)return;
- lights.begin(match,pos,player.auto);lacquer.userData.dark.value=match.dark||match.black>0?1:0;count=0;for(const a of people)a.root.visible=false;
+ lights.begin(match,pos,player.auto);lacquer.userData.dark.value=match.dark||match.black>0?1:0;
+ for(const pool of crowd){
+ for(let j=0;j<pool.used;j++)pool.actors[j].root.visible=false;
+ pool.used=0
+ }
  if(time<refresh||time-refresh>(match.dark?.045:.085)){refresh=time;renderer.shadowMap.needsUpdate=true}
  for(const group of templates.values())for(const mesh of group)mesh.count=0;
  for(const d of damaged.values())d.group.visible=false;

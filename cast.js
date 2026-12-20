@@ -30,7 +30,7 @@ export function citizen(root){
  shader.vertexShader='attribute float fabric;varying float region;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nregion=fabric;');
  shader.fragmentShader='varying float region;uniform vec3 shoe,dye;uniform float amount,hair;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
  #include <map_fragment>
- if(region>2.5 && hair>.5)discard;
+ if(region>2.5 && region<3.5 && hair>.5)discard;
  if(region>.5 && region<1.5)diffuseColor.rgb*=shoe;
  if(region>1.5 && region<2.5)diffuseColor.rgb=mix(diffuseColor.rgb,dye*(.34+1.65*dot(diffuseColor.rgb,vec3(.333))),amount);
  `)
@@ -65,11 +65,20 @@ function bind(r,id){
 const tmp=new T.Quaternion(),other=new T.Quaternion(),globalQ=Array.from({length:15},()=>new T.Quaternion());
 const X=new T.Vector3(1,0,0),Y=new T.Vector3(0,1,0),Z=new T.Vector3(0,0,1);
 const rotate=(i,axis,a)=>globalQ[i].premultiply(tmp.setFromAxisAngle(axis,a));
+// Share the same buffers but drop bags and straps for unencumbered pedestrians.
+const plain=new WeakMap();
+function withoutBag(g){
+ if(plain.has(g))return plain.get(g);
+ const copy=new T.BufferGeometry();
+ for(const [key,value] of Object.entries(g.attributes))copy.setAttribute(key,value);
+ copy.setIndex(new T.BufferAttribute(g.index.array.filter(i=>g.attributes.fabric.array[i]!==4),1));
+ plain.set(g,copy);return copy
+}
 export function animateCitizen(r,p,clock,far=false,seat=false){
  const gear=p.gear||{},id=gear.actor===1||gear.actor===2?gear.actor:0;
  if(r.actorId!==id)bind(r,id);
  const {model,bones,data}=r;
- model.visible=!p.prop;model.geometry=far?data.far:data.near;model.castShadow=!far;
+ model.visible=!p.prop;const body=far?data.far:data.near;model.geometry=p.noBag?withoutBag(body):body;model.castShadow=!far;
  r.amount.value=p.camo?.89:gear.style?.72:0;r.hairMask.value=gear.hair?1:0;
  const moving=seat?Math.min(1,r.transfer?.start!=null?Math.max(0,1-r.phase/6):0):r.walking||0;
  const phase=r.phase,run=(r.run||0)*moving,turn=r.turn||0,breath=Math.sin(clock*2.55+p.id);

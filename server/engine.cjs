@@ -133,7 +133,7 @@ const modes={
  virus:['Заражение','Пойманные переходят к ловцам. Продержись до конца, чтобы выжить.']
 };
 const places=['Двор','Деревня','Парк','Мегаполис'],weatherNames=['Ясно','Дождь','Туман','Снег'];
-const skins=['Искра','Ветер','Лис','Север'],tints=['#ffd36a','#72e9da','#fa9ccc','#b498ff','#9cdc52'];
+const skins=['Искра','Ветер','Лис · янтарные очки','Север'],tints=['#ffd36a','#72e9da','#fa9ccc','#b498ff','#9cdc52'];
 const clean=(s,max=16)=>String(s||'').replace(/[<>\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,max);
 const identity=()=>({name:profile.name,look:profile.look,tint:profile.tint,job:+profile.job||0,gear:life.loadout(profile),boost:profile.boost});
 const fit=g=>({actor:[1,2].includes(g?.actor)?g.actor:0,model:[0,1,2,5,6].includes(g?.model)?g.model:-1,paint:/^#[0-9a-f]{6}$/i.test(g?.paint)?g.paint:'',kit:[1,2].includes(g?.kit)?g.kit:0,style:[1,2,3,4,5].includes(g?.style)?g.style:0,...Object.fromEntries(['hair','face','shoes','dance'].map(k=>[k,[1,2,3].includes(g?.[k])?g[k]:0]))});

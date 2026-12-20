@@ -48,7 +48,7 @@ for(const [id,file] of process.argv.slice(2).entries()){
  for(let a=0;a<3;a++){P.push(Math.round(pos[3*j+a]*15000));N.push(Math.round(norm[3*j+a]*127))}
  for(let a=0;a<2;a++)U.push(Math.round(((a?y:x)+3+(size-6)*Math.max(0,Math.min(1,uv?.[2*j+a]??.5)))*65535/1536));
  for(let a=0;a<4;a++){W.push(Math.round(wt[j*4+a]*255));B.push(joint[j*4+a])}
- K.push(/^shoes/.test(n)?1:/^(Red|male|Crimson)/.test(n)?2:/short|pony/.test(n)?3:0)
+ K.push(/^shoes/.test(n)?1:/^(Red|male|Crimson)/.test(n)?2:/short|pony/.test(n)?3:id!==1&&/^(Binding|Ballistic|Reflector)/.test(n)?4:0)
  }
  I.push(map.get(j))
  }

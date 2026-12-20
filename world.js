@@ -493,7 +493,13 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  r.rides.push(flush(r.root))
  }
  box(0,1.845,.072,.207,.048,.034,'#1c2645');r.extras.push(flush(r.torso));
- for(const s of [-1,1])shape(cone,s*.087,2.046,0,.08,.23,.085,'#ed8130',0,0,-s*.27);r.extras.push(flush(r.torso));
+ // Keep wardrobe slot 2 for existing owners.
+ for(const s of [-1,1]){
+ shape(round,s*.043,1.86,.117,.077,.055,.009,'#30212a',0,s*.17);
+ shape(round,s*.043,1.86,.122,.068,.046,.006,'#c45a19',0,s*.17);
+ box(s*.082,1.872,.048,.006,.008,.13,'#402931',0,-s*.07)
+ }
+ box(0,1.87,.124,.02,.008,.006,'#442826');r.extras.push(flush(r.torso));
  for(const s of [-1,1])ball(s*.108,1.815,-.041,.047,.081,.063,'#91fffa');r.extras.push(flush(r.torso));
  // Mastery cosmetics use the same head attachment as the base wardrobe.
  for(const s of [-1,1]){
