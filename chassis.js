@@ -1,0 +1,80 @@
+import * as T from 'three';
+
+// Track, hub height, front and rear axle positions measured on each mesh.
+const sedan=[.859,.347,1.475,-1.355],wagon=[.848,.343,1.43,-1.37];
+const axles=[sedan,[.772,.317,1.4875,-1.1925],wagon,sedan,wagon,sedan,[.739,.293,1.604,-1.324]];
+
+// Classify whole triangles so the rims and tyres turn as one piece.
+// Indices refer to the original attributes, even when paint changes.
+export function partition(g,model){
+ const [track,r,f,b]=axles[model],p=g.attributes.position,k=g.attributes.surface;
+ const shell=[],wheel=[],idx=g.index.array;
+ for(let j=0;j<idx.length;j+=3){
+ const a=idx[j],d=idx[j+1],e=idx[j+2];
+ const x=(p.getX(a)+p.getX(d)+p.getX(e))/3;
+ const y=(p.getY(a)+p.getY(d)+p.getY(e))/3;
+ const z=(p.getZ(a)+p.getZ(d)+p.getZ(e))/3;
+ const rim=k.getX(a)===0&&Math.abs(Math.abs(x)-track)<.142&&Math.hypot(y-r,z-(z>0?f:b))<r*.82;
+ if(k.getX(a)===5||rim){
+ if(x>0&&z>0)wheel.push(a,d,e)
+ }else shell.push(a,d,e)
+ }
+ return {wheel,shell}
+}
+export function chassis(templates,root,paint){
+ const parts=new Map(),dummy=new T.Object3D();
+ function prepare(model){
+ if(parts.has(model))return parts.get(model);
+ const g=templates.get('car'+model)[0].geometry;
+ const {wheel,shell}=partition(g,model);
+ const [track,r,f]=axles[model];
+ const geo=g.clone();geo.setIndex(wheel);geo.translate(-track,-r,-f);
+ const m=new T.InstancedMesh(geo,paint,128);
+ m.frustumCulled=false;m.receiveShadow=true;m.count=0;
+ templates.set('wheels'+model,[m]);root.add(m);
+ const part={m,shell};parts.set(model,part);return part
+ }
+ return {
+ strip(g,model){g.setIndex(prepare(model).shell)},
+ draw(c,state){
+ const {m}=prepare(c.model),[track,r,f,b]=axles[c.model];
+ const sn=Math.sin(c.yaw),cs=Math.cos(c.yaw);
+ for(const axle of [f,b])for(const sign of [-1,1]){
+ const x=c.x+sn*axle+sign*track*cs,z=c.z+cs*axle-sign*track*sn;
+ const steer=axle===f?state.steer:0;
+ dummy.position.set(x,r,z);
+ dummy.rotation.set(sign*state.distance/r,c.yaw+steer+(sign<0?Math.PI:0),0,'YXZ');
+ dummy.updateMatrix();
+ if(m.count<m.instanceMatrix.count)m.setMatrixAt(m.count++,dummy.matrix)
+ }
+ }
+ }
+}
+
+// Damped body modes. Integrate in small steps even after a delayed network frame.
+export function suspension(c,time,s){
+ const v=c.v||0;
+ if(!s||time<s.time||time-s.time>.3||Math.hypot(c.x-s.x,c.z-s.z)>5){
+ return {x:c.x,z:c.z,time,v,angle:c.yaw,distance:0,pitch:0,roll:0,dp:0,dr:0,steer:0,blink:0,stop:0}
+ }
+ const dt=time-s.time;
+ if(!dt)return s;
+ const turn=Math.sin(c.yaw-s.angle),rate=turn/dt;
+ const clamp=x=>Math.max(-1,Math.min(1,x));
+ const pitch=-.036*clamp((v-s.v)/dt/19);
+ const roll=.049*clamp(rate*v/18);
+ const count=Math.ceil(dt*90),h=dt/count;
+ for(let i=0;i<count;i++){
+ s.dp+=h*(215*(pitch-s.pitch)-19*s.dp);
+ s.dr+=h*(164*(roll-s.roll)-16*s.dr);
+ s.pitch+=h*s.dp;s.roll+=h*s.dr
+ }
+ const rack=c.rack??0;
+ const target=Math.abs(v)>.9?Math.atan(2.7*rate/v):-.49*rack;
+ s.steer+=(clamp(target/.49)*.49-s.steer)*(1-Math.exp(-dt*18));
+ s.distance+=(c.x-s.x)*Math.sin(c.yaw)+(c.z-s.z)*Math.cos(c.yaw);
+ if(c.braking||(Math.abs(s.v)-Math.abs(v))/dt>8)s.stop=time+.25;
+ if(Math.abs(rate)>.28){s.side=Math.sign(rate);s.blink=time+.84}
+ s.time=time;s.angle=c.yaw;s.v=v;s.x=c.x;s.z=c.z;
+ return s
+}

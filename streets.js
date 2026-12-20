@@ -1,3 +1,5 @@
+import {chassis,suspension} from './chassis.js';
+import {tyreEffects} from './tyre-effects.js';
 import {plan,stopPlan,sample,DAY} from './schedule.js';
 import {kit} from './interior.js';
 import {residents} from './residents.js';
@@ -136,13 +138,15 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  for(const mesh of entry.group.children)mesh.geometry.dispose();
  damaged.delete(id)
  }
- function bentCar(c,y,pitch){
+ const runningGear=chassis(templates,root,lacquer),tyres=tyreEffects(root,cam);
+ function bentCar(c,y,pitch,roll,detail){
  const open=doors.get(c.id)||[0,0];
- const key=c.model+(c.paint||"")+":"+c.kit+JSON.stringify(c.panels)+open.map(Boolean).join();
+ const key=Number(detail)+':'+c.model+(c.paint||"")+":"+c.kit+JSON.stringify(c.panels)+open.map(Boolean).join();
  let entry=damaged.get(c.id);
  if(entry?.key!==key){
  if(entry)discard(c.id,entry);
  const group=new T.Group(),geo=c.paint?vehicleShape(c.model,c.paint):templates.get('car'+c.model)[0].geometry.clone();
+ if(detail)runningGear.strip(geo,c.model);
  if(c.panels)breakWindows(geo,c.panels);group.add(new T.Mesh(geo,lacquer));root.add(group);
  for(const m of group.children){
  if(c.panels)crush(m,c.panels);m.castShadow=!m.material.isMeshBasicMaterial;m.receiveShadow=true
@@ -155,7 +159,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  const side=m.userData.side;if(side)m.rotation.y=-side*1.13*open[side>0?1:0]
  }
  entry.group.visible=true;
- entry.group.position.set(c.x,y,c.z);entry.group.rotation.set(pitch,c.yaw,0,'YXZ')
+ entry.group.position.set(c.x,y,c.z);entry.group.rotation.set(pitch,c.yaw,roll,'YXZ')
  }
  const bevel=new RoundedBoxGeometry(1,1,1,1,.125);
  const smooth=(...args)=>shape(bevel,...args);
@@ -182,8 +186,8 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  box(-1.84,1.78,.05,.64,1.02,.061,'#e9e3ce');
  for(let i=0;i<7;i++)box(-1.84,2.14-i*.114,.096,.51,.04,.012,i%2?ink:'#2f7597');
  save('shelter');
- box(0,0,0,.24,.083,.04,'#ff3610',0,0,0,true);save('brake');
- lit(0,0,0,.159,.107,.044,'#ffa124');save('blink');
+ const lampOffsets=[[.72,.997,-2.381],[.69,.81,-2.332],[.73,.967,-2.292],[.72,.997,-2.381],[.73,.967,-2.292],[.72,.997,-2.381],[.815,.895,-2.36]];
+ const lampPoint=new T.Vector3(),lampRotation=new T.Euler();
 
  // Pool by skeleton so crossing a block never forces a rig swap.
  const crowd=Array.from({length:3},()=>({used:0,actors:[]}));
@@ -513,21 +517,25 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  lights.car(c);
  const {x,z,yaw,model,hp=100}=c;
  const age=time-(c.hit??-3),jolt=Math.max(0,1-age*3);
- const bounce=Math.min(1,Math.abs(c.v||0)/9)*Math.sin(x*1.44+z*1.22);
- const drop=hp===0?-.17:.012*bounce,pitch=hp===0?.082:.069*jolt*Math.sin(age*31)+.005*bounce;
- const speed=Math.abs(c.v||0),old=history.get(c.id);
- const braking=old&&old.speed-speed>.025,turn=old?Math.sin(yaw-old.angle):0;
- const tail={speed,angle:yaw,stop:braking?time+.33:old?.stop||0,side:Math.abs(turn)>.004?Math.sign(turn):old?.side,blink:Math.abs(turn)>.004?time+1.2:old?.blink||0};
+ const tail=suspension(c,time,history.get(c.id));
+ const detail=c.driver!=null&&hp>0&&Math.hypot(cam.position.x-x,cam.position.z-z)<(cam.userData.light?18:30);
+ const drop=hp===0?-.17:0,pitch=hp===0?.082:.069*jolt*Math.sin(age*31)+(detail?tail.pitch:0);
+ if(detail){
+ runningGear.draw(c,tail);
+ tyres.car(c,tail)
+ }
  history.set(c.id,tail);
  if(tail.stop>time||tail.blink>time||hp===0){
  for(const k of [-1,1]){
  const flashing=(hp===0||tail.side===k&&tail.blink>time)&&time%1<.48;
  if(!flashing&&tail.stop<=time)continue;
- const rear=[2.28,2.27,2.36,2.22,2.27,2.21,2.51][model];
- stamp(flashing?'blink':'brake',x-rear*Math.sin(yaw)+.68*k*Math.cos(yaw),.75,z-rear*Math.cos(yaw)-.68*k*Math.sin(yaw),yaw)
+ const [width,height,back]=lampOffsets[model];
+ lampRotation.set(pitch,yaw,detail?tail.roll:0,'YXZ');
+ lampPoint.set(width*k,height,back).applyEuler(lampRotation);
+ lights.stop(x+lampPoint.x,drop+lampPoint.y,z+lampPoint.z,yaw,flashing)
  }
  }
- if(c.paint||c.kit||c.panels||doors.has(c.id))bentCar(c,drop,pitch);else stamp('car'+model,x,drop,z,yaw,1,pitch);
+ if(detail||c.paint||c.kit||c.panels||doors.has(c.id))bentCar(c,drop,pitch,detail?tail.roll:0,detail);else stamp('car'+model,x,drop,z,yaw,1,pitch);
  for(const k in c.panels){
  const panel=c.panels[k],t=time-panel.broken;
  if(!(t>=0&&t<.71))continue;
@@ -553,6 +561,9 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  const time=match.transit,hazards=[];
  root.visible=!below;
  if(below)return;
+ const wet=settings.weather===1||match.event==='Ливень'||window.visuals?.raining;
+ lacquer.userData.wet.value=wet?1:0;
+ tyres.begin(time,wet);
  lights.begin(match,pos,player.auto);lacquer.userData.dark.value=match.dark||match.black>0?1:0;
  for(const pool of crowd){
  for(let j=0;j<pool.used;j++)pool.actors[j].root.visible=false;
@@ -661,7 +672,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  resident.courier=out&&courier;resident.phone=!resident.walking&&!courier;
  pedestrian(x,z+dir*(2.91+1.31*walk),out===(dir>0)?0:pi,courier?3+12*(seed%8):seed%combinations,1,resident,time)
  }
- lights.end();
+ tyres.end();lights.end();
  for(const [id,d] of damaged)if(!d.group.visible)discard(id,d);
  for(const group of templates.values())for(const mesh of group)if(mesh.count)mesh.instanceMatrix.needsUpdate=true;
  }

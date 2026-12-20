@@ -120,6 +120,14 @@ export function streetLighting(root,ground,cam,renderer,mirror){
  gleam(x,z,0xffb762,.055)
  },
  shop(x,z){if(power){rig.light(x,z,true);mark(x,z,10,10,0,0x34ffe7,.08)}},
+ stop(x,y,z,yaw,blink){
+ const col=blink?0xff990c:0xff2312;
+ if((cam.position.x-x)*Math.sin(yaw)+(cam.position.z-z)*Math.cos(yaw)<0){
+ mark(x,z,.48,.26,0,col,1.9,y);
+ mark(x,z,1.12,.67,0,col,.37,y)
+ }
+ if(night)mark(x-.43*Math.sin(yaw),z-.43*Math.cos(yaw),1.36,2.48,yaw,col,.26)
+ },
  car(c){
  const {x,z,yaw,hp}=c;
  mark(x,z,3.9,7,yaw);
@@ -130,7 +138,8 @@ export function streetLighting(root,ground,cam,renderer,mirror){
  const a=x+s*d,b=z-s*f;
  mark(a+5*f,b+5*d,3.9,8.6,yaw,0xffe6b6,.089);
  mark(a+2.4*f,b+2.4*d,1.2,.95,0,0xffefc9,.32,.81);
- mark(a-2.4*f,b-2.4*d,1.14,.92,0,0xff2518,.45,.86);
+ const rear=c.model===6?2.35:c.model===1?2.33:2.36;
+ mark(a-rear*f,b-rear*d,.98,.64,0,0xff2518,.39,c.model===1?.81:.97);
  gleam(a-2.4*f,b-2.4*d,0xff2417,.093)
  }
  },

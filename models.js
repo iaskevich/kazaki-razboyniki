@@ -138,11 +138,11 @@ export function vehicleShape(model,paint){
 }
 export function enamel(){
  const m=new T.MeshStandardMaterial({vertexColors:true,metalness:.21,roughness:.265,side:T.DoubleSide});
- m.userData.dark={value:0};
+ m.userData.dark={value:0};m.userData.wet={value:0};
  m.onBeforeCompile=s=>{
- s.uniforms.dark=m.userData.dark;s.uniforms.rubber={value:texture('asphalt_02')};s.uniforms.streetView={value:texture('env')};
+ s.uniforms.dark=m.userData.dark;s.uniforms.wet=m.userData.wet;s.uniforms.rubber={value:texture('asphalt_02')};s.uniforms.streetView={value:texture('env')};
  s.vertexShader='attribute float surface; varying float finish; varying vec3 local;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfinish=surface;local=position;');
- s.fragmentShader='uniform float dark;uniform sampler2D streetView,rubber;varying float finish;varying vec3 local;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+ s.fragmentShader='uniform float dark,wet;uniform sampler2D streetView,rubber;varying float finish;varying vec3 local;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
  if(finish>.5&&finish<2.5){
  vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
  vec2 st=equirectUv(ray);st.y=1.-st.y;
@@ -151,6 +151,13 @@ export function enamel(){
  float fres=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
  if(finish>1.5)outgoingLight=reflectedLight.directSpecular+vec3(.008,.016,.025)*(1.-.66*dark)+env*(.31+.47*fres)+smoothstep(.35,.37,vColor.g)*vec3(.17,.29,.31);
  else outgoingLight+=env*(.082+.32*fres);
+ if(wet>.5){
+ // A thin reflective film and beads fixed in vehicle space.
+ vec2 uv=(local.xy+local.z*vec2(.69,-.83))*2.3;
+ float beads=smoothstep(.54,.68,texture2D(rubber,uv).r);
+ outgoingLight+=env*(.052+.11*fres+beads*.19);
+ outgoingLight+=reflectedLight.directSpecular*(.32+beads);
+ }
  float peak=max(max(outgoingLight.r,outgoingLight.g),outgoingLight.b);
  outgoingLight/=1.+.94*max(peak-.54,0.);
  }else if(finish>2.5&&finish<3.5)outgoingLight=vec3(1.,.91,.69);

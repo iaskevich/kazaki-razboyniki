@@ -570,16 +570,31 @@ function driveCar(p,a,dt){
  if(Math.abs(c.v)>1&&!heard(p))p.engineTrail={x:c.x,z:c.z,until:round.transit+6};
  const stunned=c.stun>round.transit;
  const goal=stunned?c.v:a.sprint?0:gas*(gas<0?6:c.hp<35?11.5:17);
- const rate=a.sprint?24:gas*c.v<0?18:gas?8:6;
+ // Traction is part of the match, independent of local visual settings.
+ const grip=round.event==='Ливень'||rules.weather===1?.76:rules.weather===3?.56:1;
+ const braking=a.sprint||gas*c.v<0;
+ const rate=braking?(a.sprint?24:18)*grip:gas?8*Math.sqrt(grip):6;
+ const speed=Math.abs(c.v);
+ const command=stunned?0:steer;
+ c.rack=(c.rack||0)+(command-(c.rack||0))*(1-Math.exp(-dt*(steer?13:21)));
+ if(!steer&&Math.abs(c.rack)<.01)c.rack=0;
+ // Limit lateral acceleration. Hard braking leaves less grip for turning.
+ const demand=-c.rack*Math.sign(c.v)*Math.min(2.35,speed*.43);
+ const limit=20*grip*(braking?.77:1)/Math.max(1,speed);
+ const yawRate=clamp(demand/limit)*limit;
+ const slip=clamp((demand-yawRate)*.17);
+ c.slip=((c.slip||0)+(slip-(c.slip||0))*(1-Math.exp(-dt*9*grip)))*Math.min(1,speed/3);
+ c.braking=!!braking&&speed>.2;
  c.v+=clamp((goal-c.v)/(rate*dt||1))*rate*dt;
  const n=Math.max(1,Math.ceil(Math.abs(c.v)*dt/.38));
  for(let i=0;i<n;i++){
  // Straighten small deviations when the steering control is released.
  const correction=Math.round(c.yaw/(Math.PI/2))*Math.PI/2-c.yaw;
  const align=!steer&&Math.abs(correction)<.35?correction*Math.min(5,Math.abs(c.v)):0;
- const turn=(align-steer*Math.sign(c.v)*Math.min(2.35,Math.abs(c.v)*.43))*dt/n;
+ const turn=(align+yawRate)*dt/n;
  const yaw=c.yaw+turn;
- let x=c.x+Math.sin(yaw)*c.v*dt/n,z=c.z+Math.cos(yaw)*c.v*dt/n;
+ const heading=yaw-c.slip;
+ let x=c.x+Math.sin(heading)*c.v*dt/n,z=c.z+Math.cos(heading)*c.v*dt/n;
  // Guide straight departures down the tapered apron. Steering always overrides it.
  if(!steer&&atlas.road(x/3,z/3)!==2){
  const bay=atlas.garages.find(g=>inBay(g,c.x,c.z,true));
@@ -984,7 +999,7 @@ function action(p,key){
  if(!c.repair&&c.hp>0&&c.hp<100&&Math.abs(c.v)<1&&garageAt(c)){c.v=0;c.repair=3}
  return
  }
- if(key==='b')p.auto.v=0;
+ if(key==='b'){p.auto.v=0;p.auto.slip=0;p.auto.braking=true}
  if(key==='a'&&!p.auto.horn){p.auto.horn=1.6;p.noise=2}
  return
  }
