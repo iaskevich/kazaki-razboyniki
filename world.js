@@ -450,7 +450,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  obj.position.x+=Math.sign(o.hx-o.x)*1.33;obj.rotation.y=Math.PI/2
  }
  if(rules.kind==='vault'&&loot)label.print('Сейф '+(round.sequence.indexOf(o.id)+1),round.sequence[round.sent]===o.id?'#8dffda':'#ffcf9e');
- label.visible=d<108||d<390&&(loot||o.type==='exit'||o.type==='bank');
+ label.visible=!window.visuals?.photo&&(d<108||d<390&&(loot||o.type==='exit'||o.type==='bank'));
  if(o.type==='exit')label.print(round.sent===3?'Открыто':'Ворота','#57ffd9')
  }
  for(const q of puffs)q.group.visible=false;

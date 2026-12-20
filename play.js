@@ -13,7 +13,7 @@ const modes={
  hide:['Прятки','Разбойникам даётся 30 секунд на укрытие. Спасений нет. Найдите всех до конца раунда.'],
  virus:['Заражение','Пойманные переходят к ловцам. Продержись до конца, чтобы выжить.']
 };
-const places=['Двор','Деревня','Парк','Мегаполис'],weatherNames=['Ясно','Дождь','Туман','Снег'];
+const places=['Двор','Старый город','Парк','Мегаполис'],weatherNames=['Ясно','Дождь','Туман','Снег'];
 const skins=['Искра','Ветер','Лис · янтарные очки','Север'],tints=['#ffd36a','#72e9da','#fa9ccc','#b498ff','#9cdc52'];
 const defaults={name:'',coins:0,wins:0,games:0,points:0,saves:0,caps:0,jobs:0,look:0,tint:0,owned:[0,1],sound:true,medals:[],boost:false};
 let profile={...defaults};
@@ -132,7 +132,7 @@ function buildAtlas(key){
 
  const area=W*H,a=Array(2*area).fill('#'),sectors=[],stops=[],gates=new Map();
  a.fill('.',0,area);
- const labels=['Двор','Деревня','Парк','Мегаполис','Школа','Аттракционы','Завод','Торговый центр','Лагерь'];
+ const labels=['Двор','Старый город','Парк','Мегаполис','Школа','Аттракционы','Завод','Торговый центр','Лагерь'];
  for(const [i,place] of order.entries()){
  const x=6+i%3*41,y=6+Math.floor(i/3)*29;
  const data=buildCity(35,23,key+i*7883,place);

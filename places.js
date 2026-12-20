@@ -1,5 +1,6 @@
 import {floorFinish,verge} from './terrain.js';
 import {building,sycamore,prop} from './models.js';
+import {frontage} from './fronts.js';
 import {cladding} from './architecture.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 const rounded=new RoundedBoxGeometry(1,1,1,1,.105);
@@ -14,6 +15,8 @@ export function makePlace({scene,cam,layout,W,H,settings,box:B,ball,shape,flush,
  const hash=n=>{let k=Math.imul(n^settings.key,0x45d9f3b);return ((k^(k>>>16))>>>0)%10007/10007};
  const templates=new Map(),matrix=new T.Matrix4(),temp=new T.Matrix4(),scaleVector=new T.Vector3(),root=new T.Group();root.visible=false;scene.add(root);
  let decals=[];
+ const style=({0:'court',1:'old',3:'glass',6:'works'})[p];
+ const cityPart=style&&frontage(style);
  const facade=cladding(p),soft=(...a)=>shape(rounded,...a);
  const foliage=(...a)=>shape(leaves,...a);
  function sign(str,x,y,z,width,height,bg,fg=snow,angle=0){
@@ -28,7 +31,7 @@ export function makePlace({scene,cam,layout,W,H,settings,box:B,ball,shape,flush,
  if(asset?.children.length)group.add(...asset.children.slice());
  for(const plane of decals)group.add(plane);decals=[];
  templates.set(id,group.children.map(m=>{
- const wall=!m.material.map&&p!==9&&/^(H[0-3]|upper|highWindow|[WLKD]$)/.test(id)&&m.material.isMeshStandardMaterial;
+ const wall=!m.geometry.attributes.panel&&!m.material.map&&p!==9&&/^(H[0-3]|upper|highWindow|[WLKD]$)/.test(id)&&m.material.isMeshStandardMaterial;
  const mesh=new T.InstancedMesh(m.geometry,wall?facade:m.material,capacity);
  if(id==='slab'){
  mesh.material=m.material.clone();mesh.material.roughness=.34;floorFinish(mesh.material,7,true)
@@ -75,6 +78,16 @@ export function makePlace({scene,cam,layout,W,H,settings,box:B,ball,shape,flush,
  paths.add(n);rect(x,y,1,1,p===8?'#b48c5f':p===5?'#ffd493':'#e7c68d');
  }else if(!snowy&&p!==5&&layout[n]==='.')grass.add(n)
  }}
+ if(style&&p!==6)for(let n=0;n<W*H;n++){
+ if(layout[n]!=='H'||layout[n-W]==='H'||layout[n-1]==='H')continue;
+ const x=n%W,y=Math.floor(n/W);
+ for(const row of [y-1,y+2])for(let i=0;i<3;i++){
+ const j=row*W+x+i;
+ if(layout[j]!=='.')continue;
+ grass.delete(j);
+ if(p!==3&&!snowy){paths.add(j);rect(x+i,row,1,1,'#d9bc9c')}
+ }
+ }
  // Dark stone edging is continuous through intersections.
  if(!snowy)for(const n of paths){
  const x=n%W,y=Math.floor(n/W);
@@ -287,48 +300,26 @@ function outdoor(v){
  if(city)for(let k of sides)L(4.37*k,height/2,3,.07,height,.06,v%2?'#ff6591':aqua)
  }
  for(let v=0;v<4;v++){
- if(p===0||p===3||p===2&&v===1){
- const flat=p!==2&&v%2===0,block=building(flat?'flat':'shop');
- const storey=flat?7.59:6.39,high=p===3?11+v*4:6.08;
- const asset=new T.Group();
- // Use additional floors for high rises without stretching windows.
- const copies=p===3?Math.round(high/storey):1;
- for(let i=0;i<copies;i++){
- const section=block.clone();
- // Exclude roof equipment and chimneys from the spacing between floors.
- const spacing=flat?6.46:4.78;
- section.scale.y=high/(storey+spacing*(copies-1));
- section.position.y=i*spacing*section.scale.y;
- if(v>1)section.rotation.y=Math.PI;
- section.updateMatrix();asset.add(section)
+ if(style&&p!==6){
+ save('H'+v,64,new T.Group().add(cityPart(style+v)));
+ continue
  }
- // Recessed shop fronts, terraces and service equipment share the building batch.
+ if(p===2&&v===1){
+ const asset=new T.Group().add(building('shop'));
  for(const s of sides){
- if(flat){
- for(let floor=0;floor<copies;floor++){
- const y=(3.24+floor*6.46)*high/(storey+6.46*(copies-1));
- const x=s*(v?1.88:-1.88);
- B(x,y,s*3.34,2.85,.135,.84,'#c9bdb1');
- B(x,y+.96,s*3.72,2.78,.062,.065,coal);
- for(let j=-5;j<=5;j++)B(x+j*.267,y+.49,s*3.72,.032,.93,.028,iron);
- for(const k of sides)B(x+k*1.34,y+.96,s*3.39,.05,.06,.73,iron);
- B(-x,y+.52,s*3.16,.86,.55,.34,'#d8d6ce');
- for(let j=0;j<6;j++)B(-x,y+.36+j*.064,s*3.343,.61,.033,.025,iron)
- }
- for(let j=0;j<2;j++)B(s*4.52,high*.47,j*.64,.058,high*.94,.054,coal);
- for(let j=1;j<high*.91/.4;j++)B(s*4.52,j*.4,.32,.07,.042,.68,iron)
- }else{
- const title=(p===2?['ПРОКАТ','БОТАНИКА']:p===3?['СЕВЕР  /  КОФЕ','СТУДИЯ  •  09']:['ХЛЕБНАЯ','КНИГИ'])[v>1?1:0];
  B(0,3.38,s*3.18,6.84,.84,.21,coal);
- sign(title,0,3.38,s*3.297,6.56,.69,coal,'#ffe8ba',s===1?0:Math.PI);
- B(0,2.91,s*3.54,6.96,.082,.99,v>1?'#365457':'#874535',s*.11);
+ sign('БОТАНИКА',0,3.38,s*3.297,6.56,.69,coal,'#ffe8ba',s===1?0:Math.PI);
+ B(0,2.91,s*3.54,6.96,.082,.99,'#365457',s*.11);
  for(let j=-3;j<=3;j++)B(j,2.839,s*4.023,.98,.13,.055,j%2?'#e4d2ae':'#bb9b75')
- }
  }
  save('H'+v,96,asset);continue
  }
  if(p===4)school(v);else if(p===7)mall(v);else if(p===9)train(v);else if(p===6)factory(v);else outdoor(v);
  save('H'+v,96);if(p===7&&layout.length===2*W*H){mall(v,true);save('upper'+v,96)}
+ }
+ if(style){
+ save('detail',64,new T.Group().add(cityPart(p===6?'works':style+'Trim')));
+ if(p!==6)save('cafe',32,new T.Group().add(cityPart('terrace')))
  }
  function tree(v){
  post(0,1.68,0,.23,3.36,timber);
@@ -634,6 +625,7 @@ function outdoor(v){
  if(indoor&&!outside)cam.position.y=Math.min(cam.position.y,p===9?7.06:p===4?8.45:split?player.deck||player.lift?15.5:5.55:9.66);
   for(const group of templates.values())for(const {mesh} of group){
  mesh.count=0;
+ if(mesh.material.userData.hours)mesh.material.userData.hours.value=round.transit;
  if(mesh.material.userData.power)mesh.material.userData.power.value=night&&!round.black?1:0
  }
  const ax=Math.floor(pos.x/3),az=Math.floor(pos.z/3);
@@ -759,6 +751,17 @@ function outdoor(v){
  const cut=aabb.distanceToPoint(cam.position)<1.17||ray.intersectBox(aabb,hit)&&eye.distanceTo(hit)<cameraDistance;
  const top=house&&room?.type==='roof'&&room.top===n;
  const scale=top?(p===3?6/(11+Math.floor(hash(n)*4)*4):p===9?1.4:1):cut?.036:1;
+ if(house&&style&&!cut&&!top){
+ const range=(cam.position.x-u)**2+(cam.position.z-v)**2;
+ if(range<(cam.light?400:1089)){
+ stamp('detail',u,height,v);
+ if(p!==6&&Math.floor(hash(n)*4)===0){
+ const clear=row=>[0,1,2].every(i=>layout[n+row*W+i]==='.');
+ if(clear(2))stamp('cafe',u,height,v+4.46);
+ else if(clear(-1))stamp('cafe',u,height,v-4.46,Math.PI)
+ }
+ }
+ }
  stamp(house?(layer?'upper':'H')+Math.floor(hash(n+layer*W*H)*4):t==='T'?'T'+Math.floor(hash(n)*3):t,u,height,v,0,scale)
  }
  }

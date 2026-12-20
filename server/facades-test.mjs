@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import kit,{palette} from '../city-kit.js';
+
+for(const style of ['old','court','glass']){
+ for(let i=0;i<4;i++)assert.ok(kit[style+i]);
+ assert.ok(kit[style+'Trim'])
+}
+for(const name of ['terrace','poster','works','repair','paper'])assert.ok(kit[name]);
+let bytes=0;
+for(const [name,encoded] of Object.entries(kit)){
+ const raw=Buffer.from(encoded,'base64');
+ assert.equal(raw.length%32,0);bytes+=raw.length;
+ assert.ok(raw.length/8<65536);
+ const facade=/^(old|glass|court)[0-3]$/.test(name);
+ let signs=0,rooms=0;
+ for(let start=0;start<raw.length;start+=32){
+ const type=raw[start+6];
+ assert.ok(type<palette.length);
+ for(let offset=0;offset<32;offset+=8){
+ const j=start+offset;
+ assert.equal(raw[j+6],type);
+ assert.ok(raw[j+7]>100);
+ assert.ok(Math.abs(raw.readInt16LE(j))<7000&&Math.abs(raw.readInt16LE(j+4))<7000);
+ assert.ok(raw.readInt16LE(j+2)>=-200&&raw.readInt16LE(j+2)<30000)
+ }
+ if(type>=20&&type<=23){assert.ok(facade,name);signs++}
+ if(type===16||type===17)rooms++;
+ if(type===18||type===19)assert.ok(facade,name)
+ }
+ if(facade){assert.equal(signs,2);assert.ok(rooms>=14)}
+}
+assert.ok(bytes<320*1024);
+console.log(Object.keys(kit).length,'Blender modules,',bytes,'bytes of packed geometry OK')

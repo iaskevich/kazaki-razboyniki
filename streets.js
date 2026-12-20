@@ -1,3 +1,4 @@
+import {frontage} from './fronts.js';
 import {chassis,suspension} from './chassis.js';
 import {tyreEffects} from './tyre-effects.js';
 import {plan,stopPlan,sample,DAY} from './schedule.js';
@@ -71,6 +72,43 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  }
  g.restore();
  for(let i=0;i<85000;i++)rect(rand()*w,rand()*h,.13,.11,i%2?'#04091b1f':'#ffebd225');
+ // Independent seed so pavement wear never changes pedestrian assignments.
+ let wearSeed=settings.key|1;
+ const wear=()=>((wearSeed=Math.imul(wearSeed,1664525)+1013904223)>>>0)/4294967296;
+ g.save();
+ for(let axis=0;axis<2;axis++){
+ if(axis)g.transform(0,1,1,0,0,0);
+ for(const lane of axis?X:Z)for(let i=0;i<3;i++){
+ const span=axis?87:123,start=9+span*i;
+ for(const side of [-1,1]){
+ for(let j=0;j<7;j++){
+ const x=start+12+wear()*(span-24),y=lane+side*(.63+wear()*2.6);
+ const size=.44+wear()*1.36;
+ g.beginPath();g.moveTo(x,y);
+ for(let k=0;k<14;k++){
+ g.lineTo(x+k*.22,y+Math.sin(k*.6)*.21+wear()*.24)
+ }
+ g.lineWidth=.089;g.strokeStyle='#16212b9a';g.stroke();
+ if(j%3===0){
+ rect(x,y,size*1.72,size*.51,'#27334199');
+ rect(x+.093,y+.06,size*1.72-.18,size*.51-.12,'#455164bb')
+ }
+ }
+ for(let j=0;j<95;j++){
+ const a=start+wear()*span;
+ rect(a,lane+side*3.83,.12+.45*wear(),.06+wear()*.064,'#4954659a');
+ rect(a,lane-.081,wear()*.28,wear()*.17,'#49546580')
+ }
+ for(const x of [start+6.5,start+span-6.5])for(let j=0;j<150;j++){
+ rect(x+wear()*2.63-1.35,lane+side*wear()*3.92,.09+wear()*.23,.041+wear()*.079,'#47536589')
+ }
+ g.beginPath();g.moveTo(start+2,lane+side*1.4);
+ g.bezierCurveTo(start+8,lane+side*1.4,start+16,lane+side*2.66,start+29,lane+side*2.53);
+ g.lineWidth=.19;g.strokeStyle='#10192238';g.stroke()
+ }
+ }
+ }
+ g.restore();
  const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
  ground.material.map.dispose();ground.material.dispose();ground.material=new T.MeshStandardMaterial({map:tex,roughness:.9});
  const lights=streetLighting(root,ground,cam,renderer,mirror);
@@ -272,7 +310,19 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  for(const side of [-1,1])for(const j of [-1,1])box(.03*side,j*.134,.01,.025,.14,.435,ink,j*.77);
  save('plate');
  box(0,0,0,.046,.027,.16,'#e4b55d');save('flake');
+ const streetPart=frontage('street');
+ for(const name of ['repair','poster','paper'])save(name,48,streetPart(name));
  const items=[...atlas.furniture],stops=[];
+ // Keep a clear path along the pavement and the garage entrances.
+ for(const [row,z] of Z.entries())for(let block=0;block<3;block++){
+ const start=9+123*block;
+ for(const side of [-1,1]){
+ const baySide=(row+block)%2?-1:1;
+ if(side!==baySide)items.push({x:start+61.5-8,z:z+side*8.18,id:'repair',yaw:side===1?pi:0});
+ items.push({x:start+31,z:z+side*5.18,id:'poster',yaw:.16*pi*side});
+ for(const d of [19,47,92])items.push({x:start+d,z:z+side*4.68,id:'paper',yaw:0})
+ }
+ }
  for(const axis of [0,1]){
  const span=axis?87:123,angle=axis?pi/2:0;
  for(const center of axis?X:Z)for(let i=0;i<3;i++){
@@ -299,7 +349,9 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  }
  if(j===2&&side===1&&!axis){
  const stop={x:d+7,z:offset+2.97,yaw,id:'shelter'};
- if(!atlas.garages.some(g=>Math.hypot(g.x-stop.x,g.z-stop.z)<12)){items.push(stop);stops.push(stop)}
+ if(!atlas.garages.some(g=>Math.hypot(g.x-stop.x,g.z-stop.z)<12)){
+ items.push(stop,{id:'poster',x:stop.x-2.48,z:stop.z-.5,yaw:pi/2});stops.push(stop)
+ }
  }
  if(j===2&&atlas.garages.some(g=>Math.hypot(g.x-(axis?offset:d),g.z-(axis?d:offset))<7))continue;
  items.push({x:axis?offset:d,z:axis?d:offset,yaw,id:j%2?'tree'+Math.floor(rand()*3):'lamp'})
@@ -658,6 +710,10 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  }
  for(const item of items)if(near(item.x,item.z,pos)){
  if(!onScreen(item.x,2.5,item.z,item.id==='curb'?2:7)&&!near(item.x,item.z,pos,10))continue;
+ if(['paper','poster','repair'].includes(item.id)){
+ if(!near(item.x,item.z,pos,item.id==='paper'?14:cam.userData.light?26:41))continue;
+ templates.get(item.id)[0].material.userData.power.value=match.dark&&!match.black?1:0
+ }
  const impact=item.key!=null&&match.broken?.[item.key];
  if(impact){
  const [when,heading,force]=impact,t=Math.max(0,time-when);
