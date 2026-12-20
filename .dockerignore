@@ -19,3 +19,4 @@ server/*
 !server/engine.cjs
 !server/town.cjs
 !server/accounts.cjs
+!career.js

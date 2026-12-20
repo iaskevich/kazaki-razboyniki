@@ -19,11 +19,12 @@ await p.waitForFunction(()=>$('clubStatus').textContent.length>0)
 }
 const close=p=>p.click('.closeClub');
 try{
-const a=await open(),g=await open();await a.evaluate(()=>{profile.coins=57;save()});
+const a=await open(),g=await open();await a.evaluate(()=>{profile.coins=57;profile.points=490;save()});
 await auth(a,0,true);await auth(g,1,true);
-await close(a);await a.evaluate(()=>{setup(false);finish(false,'ok')});await a.waitForFunction(()=>$('savedState').textContent.startsWith('Сохранено'));
+await close(a);await a.evaluate(()=>{setup(false);finish(false,'ok');$('xpReport').querySelector('button').click()});await a.waitForFunction(()=>$('savedState').textContent.startsWith('Сохранено'));
 const coins=await a.evaluate(()=>profile.coins);
 const third=await open();await auth(third,0,false);assert(coins>57);assert.equal(await third.evaluate(()=>profile.coins),coins);
+assert.deepEqual(await third.evaluate(()=>[profile.look,profile.rounds,career.progress(profile).xp]),[4,1,715]);
 console.log('cross device ok');
 await third.fill('#friendName',names[1]);await third.click('#addFriend button');await third.waitForSelector('.contact');
 await close(g);await g.click('#account');await g.click('text=Принять');await g.waitForSelector('text=Убрать');await close(g);

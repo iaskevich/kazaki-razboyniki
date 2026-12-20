@@ -22,7 +22,7 @@ if(!profile.name)profile.name='Гость '+(100+Math.floor(Math.random()*900));
 const save=()=>cloud.saveNow();
 const clean=(s,max=16)=>String(s||'').replace(/[<>\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,max);
 const identity=()=>({name:profile.name,look:profile.look,tint:profile.tint,job:+profile.job||0,boost:profile.boost});
-const validate=u=>({name:clean(u?.name)||'Гость',look:[0,1,2,3].includes(u?.look)?u.look:0,tint:tints[u?.tint]?Number(u.tint)||0:0,job:[0,1,2,3,4].includes(u?.job)?u.job:0,boost:!!u?.boost});
+const validate=u=>({name:clean(u?.name)||'Гость',look:[0,1,2,3,4,5,6,7].includes(u?.look)?u.look:0,tint:tints[u?.tint]?Number(u.tint)||0:0,job:[0,1,2,3,4].includes(u?.job)?u.job:0,boost:!!u?.boost});
 const jobNames=[['Следопыт','Спринтер','Наблюдатель','Капитан','Искатель'],['Ниндзя','Акробат','Хамелеон','Иллюзионист','Спасатель']];
 const happenings=['Блэкаут','Туман','Ливень','Последний поезд','Лунная ночь','Тайник','Смена сторон'];
 function buildCity(w,h,key,p=rules.place){
@@ -1479,6 +1479,8 @@ function present(win,why,table){
  const id=net?net.id:player.id,me=table.find(p=>p.id===id);
  const won=win===(player.spy&&!round.exposed?false:me.r)&&!(rules.kind==='virus'&&me.start&&!me.r);
  const bonus=(me.saves>0||me.jobs>0||me.caps>=2)?25:0;
+ const previous={...profile},party=!!net&&seats.length>1;
+ career.record(profile,me,party);
  const earnedDaily=window.afterGame?.(won,me)||0;
  const gain=earnedDaily+(won?40:12)+Math.min(60,Math.floor(me.score/12))+bonus;
  profile.games++;profile.wins+=+won;profile.coins+=gain;profile.points+=me.score;profile.caps+=me.caps;profile.saves+=me.saves;profile.jobs+=me.jobs;
@@ -1487,6 +1489,7 @@ function present(win,why,table){
  dialog(won?'Победа!':'Раунд окончен',why+' '+(win?'Выиграли разбойники.':'Выиграли казаки.')+' +'+gain+' монет'+(bonus?' · Задание выполнено':'')+(rules.kind==='classic'||rules.kind==='night'?' · Пароль '+secret:''),net?(net.host?'Сменить стороны':'Ждём ведущего'):'Ещё раунд');
  $('again').disabled=!!net&&!net.host;$('endExit').hidden=false;
  if(net?.arena){$('again').disabled=false;$('again').textContent='Найти ещё матч'}
+ window.matchProgress(previous,me,won,party);
  const t=$('results');t.replaceChildren();
  for(const [i,p] of table.entries()){
  const row=document.createElement('div');row.className=p.r?'reds':'blues';
@@ -1495,8 +1498,9 @@ function present(win,why,table){
  }
 }
 function updateProfile(){
+ $('season').textContent='Сезон · '+career.progress(profile).level;
  $('who').textContent=profile.name+'　·　'+profile.coins+' 🪙';
- $('nick').value=profile.name;$('wallet').textContent='Уровень '+(1+Math.floor(profile.points/600))+' · '+profile.coins+' монет · Победы '+profile.wins+'/'+profile.games;
+ $('nick').value=profile.name;$('wallet').textContent='Уровень '+career.progress(profile).level+' · '+profile.coins+' монет · Победы '+profile.wins+'/'+profile.games;
  $('badges').textContent=profile.medals.join(' · ')||'Первая медаль за победу';
  $('wardrobe').replaceChildren();$('palette').replaceChildren();
  skins.forEach((name,i)=>{
@@ -1504,6 +1508,10 @@ function updateProfile(){
  b.textContent=(i===profile.look?'✓ ':'')+name+(owned?'':' · '+price+' 🪙');
  b.disabled=!owned&&profile.coins<price;b.onclick=()=>{if(!owned){profile.coins-=price;profile.owned.push(i)}profile.look=i;save();updateProfile()};$('wardrobe').append(b)
  });
+ for(const reward of career.rewards(profile))if(reward.done){
+ const b=document.createElement('button');b.textContent=(profile.look===reward.id?'✓ ':'')+reward.name;
+ b.onclick=()=>{profile.look=reward.id;save();updateProfile()};$('wardrobe').append(b)
+ }
  tints.forEach((color,i)=>{
  const b=document.createElement('button');b.style.background=color;b.style.color='#15192b';b.textContent=i===profile.tint?'✓':'　';b.title='Цвет '+(i+1);b.onclick=()=>{profile.tint=i;save();updateProfile()};$('palette').append(b)
  });

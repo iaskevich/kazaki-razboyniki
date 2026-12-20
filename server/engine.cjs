@@ -135,7 +135,7 @@ const places=['Двор','Деревня','Парк','Мегаполис'],weath
 const skins=['Искра','Ветер','Лис','Север'],tints=['#ffd36a','#72e9da','#fa9ccc','#b498ff','#9cdc52'];
 const clean=(s,max=16)=>String(s||'').replace(/[<>\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,max);
 const identity=()=>({name:profile.name,look:profile.look,tint:profile.tint,job:+profile.job||0,boost:profile.boost});
-const validate=u=>({name:clean(u?.name)||'Гость',look:[0,1,2,3].includes(u?.look)?u.look:0,tint:tints[u?.tint]?Number(u.tint)||0:0,job:[0,1,2,3,4].includes(u?.job)?u.job:0,boost:!!u?.boost});
+const validate=u=>({name:clean(u?.name)||'Гость',look:[0,1,2,3,4,5,6,7].includes(u?.look)?u.look:0,tint:tints[u?.tint]?Number(u.tint)||0:0,job:[0,1,2,3,4].includes(u?.job)?u.job:0,boost:!!u?.boost});
 const jobNames=[['Следопыт','Спринтер','Наблюдатель','Капитан','Искатель'],['Ниндзя','Акробат','Хамелеон','Иллюзионист','Спасатель']];
 const happenings=['Блэкаут','Туман','Ливень','Последний поезд','Лунная ночь','Тайник','Смена сторон'];
 function buildCity(w,h,key,p=rules.place){

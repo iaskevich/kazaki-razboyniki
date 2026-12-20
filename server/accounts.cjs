@@ -5,11 +5,14 @@ const random=()=>randomBytes(32).toString('hex');
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const normalize=s=>String(s||'').trim().toLowerCase();
 const day=86400000;
+const career=require('../career.js');
 function sanitize(data){
  const p=data||{},out={};
  for(const k of ['job','chapter','daily','today','streak','coins','wins','games','points','saves','caps','jobs','look','tint'])
  out[k]=Number.isSafeInteger(p[k])&&p[k]>=0&&p[k]<=1e9?p[k]:0;
  out.owned=[0,1,...[2,3].filter(n=>Array.isArray(p.owned)&&p.owned.includes(n))];
+ Object.assign(out,career.stats(p));
+ for(const r of career.rewards(out))if(r.done)out.owned.push(r.id);
  if(!out.owned.includes(out.look))out.look=0;
  out.job%=5;out.tint%=5;out.history=Array.isArray(p.history)?p.history.filter(x=>typeof x==='string').slice(0,8).map(x=>x.slice(0,85)):[];out.sound=p.sound!==false;out.boost=p.boost===true;
  out.medals=['Первая победа','Спасатель','Следопыт','Искатель','Командный игрок','Эксперт'].filter(x=>Array.isArray(p.medals)&&p.medals.includes(x));
@@ -94,6 +97,8 @@ module.exports=(app,srv)=>{
  }
  if(op==='save'){
  if(id!==b.id||!Number.isInteger(b.rev)||!b.profile)return fail('Проверь аккаунт',409);
+ // A tab left open before the upgrade may still submit the old profile.
+ if(b.profile.week===undefined)Object.assign(b.profile,career.stats(JSON.parse(get('SELECT profile FROM users WHERE id=?',id).profile)));
  if(!run('UPDATE users SET profile=?,rev=rev+1 WHERE id=? AND rev=?',sanitize(b.profile),id,b.rev).changes)return fail('Есть сохранение с другого устройства',409);
  return res.json({rev:b.rev+1})
  }

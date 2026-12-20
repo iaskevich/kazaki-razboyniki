@@ -33,6 +33,7 @@ const cloud=(()=>{
  for(const k of ['games','wins','points','caps','saves','jobs','coins'])next[k]=Math.max(0,latest[k]+profile[k]-base[k]);
  for(const k of ['look','tint','boost','sound','job','chapter','daily','today','streak','history'])if(profile[k]!==base[k])next[k]=profile[k];
  for(const k of ['owned','medals'])next[k]=[...new Set([...latest[k],...profile[k]])];
+ career.merge(next,base,profile);
  return next
  }
  async function flush(){

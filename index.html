@@ -229,6 +229,29 @@ body:not(.hero) #world{max-height:calc(100dvh - 300px)}
 #stops.network button{font-size:clamp(10px,1.3vw,13px);padding:6px}
 @media(max-width:550px){#stops.network:not([hidden]){width:94%;bottom:6%;white-space:normal}#stops.network button{padding:3px}}
 #mini.cityPlan{width:auto;height:91%;max-width:93%;left:50%;top:50%;right:auto;transform:translate(-50%,-50%);z-index:12;box-shadow:0 10px 60px #050b20cc;opacity:1;border-radius:14px;border-color:#67849e}
+
+.pathBox,.pathGoal,#xpReport{background:#0a162c;border:1px solid #344d76;border-radius:14px;padding:13px;color:#e8f1ff;font-size:14px;line-height:1.45;text-align:left}
+.pathBox{background:linear-gradient(110deg,#103f48,#0b203a);padding:16px}
+.pathLine{display:flex;align-items:baseline;justify-content:space-between;gap:5px;flex-wrap:wrap}
+.pathLine b,#xpReport>strong{color:#80f2cd}
+.pathBox strong,#xpReport .pathLine{font-size:17px}
+.pathBox span,.pathGoal span,.pathLine span{color:#c0cee4;font-size:12px}
+.pathGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 14px}
+.pathGoal{display:flex;flex-direction:column;gap:4px}
+.pathGoal.complete{background:#123b43;border-color:#3f8176}
+.pathGoal strong{flex:1}
+#panel .pathGoal progress{margin-top:auto}
+#panel progress,#xpReport progress{display:block;appearance:none;border:none;height:7px;width:100%;border-radius:8px;background:#2d425e;margin:9px 0;overflow:hidden}
+progress::-webkit-progress-bar{background:#2d425e}
+progress::-webkit-progress-value{background:linear-gradient(90deg,#41c4bb,#88ffce);border-radius:8px}
+#panel summary{cursor:pointer;color:#9cdafe}
+#xpReport{margin:9px 0;font-size:13px}
+#xpReport button{background:#80f2cd;color:#102440;font-size:12px;padding:4px 10px;margin:4px}
+#cover #results:not(:empty){max-height:min(27vh,195px);overflow:auto;border-block:1px solid #405875;padding:4px 0}
+#xpReport[hidden]{display:none}
+#atlas .pathGoal button{padding:4px 9px;font-size:12px}
+@media(max-width:540px){.pathGoal{padding:9px;font-size:13px}.pathLine span{font-size:11px}.pathBox strong{font-size:15px}.pathGrid{gap:5px}#atlas{padding:13px}}
+
 </style>
 <main><div id="launch"><span id="stamp">Лето во дворе · Сезон 1</span><header><h1><b>Казаки</b><span>-</span><i>разбойники</i></h1><div> <button id="pause" hidden>Пауза</button> <button id="home" hidden>В меню</button></div></header>
 <div id="room" hidden>
@@ -292,7 +315,7 @@ body:not(.hero) #world{max-height:calc(100dvh - 300px)}
 <div id="bar" hidden><span id="team"></span><span id="timer"></span><span id="jail"></span><span><span id="goalName">Пароль</span> <strong id="key"></strong></span><span>Бег <span id="track"><div id="power"></div></span></span></div>
 <div id="field"><div id="stops" hidden aria-label="Станция выхода"><strong>Где выйти?</strong><button>1 · Парк</button><button>2 · Центр</button><button>3 · Речная</button></div><div id="cinema" hidden>Повтор · момент матча</div><div id="district" hidden></div><canvas id="world" aria-label="Трёхмерный двор" width="1140" height="660"></canvas><canvas id="mini" title="Нажми для смены масштаба" width="304" height="176" hidden></canvas><div id="state" hidden></div>
 <div id="ambience" hidden></div><div id="ticker"></div><div id="curtain" hidden></div><div id="compass"></div><div id="comms" aria-live="polite"></div>
-<div id="calls" hidden><form id="radio" hidden><input id="phrase" maxlength="80" placeholder="Написать команде…" autocomplete="off"><button>Отправить</button></form></div><div id="cover" hidden><section><h2 id="title"></h2><p id="summary"></p><div id="results"></div><button id="clip" hidden>Повтор</button><button id="again"></button> <button id="endExit" hidden>В меню</button></section></div></div>
+<div id="calls" hidden><form id="radio" hidden><input id="phrase" maxlength="80" placeholder="Написать команде…" autocomplete="off"><button>Отправить</button></form></div><div id="cover" hidden><section><h2 id="title"></h2><p id="summary"></p><div id="xpReport" hidden></div><div id="results"></div><button id="clip" hidden>Повтор</button><button id="again"></button> <button id="endExit" hidden>В меню</button></section></div></div>
 <div id="moves" hidden></div><div id="tools" hidden><button id="acta"></button><button id="actb"></button><button id="actc"></button><button id="actd"></button><button id="actuse"></button><button id="call">T · Связь</button></div><footer><span id="controls">WASD / стрелки — идти · Shift — бег · C — тихий шаг · Q/E или перетаскивание — камера · Esc — пауза</span><div id="actions"><button id="sneak" hidden>Тихий шаг</button><button id="dash">Бег</button><button id="zoom">Дальше</button></div></footer>
 <div id="hint"></div><div id="note"></div></main>
 <script src="world.min.js"></script>
@@ -459,7 +482,7 @@ function setup(side,plan){
  seed=100+rules.key%1000000;populate(side);hud();if(side==null)updateProfile()
 }
 function say(t){$('note').textContent=t;notice=3}
-function dialog(t,s,go){$('cover').hidden=false;$('title').textContent=t;$('summary').textContent=s;$('again').textContent=go;keys={};pointer=null}
+function dialog(t,s,go){$('xpReport').hidden=true;$('cover').hidden=false;$('title').textContent=t;$('summary').textContent=s;$('again').textContent=go;keys={};pointer=null}
 function pause(){if(net)return;if(mode=='run'){mode='pause';dialog('Пауза','Время остановлено.','Продолжить')}else if(mode=='pause'){mode='run';$('cover').hidden=true}}
 
 // Одна маска для освещения двора и правил видимости.
@@ -578,4 +601,4 @@ onkeydown=e=>{if(e.target.tagName==='SELECT'||e.target.tagName==='INPUT')return;
 $('dash').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);keys.ShiftLeft=1};$('dash').onlostpointercapture=()=>keys.ShiftLeft=0;
 if(matchMedia('(pointer:coarse)').matches)$('controls').textContent='Веди пальцем слева для движения, справа — для поворота камеры.';
 
-</script><script src="play.js"></script><script src="accounts.js"></script><script src="city.js"></script></html>
+</script><script src="career.js"></script><script src="play.js"></script><script src="accounts.js"></script><script src="city.js"></script></html>

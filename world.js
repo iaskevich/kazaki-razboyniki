@@ -489,6 +489,27 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  box(0,1.845,.072,.207,.048,.034,'#1c2645');r.extras.push(flush(r.torso));
  for(const s of [-1,1])shape(cone,s*.087,2.046,0,.08,.23,.085,'#ed8130',0,0,-s*.27);r.extras.push(flush(r.torso));
  for(const s of [-1,1])ball(s*.108,1.815,-.041,.047,.081,.063,'#91fffa');r.extras.push(flush(r.torso));
+ // Mastery cosmetics use the same head attachment as the base wardrobe.
+ for(const s of [-1,1]){
+ ball(s*.121,1.826,-.026,.048,.09,.072,'#162139');
+ ball(s*.16,1.826,-.026,.015,.064,.05,'#48ffe5',0,0,0,true);
+ box(s*.119,1.913,-.024,.027,.14,.039,'#142036')
+ }
+ box(0,1.997,-.024,.25,.03,.038,'#48ffe5');r.extras.push(flush(r.torso));
+ box(0,1.846,.083,.232,.067,.038,'#0c1833');
+ box(0,1.855,.104,.201,.016,.006,'#ff7441',0,0,0,true);r.extras.push(flush(r.torso));
+ for(const s of [-1,1]){
+ ball(s*.115,1.85,-.021,.04,.064,.06,'#e3faff');
+ for(let j=0;j<3;j++)box(s*(.14+j*.023),1.904+j*.033,-.039,.026,.116,.046,'#7bdfff',-.42,0,-s*.55)
+ }
+ r.extras.push(flush(r.torso));
+ for(let j=0;j<10;j++){
+ const a=j*Math.PI/5,x=.121*Math.sin(a),z=.122*Math.cos(a)-.035;
+ box(x,1.993,z,.082,.074,.021,'#ffc544',0,a);
+ shape(cone,x,2.068,z,.042,j%2?.087:.148,.042,'#ffd368');
+ if(j%2===0)ball(x*1.11,2.003,z*1.11,.021,.024,.021,'#22e7dc',0,0,0,true)
+ }
+ r.extras.push(flush(r.torso));
  r.light=new T.Mesh(cone,new T.MeshBasicMaterial({color:0xffe59d,transparent:true,opacity:.115,depthWrite:false}));
  scene.add(r.light);
  for(const o of [dome,visor,...r.extras.slice(1)]){

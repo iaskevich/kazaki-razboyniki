@@ -24,14 +24,68 @@ function login(){
 function play(plan,r){
  atlas.close();if(net||mode==='city')leave();setup(r,plan);balloted=false
 }
+function careerPanel(){
+ const {xp,level,rank,rest}=career.progress(profile);
+ const card=(el,cls)=>{const x=text('div','',el);x.className=cls;return x};
+ const meter=(el,v,m)=>{const bar=text('progress','',el);bar.max=m;bar.value=v;bar.setAttribute('aria-label',v+' из '+m)};
+ const box=card(panel,'pathBox'),line=card(box,'pathLine');
+ text('strong',rank+'  ·  Ур. '+level,line);text('b',xp.toLocaleString('ru')+' XP',line);
+ meter(box,600-rest,600);
+ text('span','Ещё '+rest+' XP до уровня '+(level+1)+'   ·   '+profile.points+' очк. за карьеру',box);
+ const h=card(panel,'pathLine');text('h3','Задания недели',h);
+ text('span','До понедельника · 00:00 UTC',h);
+ const grid=card(panel,'pathGrid');
+ for(const g of career.goals(profile)){
+ const el=card(grid,'pathGoal'+(g.done?' complete':''));
+ text('strong',g.name,el);meter(el,g.value,g.max);
+ const f=card(el,'pathLine');text('span',g.value+' / '+g.max,f);text('b',g.done?'✓ Получено':'+150 XP',f)
+ }
+ text('h3','Коллекция мастера');
+ const collection=card(panel,'pathGrid');
+ for(const r of career.rewards(profile)){
+ const el=card(collection,'pathGoal'+(r.done?' complete':''));
+ const row=card(el,'pathLine');text('strong',['Наушники «Пульс»','Визор «Перехват»','Крылья «Полярная звезда»','Корона города'][r.id-4],row);
+ if(r.done)btn(profile.look===r.id?'Снять':'Надеть',()=>{profile.look=profile.look===r.id?0:r.id;save();updateProfile();page(0)},row,profile.look===r.id);
+ else text('b',r.value+' / '+r.max,row);
+ text('span',r.label+' · '+r.max,el);
+ if(!r.done)meter(el,r.value,r.max)
+ }
+ const info=text('details','');text('summary','Как заработать опыт',info);
+ text('p','Каждое очко матча даёт 1 XP. За завершение +50, за победу ещё +75, за каждую поимку, спасение или цель +30. С другими игроками ещё +40. Каждые 600 XP повышают уровень. Предметы меняют только внешность.',info)
+}
+window.matchProgress=(old,me,won,party)=>{
+ const p=career.progress(profile),before=career.progress(old);
+ const box=$('xpReport');box.hidden=false;box.replaceChildren();
+ const line=text('div','',box);line.className='pathLine';
+ text('strong',p.level>before.level?'↑ Новый уровень '+p.level:p.rank+' · Ур. '+p.level,line);
+ text('b','+'+(p.xp-before.xp)+' XP',line);
+ const bar=text('progress','',box);bar.max=600;bar.value=600-p.rest;
+ bar.setAttribute('aria-label','До уровня '+(p.level+1)+' осталось '+p.rest+' XP');
+ const parts=['Матч +50','Очки +'+me.score];
+ if(won)parts.push('Победа +75');
+ if(party)parts.push('Сеть +40');
+ const acts=me.jobs+me.caps+me.saves;if(acts)parts.push('Действия +'+acts*30);
+ const done=profile.contracts-(old.contracts||0);if(done)parts.push('Неделя +'+done*150);
+ text('div',parts.join('  ·  '),box);
+ const rewards=career.rewards(profile),prev=career.rewards(old);
+ const fresh=rewards.filter((r,i)=>r.done&&!prev[i].done);
+ const next=rewards.find(r=>!r.done);
+ text('strong',fresh.length?'Открыто в сезоне · '+fresh.map(r=>r.name).join(', '):next?next.name+' · '+next.label+' '+next.value+' / '+next.max:'До нового уровня '+p.rest+' XP',box);
+ const goals=career.goals(profile),prior=career.goals(old);
+ for(const r of fresh){
+ const equip=btn('Надеть · '+r.name,()=>{profile.look=r.id;save();updateProfile();
+ for(const el of box.querySelectorAll('button'))el.disabled=el===equip},box)
+ }
+ const goal=goals.find((g,i)=>g.done&&!prior[i].done)||goals.filter((g,i)=>g.value>prior[i].value).sort((a,b)=>b.value/b.max-a.value/a.max)[0];
+ if(goal)text('div',(goal.done?'✓ ':'')+goal.name+' · '+goal.value+'/'+goal.max,box)
+};
 function page(i){
  tab=i;const key=++version;tip('');panel.replaceChildren();$('tabs').replaceChildren();
  tabs.forEach((t,j)=>btn(t,()=>page(j),$('tabs'),i===j));
- $('atlasTitle').textContent=['Лето во дворе','Выбери пару','Шесть глав','Штаб района','Сообщения','Лига дворов','Мой район'][i];
+ $('atlasTitle').textContent=['Карьера','Выбери пару','Шесть глав','Штаб района','Сообщения','Лига дворов','Мой район'][i];
  if(!atlas.open)atlas.showModal();atlas.scrollTop=0;
  if(i===0){
- const level=Math.min(100,1+Math.floor(profile.points/600)),rank=['Новичок','Дворовый','Хитрец','Следопыт','Мастер побега','Гроза района','Легенда двора','Король города'][[5,10,20,35,50,75,99,100].findIndex(v=>v>=level)];
- text('h3',rank+' · Уровень '+level+' / 100');let bar=text('progress','');bar.max=600;bar.value=level===100?600:profile.points%600;
+ careerPanel();
  const n=profile.today===today()?profile.daily||0:0;
  text('p','Сегодня · '+n+' из 3　/　Сыграй матч, победи и набери 200 очков за раунд. За каждое новое задание +30 монет.');
  text('h3','Испытание дня · '+zones[today()%10]);text('p','Одинаковая карта для всех на сутки. Доставь три кристалла на сложности «Эксперт».');
