@@ -6,7 +6,7 @@ import {texture} from './models.js';
 const shapes=new Map();
 const displays={court:[4,5,6,7],old:[5,5,9,9],glass:[4,9,8,8]};
 const tones=palette.map(s=>new T.Color('#'+s));
-function unpack(name){
+export function unpack(name){
  if(shapes.has(name))return shapes.get(name);
  const data=Uint8Array.from(atob(kit[name]),s=>s.charCodeAt(0));
  const raw=new DataView(data.buffer),n=data.length/8;

@@ -10,6 +10,7 @@ server/*
 !server/server.cjs
 
 !world.min.js
+!physics70.min.js
 !Three-LICENSE.txt
 !server/rooms.cjs
 !play.js

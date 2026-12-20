@@ -64,8 +64,8 @@ function sculpt(v,spec,top){
  }
 }
 // One indexed mesh per resident. Clothing, skin and hair deform together in bind space.
-export function residentMesh(g,p,far){
- const lod=+far;
+export function residentMesh(g,p,far,reduced){
+ const lod=+far+(reduced?2:0);
  if(p.cache[lod])return p.cache[lod];
  const out=new T.BufferGeometry(),id=p.gear.actor,extra=p.cut?haircut(id+p.cut,far):null;
  const fabric=g.attributes.fabric.array,base=g.index.array.filter(i=>!(extra&&fabric[i]===3||p.noBag&&fabric[i]===4));

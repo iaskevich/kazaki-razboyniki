@@ -3,7 +3,7 @@ WORKDIR /app/server
 COPY server/package*.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-fund --no-audit
 COPY server/server.cjs server/rooms.cjs server/accounts.cjs server/engine.cjs server/town.cjs server/homes.cjs ./
-COPY world.min.js Three-LICENSE.txt index.html play.js career.js life.js district.js accounts.js city.js /app/
+COPY world.min.js physics70.min.js Three-LICENSE.txt index.html play.js career.js life.js district.js accounts.js city.js /app/
 RUN mkdir /data && chown node:node /data && chmod 700 /data
 ENV YARD_DB=/data/yard.sqlite
 USER node

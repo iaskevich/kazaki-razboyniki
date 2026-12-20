@@ -612,6 +612,8 @@ body[data-mode=pause] main header{z-index:16}
 #visuals button{width:100%;background:#e1fa4b;color:#101c2e;margin-top:10px}
 #lensbar{position:fixed;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;z-index:9999;padding:8px;border-radius:16px;background:#0b1424ce;max-width:96vw}
 #lensbar[hidden],body:not([data-mode="pause"]) #photoMode{display:none!important}
+#film70{max-width:25vw;min-height:42px;background:#223452;color:white;border:0;border-radius:10px;padding:4px}
+@media(max-width:440px){#lensbar{width:92vw;flex-wrap:wrap;justify-content:center}#lensbar #focal{order:-1;width:100%}}
 #lensbar input{width:min(25vw,170px);touch-action:none}
 #lensbar button{padding:6px 10px;font-size:14px}
 #lensbar #snap{background:#e1fa4b;color:#121b2b}
@@ -628,7 +630,7 @@ body.framing #world{visibility:visible!important}
 <label>Время года<select id="seasonView"><option value="0">Лето</option><option value="1">Осень</option><option value="2">Зима</option><option value="3">Весна</option></select></label>
 <small>Снег включает зимнее оформление. Камеру можно менять в игре кнопкой «Вид» или клавишей J. В одиночной игре фоторежим доступен через паузу.</small>
 <button id="applyVisual">Готово</button></form></dialog>
-<div id="lensbar" hidden><button id="exitLens">Назад</button><input type="range" id="focal" aria-label="Приближение" min="20" max="80" value="51"><button id="snap">Сохранить</button></div>
+<div id="lensbar" hidden><button id="exitLens">Назад</button><input type="range" id="focal" aria-label="Приближение" min="20" max="80" value="51"><select id="film70" aria-label="Стиль снимка"><option value="0">Город</option><option value="1">Портрет</option><option value="2">Плёнка</option></select><button id="snap">Сохранить</button></div>
 <script src="world.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),c=document.createElement('canvas'),g=c.getContext('2d'),S=48;

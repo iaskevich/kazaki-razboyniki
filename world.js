@@ -110,6 +110,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;ground.position.set(cx,0,cz);scene.add(ground);
  const split=layout.length===W*H*2;
  function level(p){
+ if(p.floor70===1&&p.inside>=0)return 3.26;
  if(!split||settings.atlas&&p.deck&&p.y<528)return 0;
  if(!p.lift)return 6.6*(p.deck||0);
  // Leave half a tile at each end for the flat landings.
@@ -423,6 +424,35 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  box(0,.6,2.27,3,.78,.78,'#33728d');box(0,1,2.64,3,.8,.25,'#305579')
  }
  const interior=flush();
+ let selected=0,inRoom=false;
+ const floors=[interior];
+ for(let j=1;j<3;j++){
+ const office=j===1;
+ box(0,.038,0,8.8,.12,5.86,office?'#967053':'#545859');
+ box(0,1.49,-2.83,8.76,3,.14,office?'#dad3c1':'#807d75');
+ for(const side of [-1,1]){
+ const x=side*3.55;
+ box(.42*side,1.19,-2.72,.804,2.39,.12,'#829294');
+ box(.86*side,1.2,-2.64,.067,2.4,.086,'#333e45');
+ box(x,1.5,0,.29,3,.34,'#535653');
+ if(office){
+ box(x,.78,-1.26,1.41,.086,.69,'#dfc39a');
+ box(x,1.21,-1.36,.81,.48,.07,'#27363d');
+ box(x,1.04,-1.36,.061,.37,.06,'#42454b');
+ for(let k=0;k<4;k++)box(side*(1.54+.751*k),1.67,-2.728,.69,1.68,.066,'#7d9daa')
+ }else{
+ box(side*2.01,.105,0,.09,.012,5.4,'#ffd972');
+ for(let k=0;k<4;k++)box(x,.4+k*.29,0,.32,.139,.36,'#f8bf46')
+ }
+ }
+ box(0,2.52,-2.66,1.8,.073,.081,'#ffde93');
+ const floor=flush();
+ if(!office){
+ const parked=new T.Mesh(vehicleShape(5,'#3b677e'),enamel());
+ parked.position.set(-3,.093,.09);floor.add(parked)
+ }
+ floors.push(floor)
+ }
  const torch=new T.SpotLight(0xffefba,170,23,.64,.55,1.25);scene.add(torch,torch.target);
  const drops=new T.BufferGeometry(),particles=new Float32Array(2400);
  for(let i=0;i<particles.length;i++)particles[i]=R()*28-14;
@@ -468,8 +498,12 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(shower.visible)streaks.attributes.position.needsUpdate=true;
  else drops.attributes.position.needsUpdate=true
  }
- const room=objects[player.inside];interior.visible=room?.type==='door';
- if(interior.visible)interior.position.set(room.hx/16,level(room),room.hy/16);
+ const room=objects[player.inside];inRoom=room?.type==='door';
+ selected=player.floor70===1?1:player.floor70===-1?2:0;
+ floors.forEach((floor,i)=>{
+ floor.visible=inRoom&&selected===i;
+ if(floor.visible)floor.position.set(room.hx/16,level(player),room.hy/16)
+ });
  for(const v of props)if(v)v.obj.visible=false;
  for(const o of objects){
  if(split&&o.deck!==player.deck||o.taken||hub||themed&&o.type==='roof'&&Math.hypot(o.x-player.x,o.y-player.y)>148)continue;
@@ -530,6 +564,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(j===1){box(0,.45,-.32,.07,.67,.07,dark);box(0,.8,-.32,.37,.1,.37,'#152239')}
  r.rides.push(flush(r.root))
  }
+ const moto=rideMesh('moto70');r.root.add(moto);r.rides.push(moto)
  box(0,1.845,.072,.207,.048,.034,'#1c2645');r.extras.push(flush(r.torso));
  // Keep wardrobe slot 2 for existing owners.
  for(const s of [-1,1]){
@@ -692,7 +727,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  r.cloth.color.set(!menu&&inShade(p)?'#adbffd':'#ffffff');
  const hero=menu&&p.id===0;
  const x=hero?anchor:p.x/16,z=hero?cz+7.85+(p.r?.17:-.06):p.y/16;
- q.visible=!(menu&&p.id!==0);
+ q.visible=!(menu&&p.id!==0)&&(!(p.inside>=0&&p.inside===player.inside)||(p.floor70||0)===(player.floor70||0));
+ r.throw70=Math.max(0,(p.throw70||0)-round.transit);
  if(!q.visible){r.cast.visible=false;continue}
 
  const snap=p.trip||p.lift||p.commute||Math.hypot(x-q.position.x,z-q.position.z)>3||!active;
@@ -724,9 +760,10 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  for(const m of r.body)if(m!==r.label)m.visible=!p.prop;
  if(p.prop&&p.r!==player.r)r.label.visible=false;
  if(p.ride){
- q.position.y+=p.ride===1?.068:.11;
+ q.position.y+=p.ride===4?0:p.ride===1?.068:.11;
  if(Number.isFinite(p.heading65)&&p.spinSpeed>.05)q.rotation.y=p.heading65
  }
+ if(p.ride===4)for(const a of r.limbs)a.leg.rotation.x=-1.06;
  if(p.ride===1)for(const a of r.limbs)a.leg.rotation.x=-.77+.32*Math.sin(clock*9+a.s*1.6);
 
  r.light.visible=active&&p.flash>0;
@@ -778,6 +815,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(p.commute){
  q.position.set(p.x/16,0,p.y/16);q.visible=r.cast.visible=false
  }
+ if(q.visible)r.reduced=p!==player&&Math.hypot(x-player.x/16,z-player.y/16)>(touch?4:6);
  if(q.visible)animateCitizen(r,p,clock,active&&p!==player&&Math.hypot(x-player.x/16,z-player.y/16)>(touch?7:11),!!movingSeat);
  r.wasSeated=!!p.auto;
  r.justMoved=!!movingSeat;
@@ -832,7 +870,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  for(const o of obstacles){
  const blocked=active&&(o.bounds.distanceToPoint(cam.position)<3.55||o.bounds.distanceToPoint(cam.position)<1.7||ray.intersectBox(o.bounds,hit)&&hit.distanceTo(ray.origin)<cam.position.distanceTo(ray.origin));
  const cut=menu&&o.bounds.min.z>cz+4;
- o.group.visible=!cut&&!(interior.visible&&o.bounds.max.y===5.8&&o.bounds.containsPoint(interior.position));
+ o.group.visible=!cut&&!(inRoom&&o.bounds.max.y===5.8&&o.bounds.containsPoint(floors[selected].position));
  if(active&&o.bounds.distanceToPoint(cam.position)>66)o.group.visible=false;
  o.group.scale.y=blocked&&!player.roof?(o.bounds.max.y<1.6?.28:.085):1
  }
@@ -840,7 +878,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  let a=arrows[j],m=marks[j];a.visible=!!m&&(!split||Number(m.n>=W*H)===player.deck)&&(player.scan||m.t-time<6);
  if(m){a.position.set((m.n%W+.5)*3,.045+level(player),(Math.floor(m.n/W)%H+.5)*3);a.rotation.y=-m.angle;a.scale.setScalar(player.scan?1.4:Math.min(1,7-m.t+time))}
  }
- outdoor.begin(state,focus,active&&!insideVenue&&!interior.visible&&!player.deck);
+ outdoor.begin(state,focus,active&&!insideVenue&&!inRoom&&!player.deck);
  if(drawPlace){
  drawPlace(active?focus:vec(cx,0,cz),round,clock,objects[player.inside],railway,player,all,effects,visible);
  if(insideVenue&&active&&!eye&&!photo)cam.lookAt(focus.x-Math.sin(yaw)*2.4,focus.y+1.14,focus.z-Math.cos(yaw)*2.4);
@@ -848,6 +886,9 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  }
  outdoor.end(all,runners);
  sky.visible=!insideVenue;scene.background=insideVenue?scene.fog.color:null;sky.position.copy(cam.position);motes.position.y=.19*Math.sin(clock);motes.position.x=.58*Math.cos(clock*.67);
+ cam.userData.film70=photo?Number(document.getElementById('film70').value):0;
+ cam.userData.rain70=shower.visible&&!inRoom&&!cam.userData.cabin?clock:0;
+ cam.userData.depth70=cam.position.distanceTo(focus);
  const exposure=updateSky(clock,dt,round,rules,insideVenue,sun,active,rim,state);
  cam.userData.orbit=sky.userData.orbit;
  cam.userData.water=state.water;
@@ -893,7 +934,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(part.material){resources.add(part.material);if(part.material.map)resources.add(part.material.map);if(part.material.normalMap)resources.add(part.material.normalMap)}
  });
  for(const object of resources)object.dispose();
- sky.material.uniforms.city.value.dispose();mirror?.dispose();finish.dispose();sun.shadow.dispose();renderer.renderLists.dispose()
+ cam.userData.releaseDebris?.();sky.material.uniforms.city.value.dispose();mirror?.dispose();finish.dispose();sun.shadow.dispose();renderer.renderLists.dispose()
  };
  return draw
 }

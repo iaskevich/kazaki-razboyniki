@@ -10,7 +10,7 @@ from math import sin,cos,pi
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.context.preferences.filepaths.save_version=0
 out=Path(__file__).resolve().parents[1]/'city-kit.js'
-palette='343e42 e5dac4 7e8686 996443 236664 d7b263 985139 393339 c6c2ae 536f7b d6ab80 afbbb8 b55a42 728c8f e7cfa8 495c60 476374 395d71 324951 6a8390 612e21 3e4541 6b4536 253c49 1a5a50 854634 2a404d 7a5736 203536 d9a444 647635 52682e fbe8af d1d9d5 e66528 9b9890 31593c 1b4034 638052 243e51 182922 183759 854634'.split()
+palette='343e42 e5dac4 7e8686 996443 236664 d7b263 985139 393339 c6c2ae 536f7b d6ab80 afbbb8 b55a42 728c8f e7cfa8 495c60 476374 395d71 324951 6a8390 612e21 3e4541 6b4536 253c49 1a5a50 854634 2a404d 7a5736 203536 d9a444 647635 52682e fbe8af d1d9d5 e66528 9b9890 31593c 1b4034 638052 243e51 182922 183759 854634 8e3432 2e4b65 fff7dd cd2221 1e2226'.split()
 materials=[]
 for i,c in enumerate(palette):
  m=bpy.data.materials.new('swatch_%02d'%i)
@@ -280,6 +280,8 @@ for j in range(10):box(.05+j*.12,.42,0,.03,.8,.03,2)
 box(.59,.86,0,1.18,.046,.061,5)
 module('wicket')
 detail=Path(__file__).with_name("district65.py")
+exec(compile(detail.read_text(encoding="utf8"),str(detail),"exec"))
+detail=Path(__file__).with_name("metro70.py")
 exec(compile(detail.read_text(encoding="utf8"),str(detail),"exec"))
 out.write_text('// Generated in Blender by tools/city50.py\nexport const palette='+json.dumps(palette)+';\nexport default '+json.dumps(kit,separators=(',',':'))+';\n')
 if '--' in sys.argv:

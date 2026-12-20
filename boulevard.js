@@ -51,11 +51,40 @@ export function boulevard({atlas,cam,save,stamp,lights,onScreen}){
  }
  const flocks=atlas.shelters.map(s=>({...s,start:-10}));
 
- const garden=atlas.garden;
+ const garden=atlas.garden,pool=atlas.pool,waveTime={value:0};
+ if(pool){
+ save('pool70',1,new T.Mesh(new T.CylinderGeometry(3.84,4,.72,36),new T.MeshStandardMaterial({color:0x647f85})));
+ const water=new T.MeshStandardMaterial({color:0x318c98,metalness:.24,roughness:.21});
+ water.onBeforeCompile=s=>{
+ s.uniforms.phase70=waveTime;
+ s.vertexShader='varying vec2 sheet70;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nsheet70=position.xz;');
+ s.fragmentShader='uniform float phase70; varying vec2 sheet70;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+ vec2 uv=sheet70;
+ vec2 tile=abs(fract(uv*3.+.5)-.5);
+ float grout=smoothstep(.468,.496,max(tile.x,tile.y));
+ float wave=sin(uv.x*9.+sin(uv.y*6.+phase70)+phase70)*cos(uv.y*12.-phase70);
+ float fres=pow(1.-abs(dot(normal,normalize(vViewPosition))),2.);
+ outgoingLight*=.78+.19*wave+.08*grout;
+ outgoingLight+=vec3(.39,.65,.77)*(fres+.23*pow(max(0.,wave),6.))*(.23+min(1.,length(outgoingLight)));
+ outgoingLight+=.14*smoothstep(3.51,3.7,length(uv));
+ #include <opaque_fragment>`)
+ };
+ save('surface70',1,new T.Mesh(new T.CylinderGeometry(3.78,3.78,.034,36),water));
+ save('rings70',4,new T.Mesh(new T.RingGeometry(.95,1,28),new T.MeshBasicMaterial({color:0xb7f8fd,side:T.DoubleSide,transparent:true,opacity:.42})))
+ }
  if(garden)flocks.push({...garden,id:15});
  const near=(x,z,d)=>Math.abs(cam.position.x-x)<d&&Math.abs(cam.position.z-z)<d&&onScreen(x,2,z,6);
  return (pos,match,player,hazards)=>{
  const t=match.transit,low=cam.userData.light;
+ if(pool&&near(pool.x,pool.z,51)){
+ waveTime.value=t;
+ stamp('pool70',pool.x,.36,pool.z);
+ stamp('surface70',pool.x,.744,pool.z);
+ for(let i=0;i<4;i++){
+ const swim=player.swim70&&Math.hypot(player.x/16-pool.x,player.y/16-pool.z)<2.75;
+ stamp('rings70',swim?player.x/16:pool.x, .768,swim?player.y/16:pool.z,0,(.01+(t*.61+i*.25)%1)*(swim?.93:3.36),-Math.PI/2)
+ }
+ }
  if(garden&&near(garden.x,garden.z,low?31:46)){
  const {x,z}=garden;
  stamp('basin65',x,0,z,0,.86);

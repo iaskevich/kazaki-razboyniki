@@ -83,16 +83,36 @@ export function finishFrame(renderer){
  const depth=new T.DepthTexture(1,1,T.UnsignedIntType);
  const target=new T.WebGLRenderTarget(1,1,{depthTexture:depth,samples:Math.min(matchMedia("(pointer:coarse)").matches?0:2,renderer.capabilities.maxSamples),colorSpace:T.SRGBColorSpace});
  const res=new T.Vector2(),pass=new T.Scene(),ortho=new T.OrthographicCamera(-1,1,1,-1,0,1);
- const uniforms={speed:{value:0},mist:{value:0},up:{value:new T.Vector3()},eyeY:{value:0},sunAt:{value:new T.Vector3()},frame:{value:target.texture},depthMap:{value:depth},px:{value:new T.Vector2()},exposure:{value:1},night:{value:0}};
+ const uniforms={film70:{value:new T.Vector3()},speed:{value:0},mist:{value:0},up:{value:new T.Vector3()},eyeY:{value:0},sunAt:{value:new T.Vector3()},frame:{value:target.texture},depthMap:{value:depth},px:{value:new T.Vector2()},exposure:{value:1},night:{value:0}};
  const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
  uniforms,depthTest:false,depthWrite:false,
  vertexShader:'varying vec2 at;void main(){at=uv;gl_Position=vec4(position.xy,0.,1.);}',
- fragmentShader:`uniform sampler2D frame,depthMap;uniform vec2 px;uniform vec3 sunAt;uniform float night,exposure,speed,mist,eyeY;uniform vec3 up;varying vec2 at;
+ fragmentShader:`uniform sampler2D frame,depthMap;uniform vec2 px;uniform vec3 sunAt,film70;uniform float night,exposure,speed,mist,eyeY;uniform vec3 up;varying vec2 at;
  float distAt(vec2 p){return 20.4/(170.-texture2D(depthMap,p).r*169.88);}
  float occlusion(float dz){return clamp(dz*3.2,-1.,1.)*(1.-smoothstep(.21,1.3,abs(dz)));}
  void main(){
  vec3 base=texture2D(frame,at).rgb;
  float z=distAt(at),shade=0.;
+ // Same render target for near-edge smoothing, focus and rain.
+ vec2 slope=vec2(dFdx(z),dFdy(z));
+ if(film70.x==1.&&z>film70.z+1.5){
+ vec2 r=px*smoothstep(1.5,12.,z-film70.z)*3.;
+ vec3 soft=texture2D(frame,at+r).rgb+texture2D(frame,at-r).rgb+
+ texture2D(frame,at+vec2(r.x,-r.y)).rgb+texture2D(frame,at+vec2(-r.x,r.y)).rgb;
+ base=mix(base,soft*.25,.67);
+ }else if(dot(slope,slope)>.014){
+ vec2 edge=normalize(slope)*px*.52;
+ base=mix(base,(texture2D(frame,at+edge).rgb+texture2D(frame,at-edge).rgb)*.5,.39);
+ }
+ if(film70.y>0.){
+ vec2 grid=at*vec2(26.,16.);
+ grid.y+=film70.y*.81;
+ float seed=fract(sin(dot(floor(grid),vec2(42.31,77.77)))*196.11);
+ vec2 d=fract(grid)-.5;
+ d.x+=.31*(seed-.5);d.y*=.63;
+ float bead=(1.-smoothstep(.042,.077,length(d)))*step(.895,seed)*smoothstep(.08,.32,distance(at,vec2(.5)));
+ if(bead>0.)base=mix(base,texture2D(frame,at+d*.13).rgb+.11+.94*d.y,.59*bead);
+ }
  vec3 halo=vec3(0.);
  float spin=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))*3.14159;
  vec2 dir=vec2(sin(spin),cos(spin));
@@ -159,6 +179,11 @@ export function finishFrame(renderer){
  base=mix(base,(texture2D(frame,at-delta).rgb+texture2D(frame,at-2.*delta).rgb)*.5,.23*speed*smoothstep(.09,.33,rim));
  }
  base*=1.-(.31+.21*speed)*rim;
+ if(film70.x==2.){
+ base=mix(base,vec3(dot(base,vec3(.25,.65,.1))),.24);
+ base=base*vec3(1.08,1.,.86)+vec3(.009,.014,.027);
+ base+=.012*(spin-1.57);
+ }
  gl_FragColor=vec4(base,1.);
  #include <colorspace_fragment>
  }`
@@ -167,6 +192,7 @@ export function finishFrame(renderer){
  function draw(scene,cam,night,quality,exposure=1){
  uniforms.exposure.value=exposure;
  uniforms.speed.value=cam.userData.speed||0;
+ uniforms.film70.value.set(cam.userData.film70||0,cam.userData.rain70||0,cam.userData.depth70||6);
  uniforms.mist.value=scene.background?0:cam.userData.mist||0;
  uniforms.eyeY.value=cam.position.y;
  const m=cam.matrixWorld.elements,p=cam.projectionMatrix.elements;

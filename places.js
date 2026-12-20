@@ -318,6 +318,7 @@ function outdoor(v){
  save('H'+v,96);if(p===7&&layout.length===2*W*H){mall(v,true);save('upper'+v,96)}
  }
  if(style){
+ if(p!==6)for(let i=0;i<4;i++)save('crown'+i,28,new T.Group().add(cityPart(style+'Crown'+i)));
  save('detail',64,new T.Group().add(cityPart(p===6?'works':style+'Trim')));
  if(p!==6){
  // Irregular shards left around the opening, plus thin radial cracks.
@@ -803,6 +804,7 @@ function outdoor(v){
  const range=(cam.position.x-u)**2+(cam.position.z-v)**2;
  if(range<(cam.light?400:1089)){
  stamp('detail',u,height,v);
+ if(p!==6)stamp('crown'+Math.floor(hash(n)*4),u,height,v);
  if(p!==6&&range<(cam.light?121:324))for(const side of sides){
  if((cam.position.z-v)*side<0)continue;
  if(settings.sector&&round.broken){

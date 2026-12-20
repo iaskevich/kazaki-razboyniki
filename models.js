@@ -129,7 +129,18 @@ export function walker(root,crowd=false){
  return {root,torso,head,cloth,limbs,shoe:shoe.value,dye:dye.value}
 }
 
+import {unpack} from './fronts.js';
 export function vehicleShape(model,paint){
+ if(model>=3&&model<=6){
+ const g=unpack('motor70'+model).clone(),{panel,color}=g.attributes;
+ const body=new T.Color(paint),surface=new Uint8Array(panel.count);
+ for(let j=0;j<panel.count;j++){
+ const kind=surface[j]=Math.max(0,panel.getX(j)-42);
+ if(kind===1)color.setXYZ(j,body.r,body.g,body.b)
+ }
+ g.deleteAttribute('panel');g.setAttribute('surface',new T.BufferAttribute(surface,1));
+ return g
+ }
  const id=['sedan','taxi','wagon','sedan','wagon','sedan','van'][model];
  const g=geometry(id).clone(),body=new T.Color(paint);
  const {surface,color}=g.attributes;
@@ -154,6 +165,7 @@ export function enamel(){
  env+=dark*block*vec3(.72,.52,.24)*step(.62,fract(st.x*340.))*step(.65,fract(ray.y*21.));
  env=mix(env,env*vec3(.041,.071,.12)+vec3(.006,.013,.029)*max(ray.y,0.),dark);
  float fres=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+ if(finish>1.5&&length(vViewPosition)<8.&&mod(gl_FragCoord.x+gl_FragCoord.y*2.,4.)<.5)discard;
  if(finish>1.5)outgoingLight=reflectedLight.directSpecular+vec3(.008,.016,.025)*(1.-.66*dark)+env*(.31+.47*fres)+smoothstep(.35,.37,vColor.g)*vec3(.17,.29,.31);
  else outgoingLight+=env*(.082+.32*fres);
  if(wet>.01){

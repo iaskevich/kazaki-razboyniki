@@ -43,7 +43,10 @@ export function chassis(templates,root,paint){
  for(const axle of [f,b])for(const sign of [-1,1]){
  const x=c.x+sn*axle+sign*track*cs,z=c.z+cs*axle-sign*track*sn;
  const steer=axle===f?state.steer:0;
- dummy.position.set(x,r+(state.contact?.[index++]||0),z);
+ const damaged=c.panels?.[sign===1?3:2];
+ const loss=damaged?.depth>=28&&axle*damaged.pos>=0?.076:0;
+ dummy.scale.set(1,1-loss/r,1-loss/r);
+ dummy.position.set(x,r-loss+(state.contact?.[index++]||0),z);
  dummy.rotation.set(sign*state.distance/r,c.yaw+steer+(sign<0?Math.PI:0),0,'YXZ');
  dummy.updateMatrix();
  if(m.count<m.instanceMatrix.count)m.setMatrixAt(m.count++,dummy.matrix)

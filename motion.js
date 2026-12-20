@@ -95,6 +95,12 @@ export function transfer(r,p,now,doors,active){
  const open=ease(t,.17,.45)*(1-ease(t,.78,1));
  const key=car.id,flags=doors.get(key)||[0,0],i=side===1?1:0;
  flags[i]=Math.max(flags[i],open);doors.set(key,flags);
+ a.grip=ease(t,.086,.225)*(1-ease(t,.325,.49));
+ const hinge=car.model===6?1.49:.68,lever=car.model===6?.63:.88;
+ const handleX=side*(.926+lever*Math.sin(open*1.13)),handleZ=hinge-lever*Math.cos(open*1.13);
+ a.handleX=car.x+Math.cos(angle)*handleX+Math.sin(angle)*handleZ;
+ a.handleZ=car.z-Math.sin(angle)*handleX+Math.cos(angle)*handleZ;
+ a.handleY=[.95,.93,.94,.965,.965,.73,1.09][car.model];
  const sit=ease(t,.41,.78),swivel=ease(t,.61,.88),approach=ease(t,0,.34);
  const localX=side*mix(1.56,.43,sit),localZ=(car.model===6?.83:-.11)-.23*Math.sin(Math.PI*sit);
  const X=car.x+Math.cos(angle)*localX+Math.sin(angle)*localZ;

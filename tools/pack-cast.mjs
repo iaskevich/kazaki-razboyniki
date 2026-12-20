@@ -1,8 +1,19 @@
 import fs from 'node:fs';
 import sharp from 'sharp';
-import {MeshoptSimplifier as simpl} from 'meshoptimizer';
+import {MeshoptSimplifier as simpl, MeshoptEncoder as enc, MeshoptDecoder as dec} from 'meshoptimizer';
 if(process.argv.length!==5)throw Error('node tools/pack-cast.mjs Ilya.glb Nika.glb Mark.glb');
-await simpl.ready;
+await Promise.all([simpl.ready,enc.ready,dec.ready]);
+function compress(array){
+ const src=new Uint8Array(array.buffer);
+ const buf=enc.encodeIndexBuffer(src,array.length,2);
+ const check=new Uint16Array(array.length);
+ dec.decodeIndexBuffer(new Uint8Array(check.buffer),array.length,2,buf);
+ for(let i=0;i<array.length;i+=3){
+ const a=array[i],b=array[i+1],c=array[i+2],x=check[i],y=check[i+1],z=check[i+2];
+ if(!(a===x&&b===y&&c===z||a===y&&b===z&&c===x||a===z&&b===x&&c===y))throw Error('index mismatch')
+ }
+ return [array.length,encode(buf)]
+}
 const encode=v=>Buffer.from(v.buffer,v.byteOffset,v.byteLength).toString('base64');
 const result=[];
 for(const [id,file] of process.argv.slice(2).entries()){
@@ -35,7 +46,7 @@ for(const [id,file] of process.argv.slice(2).entries()){
  const P=[],N=[],U=[],W=[],B=[],I=[],K=[];
  for(const {x,y,size,n,pos,uv,idx,norm,joint,wt} of pieces){
  if(far&&/eye(brow|lash)|Reflector|Binding/.test(n))continue;
- const target=(far?.24:1)*(/^Body/.test(n)?8500:/^male/.test(n)?7200:/Red|Denim/.test(n)?3250:/^Cotton/.test(n)?1000:/^high/.test(n)?450:/^shoes/.test(n)?900:/short|pony/.test(n)?3200:400);
+ const target=(far?.24:1)*(/^Body/.test(n)?11000:/^male/.test(n)?8200:/Red|Denim/.test(n)?3250:/^Cotton/.test(n)?1000:/^high/.test(n)?800:/^shoes/.test(n)?1300:/short|pony/.test(n)?3200:400);
  let ii=idx;
  if(idx.length>target*3){
  const args=[Math.floor(target)*3,far?.06:.012,far?['Permissive']:[]];
@@ -54,7 +65,9 @@ for(const [id,file] of process.argv.slice(2).entries()){
  }
  }
  console.log(id,far,P.length/3,I.length/3);if(P.length>65535*3)throw Error('index');
- return [Int16Array.from(P),Int8Array.from(N),Uint16Array.from(U),Uint8Array.from(W),Uint8Array.from(B),Uint16Array.from(I),Uint8Array.from(K)].map(encode)
+ const [secondary]=simpl.simplify(Uint32Array.from(I),Float32Array.from(P,x=>x/15000),3,Math.floor(I.length*(far?.34:.53)/3)*3,far?.08:.025,['Permissive']);
+ console.log('secondary',secondary.length/3);
+ return [Int16Array.from(P),Int8Array.from(N),Uint16Array.from(U),Uint8Array.from(W),Uint8Array.from(B),Uint16Array.from(I),Uint8Array.from(K),Uint16Array.from(secondary)].map((v,k)=>k===5||k===7?compress(v):encode(v))
  }
  result.push({bones,texture,near:pack(false),far:pack(true)})
 }

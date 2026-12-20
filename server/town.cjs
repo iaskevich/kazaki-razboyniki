@@ -107,7 +107,7 @@ module.exports=function(db,srv,send){
  });
  return m=>{
 
- if(p.room&&m.type==='walk'&&Number.isFinite(m.x)&&Number.isFinite(m.y)){p.x=Math.max(12,Math.min(900,m.x));p.y=Math.max(14,Math.min(515,m.y));p.dance=+!!m.dance;p.ride=[1,2,3].includes(m.ride)?m.ride:0;p.jump=m.jump>0?.3:0}
+ if(p.room&&m.type==='walk'&&Number.isFinite(m.x)&&Number.isFinite(m.y)){p.x=Math.max(12,Math.min(900,m.x));p.y=Math.max(14,Math.min(515,m.y));p.dance=+!!m.dance;p.ride=[1,2,3,4].includes(m.ride)?m.ride:0;p.jump=m.jump>0?.3:0}
  if((m.type==='chat'||m.type==='radio')&&now()-(p.lastChat||0)>900){
  p.lastChat=now();const line=u.name+' · '+String(m.msg||'').replace(/[<>\x00-\x1f]/g,'').slice(0,90);
  for(const a of (p.room||p.game?.members||[]).values())if((p.room||p.game.sim.all[p.id].r===p.game.sim.all[a.id].r)&&!blocked(a.uid,id))send(a.conn,{type:'radio',line})

@@ -136,7 +136,7 @@ const places=['Двор','Старый город','Парк','Мегаполи�
 const skins=['Искра','Ветер','Лис · янтарные очки','Север'],tints=['#ffd36a','#72e9da','#fa9ccc','#b498ff','#9cdc52'];
 const clean=(s,max=16)=>String(s||'').replace(/[<>\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,max);
 const identity=()=>({name:profile.name,look:profile.look,tint:profile.tint,job:+profile.job||0,gear:life.loadout(profile),boost:profile.boost});
-const fit=g=>({actor:[1,2].includes(g?.actor)?g.actor:0,model:[0,1,2,5,6].includes(g?.model)?g.model:-1,paint:/^#[0-9a-f]{6}$/i.test(g?.paint)?g.paint:'',kit:[1,2].includes(g?.kit)?g.kit:0,style:[1,2,3,4,5].includes(g?.style)?g.style:0,...Object.fromEntries(['hair','face','shoes','dance'].map(k=>[k,[1,2,3].includes(g?.[k])?g[k]:0]))});
+const fit=g=>({actor:[1,2].includes(g?.actor)?g.actor:0,model:[0,1,2,3,4,5,6].includes(g?.model)?g.model:-1,paint:/^#[0-9a-f]{6}$/i.test(g?.paint)?g.paint:'',kit:[1,2].includes(g?.kit)?g.kit:0,style:[1,2,3,4,5].includes(g?.style)?g.style:0,...Object.fromEntries(['hair','face','shoes','dance'].map(k=>[k,[1,2,3].includes(g?.[k])?g[k]:0]))});
 const validate=u=>({name:clean(u?.name)||'Гость',gear:fit(u?.gear),look:[0,1,2,3,4,5,6,7].includes(u?.look)?u.look:0,tint:tints[u?.tint]?Number(u.tint)||0:0,job:[0,1,2,3,4].includes(u?.job)?u.job:0,boost:!!u?.boost});
 const jobNames=[['Следопыт','Спринтер','Наблюдатель','Капитан','Искатель'],['Ниндзя','Акробат','Хамелеон','Иллюзионист','Спасатель']];
 const happenings=['Блэкаут','Туман','Ливень','Последний поезд','Лунная ночь','Тайник','Перехват','Смена сторон'];
@@ -328,6 +328,9 @@ function routes65(city){
  if(n!=null){
  park.fountain=n;city.garden={x:(park.x+n%35+.5)*3,z:(park.y+Math.floor(n/35)+.5)*3}
  }
+ // Reserve a clear 3 x 3 patch for the park swimming pool.
+ const center=Array.from(park.data,(_,i)=>i).find(i=>i%35>3&&i%35<31&&i>=105&&i<560&&[-36,-35,-34,-1,0,1,34,35,36].every(j=>park.data[i+j]==='.'));
+ if(center!=null)city.pool={x:(park.x+center%35+.5)*3,z:(park.y+Math.floor(center/35)+.5)*3};
  const stops=city.shelters=[];
  for(let row=0;row<4;row++)for(let i=0;i<3;i++){
  const x=77.5+123*i+((row+i)%2?0:19),z=9+row*87+7.9;
@@ -591,7 +594,8 @@ function carContact(c,o,x,z,yaw){
  if(now-(atlas.impacts.get(pair)??-10)<.65){c.v=0;return true}
  atlas.impacts.set(pair,now);
  const damage=Math.min(85,Math.max(1,Math.round((closing-1.5)*2.8)));
- const impulse=closing*.68;
+ const mass=v=>[1.41,1.48,1.63,2.05,2.24,1.26,3.24][v.model]||1.41;
+ const mc=mass(c),mo=mass(o),impulse=closing*1.36/(mc+mo);
  function hit(body,delta){
  if(body.hp===0)return;
  const hp=Math.max(0,(body.hp??100)-damage),panels=impactPanels(body,best,damage);
@@ -615,7 +619,7 @@ function carContact(c,o,x,z,yaw){
  round.cars={...round.cars,[id]:stopped}
  }
  }
- hit(c,-impulse*nc);hit(o,impulse*no);
+ hit(c,-impulse*mo*nc);hit(o,impulse*mc*no);
  effect('crash',{x:best.x*16,y:best.z*16},.72,39,'−'+damage+'%');
  return true
 }
@@ -745,16 +749,18 @@ function driveCar(p,a,dt){
  repairStep(p,a,dt);
  if(Math.abs(c.v)>1&&!heard(p))p.engineTrail={x:c.x,z:c.z,until:round.transit+6};
  const stunned=c.stun>round.transit;
- const goal=stunned?c.v:a.sprint?0:gas*(gas<0?6:c.hp<35?11.5:17);
+ const flat=(c.panels?.[2]?.depth>=28?1:0)-(c.panels?.[3]?.depth>=28?1:0);
+ const damagedTyre=!!flat||c.panels?.[2]?.depth>=28;
+ const goal=stunned?c.v:a.sprint?0:gas*(gas<0?6:damagedTyre?9:c.hp<35?11.5:17);
  // Traction is part of the match, independent of local visual settings.
  const van=c.model===6,sport=c.model===5,wagon=c.model===2||c.model===4;
  const wet=round.event==='Ливень'||rules.weather===1;
  const hydro=wet?Math.min(1,Math.max(0,(Math.abs(c.v)-11)/6))**2:0;
- const grip=(1-.21*hydro)*(round.event==='Ливень'||rules.weather===1?.76:rules.weather===3?.56:1);
+ const grip=(damagedTyre?.71:1)*(1-.21*hydro)*(round.event==='Ливень'||rules.weather===1?.76:rules.weather===3?.56:1);
  const braking=a.sprint||gas*c.v<0;
  const rate=braking?(a.sprint?24:18)*grip:gas?(van?6.85:sport?8.65:wagon?7.68:8)*Math.sqrt(grip):6;
  const speed=Math.abs(c.v);
- const command=stunned?0:steer;
+ const command=stunned?0:clamp(steer+flat*.09*Math.min(1,speed/5));
  c.rack=(c.rack||0)+(command-(c.rack||0))*(1-Math.exp(-dt*(steer?13:21)));
  if(!steer&&Math.abs(c.rack)<.01)c.rack=0;
  // Limit lateral acceleration. Hard braking leaves less grip for turning.
@@ -927,8 +933,9 @@ function stunt(p,key){
  if(p.roof){const a=objects[p.inside],b=objects.filter(o=>o.type==='roof'&&o!==a&&dist(o,a)<490).sort((u,v)=>dist(p,u)-dist(p,v))[0];if(b){p.leap={x:p.x,y:p.y,start:round.transit};p.inside=b.id;p.x=b.hx;p.y=b.hy;p.locked=10}}
  }else if(key==='slide'&&!p.slide&&p.energy>.27){p.slide=.53;p.energy-=.27}
  else if(key==='ride'&&!p.rideCD&&p.inside<0&&!p.jump){
+ if(p.swim70)return;
  p.ride=p.ride?0:p.nextRide||1;
- if(p.ride)p.nextRide=p.ride%3+1;
+ if(p.ride)p.nextRide=p.ride%4+1;
  p.spinSpeed=p.lean65=0;p.rideCD=.45
  }
  else if(key==='dance')p.dance=4;
@@ -1145,6 +1152,7 @@ function context(p){
 }
 const verbs={shuttle:'В автобус',stand:'Остановка',joinCar:'В салон',car:'За руль',park:'Выйти',metro:'В метро',stairs:'Эскалатор',train:'Сесть в поезд',out:'Выйти',door:'Войти',roof:'Наверх',power:'Щиток',bin:'В бак',closet:'В шкаф',vault:'Перелезть',tunnel:'В тоннель'};
 function warp(p,o){
+ p.swim70=false;p.floor70=0;
  p.strideSpeed=0;
  delete p.commute;delete p.climbing;delete p.leap;delete p.drop65;
  if(p.auto)leaveCar(p);
@@ -1153,7 +1161,7 @@ function warp(p,o){
 }
 function exitPlace(p){
  delete p.climbing;delete p.leap;
- const obj=objects[p.inside];if(obj)warp(p,obj);p.inside=-1;p.roof=false;p.locked=0
+ const obj=objects[p.inside];if(obj)warp(p,obj);p.inside=-1;p.floor70=0;p.roof=false;p.locked=0
 }
 function use(p,o){
  if(!o||p.interact>0||p.caught)return;
@@ -1183,7 +1191,7 @@ function use(p,o){
  if(occupant.r!==p.r){exitPlace(occupant);occupant.safe=0;tell('Укрытие обнаружено!')}
  return
  }
- p.inside=o.id;p.roof=o.type==='roof';p.locked=12;p.ride=0;
+ p.inside=o.id;p.floor70=0;p.roof=o.type==='roof';p.locked=12;p.ride=0;
  if(p.roof&&atlas&&human(p)){
  p.climbing={x:o.x+Math.sign(o.hx-o.x)*16,y:o.y,start:round.transit};
  p.interact=1.65
@@ -1221,6 +1229,14 @@ function hitWindow(p){
  }
  return false
 }
+function cone70(p){
+ if(!atlas||p.ride||p.deck||p.auto||p.inside>=0||p.jump||p.trip||p.commute)return;
+ for(const o of atlas.around(p.x/16,p.y/16)||[]){
+ if(o.id!=='cone'||round.broken[o.key])continue;
+ const q=round.pushes[o.key]||o;
+ if(Math.hypot(q.x-p.x/16,q.z-p.y/16)<1.54)return o
+ }
+}
 function action(p,key){
  if(!p||p.commute||p.climbing||p.leap||p.drop65||p.fall>0||p.lift||p.caught||round.wait>0&&!p.r)return;
  if(p.auto){
@@ -1239,6 +1255,17 @@ function action(p,key){
  return
  }
  if(p.trip)return chooseStation(p,key);
+ if(key==='d'&&atlas&&objects[p.inside]?.type==='door'){
+ if(p.nextFloor>round.transit)return;
+ p.floor70=p.floor70===1?-1:p.floor70===-1?0:1;
+ p.nextFloor=round.transit+.82;
+ p.x=objects[p.inside].hx;p.y=objects[p.inside].hy;return
+ }
+ if(key==='c'&&cone70(p)){
+ const o=cone70(p);
+ round.broken[o.key]=[round.transit,p.face,1.52];p.throw70=round.transit+.48;
+ effect('stone',{x:p.x+Math.sin(p.face)*45,y:p.y+Math.cos(p.face)*45},1,35,'Стук');return
+ }
  if(key==='d'&&stop65(p))return transit65(p,stop65(p),key);
  if(['jump','slide','ride','dance','class'].includes(key))return stunt(p,key);
  if(key==='use')return use(p,context(p));
@@ -1277,7 +1304,7 @@ function shiftRoom(p,a,dt){
  const o=objects[p.inside];if(!o)return;
  if(!o.hx)return;
  const len=Math.max(1,Math.hypot(a.x,a.y));
- p.x=Math.max(o.hx-48,Math.min(o.hx+48,p.x+a.x/len*86*dt));
+ p.x=Math.max(o.hx-(p.floor70===-1?26:48),Math.min(o.hx+48,p.x+a.x/len*86*dt));
  p.y=Math.max(o.hy-26,Math.min(o.hy+26,p.y+a.y/len*86*dt))
 }
 function driveHuman(p,a,dt){
@@ -1285,6 +1312,9 @@ function driveHuman(p,a,dt){
  const n=cell(p);
  if(stairs.has(n)&&a.y*(p.deck?1:-1)>.25&&Math.abs(p.y-Y(n))<18)return takeStairs(p,n);
   if(p.inside>=0){shiftRoom(p,a,dt);return}
+ const pool=atlas?.pool;
+ p.swim70=!!(pool&&!p.deck&&!p.jump&&Math.hypot(p.x/16-pool.x,p.y/16-pool.z)<3.68);
+ if(p.swim70){p.ride=0;p.slide=0}
  p.sneak=a.sneak&&!a.sprint;
  p.dashing=!!(a.sprint&&p.energy>.025&&(a.x||a.y));p.energy=Math.max(0,Math.min(1,p.energy+dt*(p.dashing?-.31:.115)));
  if(p.slide&&!a.x&&!a.y)a={...a,x:Math.sin(p.face),y:Math.cos(p.face)};
@@ -1294,9 +1324,9 @@ function driveHuman(p,a,dt){
  const phi=magnitude?Math.atan2(a.x,a.y):p.heading65||0;
  let angle=(p.spinSpeed||0)<.45?phi:p.heading65??phi;
  const diff=Math.atan2(Math.sin(phi-angle),Math.cos(phi-angle));
- const turn=(bike?3.2:p.ride===2?5.4:4.2)*grip*dt;
+ const turn=(p.ride===4?2.75:bike?3.2:p.ride===2?5.4:4.2)*grip*dt;
  angle+=Math.max(-turn,Math.min(turn,diff));
- const top=bike?15.1:p.ride===2?12.8:11.8;
+ const top=p.ride===4?17:bike?15.1:p.ride===2?12.8:11.8;
  const desired=magnitude&&Math.abs(diff)<1.97?(a.sneak?3:top*(p.dashing?1:.84)):0;
  const speed=p.spinSpeed||0;
  p.spinSpeed=speed+Math.max(-19*grip*dt,Math.min(dt*(bike?8:12),desired-speed));
@@ -1306,7 +1336,7 @@ function driveHuman(p,a,dt){
  if(p.spinSpeed>2&&Math.hypot(p.x-x,p.y-y)<dt*4)p.spinSpeed=0;
  p.next=cell(p);return
  }
- const pace=p.slide?2.3:p.speed?1.35:rules.kind==='solo9'&&!p.r?1.32:1;
+ const pace=p.swim70?.42:p.slide?2.3:p.speed?1.35:rules.kind==='solo9'&&!p.r?1.32:1;
  const len=Math.hypot(a.x,a.y);
  const ramp=len?Math.max(.25,p.strideSpeed||0):0;
  p.strideSpeed=len?Math.min(1,ramp+dt*9):Math.max(0,(p.strideSpeed||0)-dt*14);

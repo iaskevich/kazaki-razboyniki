@@ -183,7 +183,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  const runningGear=chassis(templates,root,lacquer),tyres=tyreEffects(root,cam);
  function bentCar(c,y,pitch,roll,detail){
  const open=doors.get(c.id)||[0,0];
- const key=Number(detail)+':'+c.model+(c.paint||"")+":"+c.kit+JSON.stringify(c.panels)+open.map(Boolean).join();
+ const key=Number(!!c.repair)+':'+Number(c.hp===0)+':'+Number(detail)+':'+c.model+(c.paint||"")+":"+c.kit+JSON.stringify(c.panels)+open.map(Boolean).join();
  let entry=damaged.get(c.id);
  if(entry?.key!==key){
  if(entry)discard(c.id,entry);
@@ -194,10 +194,24 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  if(c.panels)crush(m,c.panels);m.castShadow=!m.material.isMeshBasicMaterial;m.receiveShadow=true
  }
  if(open.some(Boolean))splitDoors(group,c.model,open);
+ if(c.model>=3&&c.model!==6&&(c.repair||c.hp===0)){
+ const front=c.hp!==0||!c.panels?.[1],sign=front?1:-1;
+ const length=front?.86:.52;
+ const lid=new T.BoxGeometry(1.58,.049,length);lid.translate(0,0,length*.5*sign);
+ const tint=new T.Color(c.paint||paint[c.model]);
+ const n=lid.attributes.position.count,col=new Float32Array(n*3);
+ for(let i=0;i<n;i++)tint.toArray(col,i*3);
+ lid.setAttribute('color',new T.BufferAttribute(col,3));
+ lid.setAttribute('surface',new T.BufferAttribute(new Uint8Array(n).fill(1),1));
+ const m=new T.Mesh(lid,lacquer);m.userData.hinge=sign;
+ m.position.set(0,c.model===5?.83:1.09,front?1.22:-1.54);
+ group.add(m)
+ }
  if(c.kit)kit(group,c.kit,c.kit===1?spoiler:neon,c.model);
  entry={key,group};damaged.set(c.id,entry)
  }
  for(const m of entry.group.children){
+ if(m.userData.hinge)m.rotation.x=-m.userData.hinge*(c.repair?1.05*Math.min(1,c.repair*3,(3-c.repair)*3):.32);
  const side=m.userData.side;if(side)m.rotation.y=-side*1.13*open[side>0?1:0]
  }
  entry.group.visible=true;
@@ -228,7 +242,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  box(-1.84,1.78,.05,.64,1.02,.061,'#e9e3ce');
  for(let i=0;i<7;i++)box(-1.84,2.14-i*.114,.096,.51,.04,.012,i%2?ink:'#2f7597');
  save('shelter');
- const lampOffsets=[[.72,.997,-2.381],[.69,.81,-2.332],[.73,.967,-2.292],[.72,.997,-2.381],[.73,.967,-2.292],[.72,.997,-2.381],[.815,.895,-2.36]];
+ const lampOffsets=[[.72,.997,-2.381],[.69,.81,-2.332],[.73,.967,-2.292],[.6,.89,-2.21],[.6,.91,-2.21],[.6,.65,-2.21],[.6,1.03,-2.21]];
  const lampPoint=new T.Vector3(),lampRotation=new T.Euler();
 
  // Pool by skeleton so crossing a block never forces a rig swap.
@@ -413,7 +427,8 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  const accessory=!actor.phone&&!actor.sitting&&!actor.alert&&!r.courier&&!r.pet&&actor.fall===0&&cam.position.distanceToSquared(actor.root.position)<(cam.userData.light?81:210);
  actor.held=accessory?(cam.userData.storm?'umbrella':i%4===0?'coffee':i%4===2?'bag':null):null;
  actor.phase=r.pace;actor.walking=r.walking;actor.run=r.run;actor.turn=r.turn;
- const far=cam.position.distanceToSquared(actor.root.position)>36;
+ const distance=cam.position.distanceToSquared(actor.root.position),far=distance>49;
+ actor.reduced=distance>(far?196:16);
  animateCitizen(actor,person,time,far);
  if(actor.held){
  actor.bones[5].getWorldPosition(palm);
@@ -576,8 +591,9 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  ctx.beginPath();ctx.arc(0,-24,28,0,pi*2);ctx.fill();ctx.fillStyle=teal;ctx.fillRect(-12,-58,24,36);ctx.restore();
  const logoMap=new T.CanvasTexture(logo);logoMap.colorSpace=T.SRGBColorSpace;
  const signMat=new T.MeshBasicMaterial({map:logoMap}),plane=new T.PlaneGeometry(6,.99);
- const shops=atlas.garages.map(g=>{
+ const shops=atlas.garages.map((g,i)=>{
  const group=new T.Group();root.add(group);group.position.set(g.x,0,g.z);
+ const bay=streetPart('bay70'+i%3);bay.position.z=1.76;group.add(bay);
  group.rotation.y=g.axis?-g.side*pi/2:g.side>0?pi:0;
  const signs=[];
  for(const [x,y,z,yaw,scale] of [[0,4.49,2.72,0,1],[-6.34,4.51,0,-pi/2,.81],[6.34,4.51,0,pi/2,.81],[0,2.26,-1.99,0,.68]]){
@@ -622,13 +638,17 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  const age=time-(c.hit??-3),jolt=Math.max(0,1-age*3);
  const detail=c.driver!=null&&hp>0&&Math.hypot(cam.position.x-x,cam.position.z-z)<(cam.userData.light?18:30);
  const tail=suspension(c,time,history.get(c.id),detail?atlas.surface:null);
- const drop=hp===0?-.17:detail?tail.heave:0,pitch=hp===0?.082:.069*jolt*Math.sin(age*31)+(detail?tail.pitch:0);
+ const wreck=hp===0&&(c.panels?.[2]?.depth>=49||c.panels?.[3]?.depth>=49);
+ const u=wreck?T.MathUtils.clamp(age/.93,0,1):0;
+ const roll=u*(2-u)*Math.PI*(c.panels?.[2]?.depth>=49?1:-1);
+ const height=[1.55,1.57,1.63,1.81,1.8,1.32,2.65][model];
+ const drop=wreck?height*(1-Math.cos(roll))*.5+Math.abs(Math.sin(roll))*1.23:hp===0?-.17:detail?tail.heave:0,pitch=hp===0?.082:.069*jolt*Math.sin(age*31)+(detail?tail.pitch:0);
  if(detail){
  runningGear.draw(c,tail);
  tyres.car(c,tail)
  }
  history.set(c.id,tail);
- if(tail.stop>time||tail.blink>time||hp===0){
+ if(!wreck&&(tail.stop>time||tail.blink>time||hp===0)){
  for(const k of [-1,1]){
  const flashing=(hp===0||tail.side===k&&tail.blink>time)&&time%1<.48;
  if(!flashing&&tail.stop<=time)continue;
@@ -638,7 +658,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  lights.stop(x+lampPoint.x,drop+lampPoint.y,z+lampPoint.z,yaw,flashing)
  }
  }
- if(detail||c.paint||c.kit||c.panels||doors.has(c.id))bentCar(c,drop,pitch,detail?tail.roll:0,detail);else stamp('car'+model,x,drop,z,yaw,1,pitch);
+ if(detail||c.paint||c.kit||c.panels||doors.has(c.id))bentCar(c,drop,pitch,detail?tail.roll:roll,detail);else stamp('car'+model,x,drop,z,yaw,1,pitch);
  for(const k in c.panels){
  const panel=c.panels[k],t=time-panel.broken;
  if(!(t>=0&&t<.71))continue;
@@ -660,6 +680,8 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  }
  }
 
+ let debris;
+ cam.userData.releaseDebris=()=>debris?.dispose();
  return function drawStreets(pos,match,below,actors,effects,player){
  const time=match.transit,hazards=[];
  root.visible=!below;
@@ -699,6 +721,14 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  }
  for(const e of effects)if(!e.deck&&['smoke','pulse','stone','decoy','crash'].includes(e.type))
  hazards.push({x:e.x/16,z:e.y/16,radius:Math.max(5,e.r/16+3)});
+ // Separate download and heap. Thin clients keep the existing ballistic effects.
+ if(!window.physicsLoading&&!window.createDebris70&&!window.inlinePhysics70&&navigator.deviceMemory!==2&&time>2){
+ window.physicsLoading=true;
+ const script=document.createElement('script');script.async=true;script.src='physics70.min.js';
+ document.head.append(script)
+ }
+ if(!debris&&window.createDebris70&&effects.some(e=>e.type==='crash'))debris=window.createDebris70(cam.userData.light?8:20);
+ debris?.(time,effects,pos,stamp);
  for(const e of effects)if(e.type==='crash'){
  const t=e.dur-e.life;
  for(let i=0;i<21;i++){

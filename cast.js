@@ -4,6 +4,12 @@ import {residentMesh,hairAtlas} from './residents.js';
 import {strideSample} from './sprint.js';
 import {updateMotion,deformation} from './tailoring.js';
 import source from './cast-data.js';
+import {MeshoptDecoder} from './mesh-index.js';
+function indices([count,packed]){
+ const result=new Uint16Array(count);
+ MeshoptDecoder.decodeIndexBuffer(new Uint8Array(result.buffer),count,2,decode(packed));
+ return result
+}
 
 const decode=(s,Type=Uint8Array)=>new Type(Uint8Array.from(atob(s),c=>c.charCodeAt(0)).buffer);
 const cache=[];
@@ -13,7 +19,10 @@ function geometry(data){
  attr('position',Float32Array.from(decode(p,Int16Array),x=>x/15000),3);
  attr('normal',decode(n,Int8Array),3,true);attr('uv',decode(uv,Uint16Array),2,true);
  attr('skinIndex',decode(j),4);attr('skinWeight',decode(w),4,true);attr('fabric',decode(k),1);
- g.setIndex(new T.BufferAttribute(decode(i,Uint16Array),1));return g
+ g.setIndex(new T.BufferAttribute(indices(i),1));const reduced=new T.BufferGeometry();
+ for(const [key,a] of Object.entries(g.attributes))reduced.setAttribute(key,a);
+ reduced.setIndex(new T.BufferAttribute(indices(data[7]),1));
+ g.reduced=reduced;return g
 }
 function load(id){
  if(cache[id])return cache[id];
@@ -51,6 +60,12 @@ export function citizen(root){
  if(region>.5 && region<1.5)diffuseColor.rgb*=shoe;
  if(region>1.5 && region<2.5)diffuseColor.rgb=mix(diffuseColor.rgb,dye*(.34+1.65*dot(diffuseColor.rgb,vec3(.333))),amount);
  if(region>1.5&&region<2.5)diffuseColor.rgb*=1.-wetFilm*.32;
+ if(region<3.5 && length(vViewPosition)<4.){
+ vec2 thread=vMapUv*1740.;
+ float weave=sin(thread.x+thread.y)*sin(thread.y-thread.x);
+ float fade=1.-smoothstep(.45,2.,length(fwidth(thread)));
+ if(region>1.5||vMapUv.y>.5) diffuseColor.rgb*=1.+.065*weave*fade;
+ }
  `).replace('#include <roughnessmap_fragment>',`
  #include <roughnessmap_fragment>
  if(region>1.5&&region<2.5)roughnessFactor=mix(roughnessFactor,.34,wetFilm);
@@ -100,18 +115,46 @@ function plant(bones,i,rise){
  rotate(i,X,axis-Math.acos(T.MathUtils.clamp((a*a+d*d-b*b)/(2*a*d),-1,1))-ang);
  rotate(i+1,X,axis+Math.acos(T.MathUtils.clamp((b*b+d*d-a*a)/(2*b*d),-1,1))-knee)
 }
+// Two-link reach. Compute in actor space, retaining the original wrist twist.
+const target70=new T.Vector3(),shoulder70=new T.Vector3(),axis70=new T.Vector3(),pole70=new T.Vector3();
+function reachDoor(r,bones,t){
+ const i=t.side>0?6:3;
+ target70.set(t.handleX,t.handleY,t.handleZ).sub(r.root.position)
+ .applyAxisAngle(Y,-r.root.rotation.y).divideScalar(r.model.scale.x);
+ shoulder70.copy(bones[i].position).applyQuaternion(globalQ[1])
+ .add(limbVector.copy(bones[1].position).applyQuaternion(globalQ[0])).add(bones[0].position);
+ axis70.subVectors(target70,shoulder70);
+ const a=bones[i+1].position.length(),b=bones[i+2].position.length();
+ const d=T.MathUtils.clamp(axis70.length(),Math.abs(a-b)+.001,a+b-.001);
+ axis70.normalize();
+ pole70.set(-t.side*.45,-1,-.25);
+ pole70.addScaledVector(axis70,-pole70.dot(axis70)).normalize();
+ const along=(a*a+d*d-b*b)/(2*d),bend=Math.sqrt(Math.max(0,a*a-along*along));
+ for(let j=0;j<2;j++){
+ const q=globalQ[i+j];
+ const direction=limbVector.copy(bones[i+j+1].position).applyQuaternion(q).normalize();
+ target70.copy(axis70).multiplyScalar(j?d-along:along).addScaledVector(pole70,j?-bend:bend).normalize();
+ tmp.setFromUnitVectors(direction,target70);
+ other.identity().slerp(tmp,t.grip*.93);
+ q.premultiply(other);
+ if(j)globalQ[i+2].premultiply(other)
+ }
+}
 export function animateCitizen(r,p,clock,far=false,seat=false){
  const gear=p.gear||{},id=gear.actor===1||gear.actor===2?gear.actor:0;
  if(r.actorId!==id)bind(r,id);
  const {model,bones,data}=r;
- model.visible=!p.prop;const body=far?data.far:data.near;model.geometry=p.spec?residentMesh(body,p,far):body;model.castShadow=!far;
+ model.visible=!p.prop;const full=far?data.far:data.near,body=r.reduced?full.reduced:full;model.geometry=p.spec?residentMesh(body,p,far,r.reduced):body;model.castShadow=!far;
  r.amount.value=p.camo?.89:gear.style?.72:0;r.hairMask.value=p.spec?-1:gear.hair?1:0;
  if(p.spec){r.tint.copy(p.hairColor);r.skinTone.copy(p.skin)}
  const remaining=seat?0:p.fall||r.fall||0;
  const fall=Math.min(1,(.78-remaining)/.21,remaining/.47);
  const brace=fall*fall*(3-2*fall);
  const moving=seat?Math.min(1,r.transfer?.start!=null?Math.max(0,1-r.phase/6):0):(r.walking||0)*(1-brace);
- const phase=r.phase,run=(r.run||0)*moving,turn=r.turn||0,breath=Math.sin(clock*2.55+p.id);
+ const phase=r.phase,run=(r.run||0)*moving,turn=r.turn||0,fatigue=1-(p.energy??1);
+ r.airPhase=((r.airPhase||0)+Math.min(.08,Math.max(0,clock-(r.lastAir??clock)))*(2.55+fatigue*2.9))%6.283185;
+ r.lastAir=clock;
+ const breath=Math.sin(r.airPhase+p.id)*(1+.65*fatigue);
  const time=(phase/(2*Math.PI)%1+1)%1*32,a=Math.floor(time)+1,b=a%32+1,f=time%1;
  for(let i=0;i<15;i++){
  const spec=data.bones[i],q=bones[i].quaternion;
@@ -175,8 +218,8 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  if(seat||p.ride||p.jump||p.slide){
  const tuck=p.jump&&p.vault?Math.sin(Math.PI*Math.min(1,p.jump/.39)):0;
  if(tuck){rotate(1,X,.18*tuck);rotate(leg,Z,s*.29*tuck)}
- const raised=p.slide?-.99:p.jump?-.6+s*.4-.73*tuck:p.ride===1?l.leg.rotation.x:seat?l.leg.rotation.x:0;
- rotate(leg,X,raised);rotate(leg+1,X,seat?raised+l.boot.rotation.x:p.jump?.49+.52*tuck:p.ride===1?.36:0);
+ const raised=p.slide?-.99:p.jump?-.6+s*.4-.73*tuck:p.ride===1||p.ride===4?l.leg.rotation.x:seat?l.leg.rotation.x:0;
+ rotate(leg,X,raised);rotate(leg+1,X,seat?raised+l.boot.rotation.x:p.jump?.49+.52*tuck:p.ride===4?.64:p.ride===1?.36:0);
  if(p.ride||seat)rotate(leg+2,X,.07)
  }
  if(p.dance||p.jump||seat||p.ride){
@@ -187,6 +230,16 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  }
  }
  }
+ if(p.swim70&&!seat&&!p.auto&&p.inside<0&&!p.deck){
+ root.y-=.33;rotate(1,X,.92);rotate(2,X,-.41);
+ for(let i=0;i<2;i++){
+ const phase=clock*4.6+i*Math.PI;
+ rotate(3+i*3,X,-1.31+Math.sin(phase)*1.16);
+ rotate(3+i*3,Z,(i?1:-1)*(.56+.42*Math.cos(phase)));
+ rotate(9+i*3,X,.56+.38*Math.sin(phase))
+ }
+ }
+ if(r.throw70>0)rotate(3,X,-2.17*Math.sin(r.throw70*6.54));
  if(p.climbing){
  const wave=Math.cos((r.climbPhase||0)*18.85);
  for(let i=0;i<2;i++){
@@ -229,6 +282,7 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  rotate(arm,Z,-sign*brace*.42)
  }
  }
+ if(seat&&r.transfer?.grip>0)reachDoor(r,bones,r.transfer);
  // Convert world-axis adjustments back to parent space, preserving bind lengths.
  for(let i=1;i<15;i++)bones[i].quaternion.copy(globalQ[data.bones[i].parent]).invert().multiply(globalQ[i]);
 }
