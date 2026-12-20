@@ -44,7 +44,7 @@ export function makePlace({scene,cam,layout,W,H,settings,box:B,ball,shape,flush,
  const metro=p===9&&layout.includes('R');
  let updateGrass;
  function pave(){
- const paths=new Set(),grass=new Set(),snowy=settings.weather===3&&!indoor;
+ const paths=new Set(),grass=new Set(),snowy=(settings.weather===3||window.visuals?.seasonView==='2')&&!indoor;
  const canvas=document.createElement('canvas'),g=canvas.getContext('2d'),s=Math.min(80,Math.floor(4000/Math.max(W,H)));
  canvas.width=W*s;canvas.height=H*s;
  g.fillStyle=settings.weather===3&&!indoor?'#dce9ee':['#9cbd6a','#98a45e','#81ae55','#7a8796','#c5c3bf','#dc9781','#848890','#e6dfda','#8ca650','#7f8995'][p];g.fillRect(0,0,canvas.width,canvas.height);g.scale(s,s);
@@ -302,6 +302,29 @@ function outdoor(v){
  if(v>1)section.rotation.y=Math.PI;
  section.updateMatrix();asset.add(section)
  }
+ // Recessed shop fronts, terraces and service equipment share the building batch.
+ for(const s of sides){
+ if(flat){
+ for(let floor=0;floor<copies;floor++){
+ const y=(3.24+floor*6.46)*high/(storey+6.46*(copies-1));
+ const x=s*(v?1.88:-1.88);
+ B(x,y,s*3.34,2.85,.135,.84,'#c9bdb1');
+ B(x,y+.96,s*3.72,2.78,.062,.065,coal);
+ for(let j=-5;j<=5;j++)B(x+j*.267,y+.49,s*3.72,.032,.93,.028,iron);
+ for(const k of sides)B(x+k*1.34,y+.96,s*3.39,.05,.06,.73,iron);
+ B(-x,y+.52,s*3.16,.86,.55,.34,'#d8d6ce');
+ for(let j=0;j<6;j++)B(-x,y+.36+j*.064,s*3.343,.61,.033,.025,iron)
+ }
+ for(let j=0;j<2;j++)B(s*4.52,high*.47,j*.64,.058,high*.94,.054,coal);
+ for(let j=1;j<high*.91/.4;j++)B(s*4.52,j*.4,.32,.07,.042,.68,iron)
+ }else{
+ const title=(p===2?['ПРОКАТ','БОТАНИКА']:p===3?['СЕВЕР  /  КОФЕ','СТУДИЯ  •  09']:['ХЛЕБНАЯ','КНИГИ'])[v>1?1:0];
+ B(0,3.38,s*3.18,6.84,.84,.21,coal);
+ sign(title,0,3.38,s*3.297,6.56,.69,coal,'#ffe8ba',s===1?0:Math.PI);
+ B(0,2.91,s*3.54,6.96,.082,.99,v>1?'#365457':'#874535',s*.11);
+ for(let j=-3;j<=3;j++)B(j,2.839,s*4.023,.98,.13,.055,j%2?'#e4d2ae':'#bb9b75')
+ }
+ }
  save('H'+v,96,asset);continue
  }
  if(p===4)school(v);else if(p===7)mall(v);else if(p===9)train(v);else if(p===6)factory(v);else outdoor(v);
@@ -341,7 +364,7 @@ function outdoor(v){
  }else tree(v)
  }
  for(let v=0;v<3;v++){
- if(p===0||p===2||p===3&&!v||p===1&&v!==1)save('T'+v,350,sycamore(v));
+ if(!indoor&&(!(p===3||p===5)||!v))save('T'+v,350,sycamore(v));
  else{street(v);save('T'+v,350)}
  }
  if([4,7,9].includes(p))save('B',470,new T.Group().add(prop('planter',0,0,0,.57,.72,.57)));

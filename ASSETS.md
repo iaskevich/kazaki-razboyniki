@@ -36,3 +36,7 @@
 ## Прохожие
 
 Для жителей города используются три базовых скелета и 12 вариантов пропорций в `residents.js`. Причёски short01, short03, short04, bob01, bob02, afro01 и braid01 взяты из [системного набора MakeHuman Community](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html) (CC0). В `hair-data.js` хранятся сетки, подогнанные к голове каждого базового персонажа, и общий атлас WebP. Геометрия создаётся по мере появления жителей и повторно используется для каждого из двух уровней детализации.
+
+## Бег
+
+В `sprint.js` используется обработанный фрагмент 09_01 из [CMU Graphics Lab Motion Capture Database](https://mocap.cs.cmu.edu/) (NSF Grant #0196217). [Зеркало исходной записи AMC](https://github.com/Dalek12/Propriocept-Run/blob/HEAD/public/mocap/cmu/09_01.amc). Для игрового скелета сохранены 30 отсчётов высоты таза и углов ног и локтей. При переходе от шага к бегу они смешиваются с циклом Blender.

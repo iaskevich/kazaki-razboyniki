@@ -1,3 +1,4 @@
+import {air} from './atmosphere.js';
 import {headlights} from './night.js';
 import {texture} from './models.js';
 import * as T from 'three';
@@ -12,13 +13,13 @@ function paving(material,mirror){
  grit.wrapS=grit.wrapT=T.RepeatWrapping;grit.needsUpdate=true;
  material.addEventListener('dispose',()=>grit.dispose());
  material.onBeforeCompile=shader=>{
- Object.assign(shader.uniforms,mirror.uniforms);
+ Object.assign(shader.uniforms,mirror.uniforms,air);
  shader.uniforms.pavers={value:texture('concrete_pavement')};
  shader.uniforms.roadMap={value:texture('asphalt_02')};
  shader.uniforms.grit={value:grit};
  shader.vertexShader='varying vec3 street;\n'+shader.vertexShader.replace('#include <worldpos_vertex>',
  '#include <worldpos_vertex>\n street=(modelMatrix*vec4(transformed,1.)).xyz;');
- shader.fragmentShader='varying vec3 street;uniform sampler2D grit,roadMap,pavers,reflection;uniform mat4 reflectedVP;uniform float hasMirror,wetness,dusk;\n'+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+ shader.fragmentShader='varying vec3 street;uniform sampler2D grit,roadMap,pavers,reflection;uniform mat4 reflectedVP;uniform float snowPack,windTime,hasMirror,wetness,dusk;\n'+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
  #include <roughnessmap_fragment>
  roughnessFactor=mix(.78,.49-.23*wetness,dusk*.62+wetness*(1.-dusk*.62));
  `).replace('#include <opaque_fragment>',`
@@ -42,6 +43,9 @@ function paving(material,mirror){
  // Keep hard reflections off paint stripes and give wet tarmac a softer shoulder.
  float intensity=max(outgoingLight.r,max(outgoingLight.g,outgoingLight.b));
  outgoingLight*=1./(1.+.59*max(intensity-.38,0.));
+ float snow=snowPack*smoothstep(-.63,.36,wear+.17*grain+.46*(1.-road)+gutter-.57*rub);
+ outgoingLight=mix(outgoingLight,vec3(.61,.72,.81)*(.91+.18*grain)*(1.-.76*dusk),snow*mix(.83,.48,road));
+ outgoingLight*=1.-.23*wetness;
  float angle=1.-abs(normalize(cameraPosition-street).y);
  float gloss=pow(angle,4.);
  outgoingLight+=mix(vec3(.045,.058,.08),vec3(.006,.013,.023),dusk)*gloss*road*(1.+wear*.66);
@@ -50,7 +54,9 @@ function paving(material,mirror){
  vec2 p=projected.xy/projected.w*.5+.5;
  float pooling=smoothstep(-.19,.18,wear*.87+texture2D(grit,street.xz*.0024).r-.41+grain*.085);
  float wet=wetness*(.24+.76*pooling);
- float ripple=asphalt.g-.27+grain*.22;
+ vec2 cell=fract(street.xz*2.)-.5;
+ float wave=length(cell);
+ float ripple=asphalt.g-.27+grain*.22+.043*sin(53.*wave-windTime*13.)*(1.-smoothstep(.06,.46,wave))*wet;
  vec2 jitter=vec2(grain*.007,ripple*.12+wear*.017);
  p+=jitter*(1.-wet*.76);
  vec2 blur=vec2(.0018,.019)*(1.-wet*.81);

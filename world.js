@@ -1,5 +1,7 @@
+import {weatherRig,snowTrail} from './atmosphere.js';
+import {cabin} from './cabin.js';
 import {kit} from './interior.js';
-import {vehicleShape,enamel} from './models.js';
+import {vehicleShape,enamel,sycamore,prop} from './models.js';
 import {travel,transfer} from './motion.js';
 import {roadMirror} from './night.js';
 import {citizen,animateCitizen} from './cast.js';
@@ -18,7 +20,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const vec=(x,y,z)=>new T.Vector3(x,y,z);
  scene.fog=new T.FogExp2(0xfaa389,.022);
  const touch=matchMedia("(pointer:coarse)").matches;
- const useShadows=renderer.capabilities.maxTextureSize>=2048;
+ const useShadows=renderer.capabilities.maxTextureSize>=2048&&window.visuals?.quality!=='eco';
  renderer.shadowMap.enabled=useShadows;
  renderer.shadowMap.type=T.PCFSoftShadowMap;
  renderer.shadowMap.autoUpdate=false;
@@ -32,7 +34,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  sun.shadow.bias=-.00023;sun.shadow.normalBias=.036;
  const rim=new T.DirectionalLight(0xc8dcff,1.05);rim.position.set(5,4,4);scene.add(rim);
  const sky=horizon(),finish=finishFrame(renderer);
- scene.add(sky);
+ scene.add(sky,cam);
+ const updateSky=weatherRig(scene,sky),tracks=snowTrail(scene),dashboard=cabin(cam);
  let seed=347;function R(){return (seed=seed*16807%2147483647)/2147483647}
  const pick=a=>a[Math.floor(R()*a.length)];
  const sphere=new T.SphereGeometry(1,14,10),softBox=new RoundedBoxGeometry(1,1,1,3,.295),crown=new T.IcosahedronGeometry(1,1);
@@ -79,7 +82,12 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  box(x+j,m,z+3.03*side,1,.9,.06,R()<.6?'#ffc574':'#4e4d71',0,0,0,true)
  }
  const perimeter=flush();
- const borders=[];
+ const borders=[],nursery=Array.from({length:3},(_,i)=>sycamore(i));
+ const grove=[];
+ function plantTree(x,z,h,i){
+ const tree=nursery[i%3].clone();tree.position.set(x,0,z);tree.scale.setScalar(h/6.4);tree.rotation.y=x*2+z;
+ scene.add(tree);grove.push(tree)
+ }
  if(!insideVenue&&!settings.atlas)for(const side of [0,1]){
  for(let i=0;i<2;i++){
  let len=i?depth:width,pos=side?(i?width:depth):0;
@@ -89,8 +97,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  box(i?x:x-1.45,.63,i?z-1.45:z,.33,1.26,.33,wood);
  borders.push({mesh:flush(),side,i});for(let k=0;k<2;k++){
  let xx=x+(i?(side?1:-1)*(3+R()*5):R()*3-1.5),zz=z+(i?R()*3-1.5:(side?1:-1)*(3+R()*5)),h=2+R()*4;
- shape(cylinder,xx,1,zz,.2,2,.2,wood);
- for(let j=0;j<3;j++)shape(cone,xx,h*(.48+j*.22),zz,h*(.47-j*.08),h*.7,h*(.47-j*.08),pine[j]);obstacle(xx,zz,h*.43,h*.43,h*1.3)
+ if(k===0&&u%2===0)plantTree(xx,zz,h*1.48,Math.floor(u/3))
  }
  }
  }}
@@ -189,25 +196,10 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  box(a,5.89,b,9.6,.23,.34,trim);box(a+2.6,5.74,b+.74,.92,2,.88,'#804446');box(a+2.6,6.76,b+.74,1.12,.26,1.06,'#582e39');
  obstacle(a,b,4.65,3.2,5.8)
  }else if(t==='T'){
- shape(cylinder,x,1.48,z,.32,3.04,.32,wood);
- const fall=R()<.29,tones=fall?['#ba4b2e','#e7792a','#ffb434','#ffcf61']:['#164444','#237259','#58a454','#a2bf4c'];
- for(let j=0;j<7;j++){
- const angle=j*2.39,u=Math.cos(angle),v=Math.sin(angle);
- shape(cylinder,x+u*.49,2.38,z+v*.49,.13,2,.13,wood,0,-angle,-.71);
- const r=1.27+R()*.39;
- shape(crown,x+u*r*.7,3.49+j*.27,z+v*r*.7,r,r*.93,r,tones[1+(j%2)],0,angle)
- }
- for(let j=0;j<(W>26?20:72);j++){
- const angle=j*2.399,v=j/(W>26?10:36)-1,r=(2.03+R()*.47)*Math.sqrt(1-v*v),sz=.26+R()*.42;
- ball(x+Math.cos(angle)*r,4.14+v*1.88,z+Math.sin(angle)*r,sz,sz*.79,sz,tones[Math.min(3,Math.floor((v+1)*1.52+R()))],0,angle)
- }
- for(let j=0;j<7;j++){let a=j*.91;ball(x+Math.sin(a)*.65,.19,z+Math.cos(a)*.65,.45,.31,.47,pick(leaf))}
-
- obstacle(x,z,2.55,2.55,6.35)
+ plantTree(x,z,6.5,n);
  }else if(t==='B'){
- for(let j=0;j<8;j++)ball(x+.82*Math.cos(j),.5+R()*.38,z+.82*Math.sin(j),.86,.88,.86,pick(leaf));
- for(let k=0;k<10;k++)ball(x+R()*2-1,1.25+R()*.35,z+R()*2-1,.12,.13,.12,pick([gold,'#f7978a']));
- obstacle(x,z,1.44,1.44,1.55);
+ const shrub=new T.Group();shrub.add(prop('shrub',0,0,0,.42,.41,.42),prop('twigs',0,0,0,.42,.41,.42));
+ shrub.position.set(x,0,z);scene.add(shrub);grove.push(shrub);
  }else if(t==='f'){
  for(let j=-1.25;j<=1.25;j+=.5){
  box(x+j,.66,z,.43,1.32+R()*.15,.18,'#b56a40');box(x+j,1.35,z,.44,.12,.21,'#e6a55d')}
@@ -419,11 +411,12 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  torch.visible=!!player.flash;torch.position.set(player.x/16,player.roof?7.5:1.5+level(player),player.y/16);
  torch.target.position.copy(torch.position).add(vec(10*Math.sin(player.face),-1,10*Math.cos(player.face)));
  shower.visible=!insideVenue&&(round.event==='Ливень'||rules.weather===1);
+ if(window.visuals)window.visuals.raining=shower.visible;
  weather.visible=!insideVenue&&!shower.visible&&rules.weather===3;
  if(weather.visible||shower.visible){
  weather.position.copy(focus);shower.position.copy(focus);
  for(let i=0;i<particles.length;i+=3){
- particles[i+1]-=dt*(shower.visible?21:2.1);if(particles[i+1]<-14)particles[i+1]+=28;
+ particles[i+1]-=(window.visuals?.photo?0:dt)*(shower.visible?21:2.1);if(particles[i+1]<-14)particles[i+1]+=28;
  if(shower.visible){
  const j=i*2;
  ends[j]=particles[i];ends[j+1]=particles[i+1];ends[j+2]=particles[i+2];
@@ -569,7 +562,13 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  }
  displayCar.position.set(x,0,cz+5.52)
  }
- function draw({railway,all,player,marks,clock,dt,yaw,active,visible,seats,wide,inShade,menu,time,tilt,lean=0,round,rules,objects,effects,tints}){
+ function draw({cinema=false,railway,all,player,marks,clock,dt,yaw,active,visible,seats,wide,inShade,menu,time,tilt,lean=0,round,rules,objects,effects,tints}){
+ const options=window.visuals||{},photo=options.photo&&!cinema;
+ const eye=active&&!cinema&&!photo&&+options.lens===2;
+ cam.userData.cabin=eye&&!!player.auto;
+ if(photo){clock=options.still;yaw=options.angle;tilt=options.tilt;wide=false}
+ const preset=options.quality,eco=preset==='eco',ultra=preset==='ultra';
+ const light=eco||preset==='balanced'||(touch&&preset==='auto');
  if(atlas){
  const place=player.deck&&player.y<528?9:atlas.index(player.x/48,player.y/48);
  current=atlas.sectors[place]||atlas.sectors[4];
@@ -578,11 +577,18 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  }
  const w=canvas.clientWidth,h=canvas.clientHeight;
  if(!h||!w)return;
- if(active&&dt>.045){slowFrames++;fastFrames=0}
- else if(active&&dt<.022){fastFrames++;slowFrames=0}
- if(slowFrames>=15){quality=Math.max(.62,quality-.16);slowFrames=0}
- if(fastFrames>=180){quality=Math.min(1,quality+.1);fastFrames=0}
- const pixel=Math.min(devicePixelRatio,touch?1.32:1.55,1720/w,Math.sqrt((touch?1050000:2400000)/(w*h)))*(active?quality:1);
+ // Skip draws only, never the simulation, touch processing or network ticks.
+ if(eco&&!photo&&!cinema&&clock-(cam.userData.lastDraw??-1)<.029&&clock>cam.userData.lastDraw)return;
+ dt=Math.min(.12,Math.max(dt,clock-(cam.userData.lastDraw??clock)));
+ cam.userData.lastDraw=clock;
+ if(active&&dt>(eco?.046:light?.032:.025)){slowFrames++;fastFrames=0}
+ else if(active&&dt<.020){fastFrames++;slowFrames=Math.max(0,slowFrames-1)}
+ if(slowFrames>=10){quality=Math.max(.56,quality-.12);slowFrames=0}
+ if(fastFrames>=105){quality=Math.min(1,quality+.075);fastFrames=0}
+ const budget=eco?430000:light?900000:ultra?4100000:2200000;
+ const pixel=Math.min(devicePixelRatio,eco?1:light?1.32:ultra?2:1.55,ultra?2560/w:1800/w,Math.sqrt(budget/(w*h)))*(active&&!photo?quality:1);
+ const detail=eco?.58:light?Math.min(.77,quality):quality;
+ cam.userData.light=light||quality<.8;
  if(ratio!==w/h||canvas.width!==Math.floor(w*pixel)){
  ratio=w/h;cam.aspect=ratio;cam.updateProjectionMatrix();renderer.setPixelRatio(pixel);renderer.setSize(w,h,false)
  }
@@ -595,9 +601,12 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  for(const piece of borders)piece.mesh.visible=!(menu&&piece.side&&!piece.i);
  const portrait=w<=740&&ratio<1.13;
  const anchor=cx-1.75+(portrait?-.46:ratio*.51);
+ for(const tree of grove)tree.visible=!menu||tree.position.z<cz+4;
  if(menu)showroom(all[0]?.gear,anchor+(portrait?.69:1.02));
  if(displayCar)displayCar.visible=menu;
- const fov=menu?(portrait?55:44):player.scope?32:themed?60:53;
+ const pace=player.auto?Math.min(1,Math.abs(player.auto.v||0)/19):runners[player.id]?.run||0;
+ const aim=photo?+document.getElementById('focal').value:menu?(portrait?55:44):player.scope?32:cinema?48:eye?77:themed?60+pace*5:53;
+ const fov=menu||photo||Math.abs(aim-cam.fov)<.04?aim:T.MathUtils.damp(cam.fov,aim,8,dt);
  if(cam.fov!==fov){cam.fov=fov;cam.updateProjectionMatrix()}
 
  doors.clear();
@@ -652,13 +661,19 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(!movingSeat&&p.auto){q.position.set(p.x/16,0,p.y/16);q.visible=r.cast.visible=false}
  else if(movingSeat)r.cast.position.set(q.position.x+.63,.024,q.position.z+.56);
  else if(r.justMoved||r.wasSeated)travel(r,p,x,z,dt,snap,hero,clock);
+ if(p.lift){
+ q.rotation.y=p.lift.end%(W*H)>p.lift.start%(W*H)?0:Math.PI;
+ const progress=Math.max(0,Math.min(1,(p.lift.t*4-.5)/3));
+ const u=progress*24-round.transit*16;
+ if(progress>0&&progress<1)q.position.y+=.275*(Math.round(u)-u)*(p.deck?-1:1)
+ }
  if(q.visible)animateCitizen(r,p,clock,active&&p!==player&&Math.hypot(x-player.x/16,z-player.y/16)>(touch?7:11),!!movingSeat);
  r.wasSeated=!!p.auto;
  r.justMoved=!!movingSeat;
  }
  if(active){
  const lead=runners[player.id],pos=lead.root.position;
- const door=lead.transfer;
+ const door=eye?null:lead.transfer;
  const blend=door?door.view:0;
  if(blend){
  const a=door.car.yaw+door.side*2.22-yaw;
@@ -667,11 +682,21 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(player.id!==prevId||focus.distanceTo(pos)>5)focus.copy(pos);
  if(player.auto||player.trip||player.lift)focus.copy(pos);else focus.lerp(pos,1-Math.exp(-dt*12));prevId=player.id;
  zoom+=((player.auto?1.56:wide?1.75:1)*(1-blend)+.68*blend-zoom)*(1-Math.exp(-7*dt));pitch+=((player.auto?.51:themed?Math.max(.14,tilt-.13):tilt)*(1-blend)+.19*blend-pitch)*k;
- const distance=6.85*zoom+(time>round.total-1.4?(time-round.total+1.4)*3:0);
+ const distance=cinema?5.4:photo?(player.auto?9:5.2):6.85*zoom+(time>round.total-1.4?(time-round.total+1.4)*3:0);
+ if(photo)pitch=tilt;
+ if(cinema)pitch=.19;
  const back=Math.cos(pitch)*distance;
  cam.position.set(focus.x+Math.sin(yaw)*back+Math.cos(yaw)*(.73+lean*1.65),focus.y+1.55+Math.sin(pitch)*distance,focus.z+Math.cos(yaw)*back-Math.sin(yaw)*(.73+lean*1.65));
  cam.lookAt(focus.x-Math.sin(yaw)*2.4,focus.y+1.14,focus.z-Math.cos(yaw)*2.4);
+ if(photo)cam.lookAt(focus.x,focus.y+1,focus.z);
 
+ if(eye){
+ const car=player.auto,bob=.026*Math.sin(lead.phase*2)*lead.walking;
+ const forward=car?.19:.085;
+ cam.position.set(pos.x-forward*Math.sin(yaw),(car?0:pos.y)+(car?(car.model===6?1.55:1.23):[1.79,1.68,1.85][player.gear?.actor||0]+bob-(player.sneak?.24:0)),pos.z-forward*Math.cos(yaw));
+ cam.rotation.set(car?-.077:Math.max(-.85,Math.min(.46,.34-tilt)),yaw,0,'YXZ');
+ lead.root.visible=lead.cast.visible=false
+ }
  ray.origin.copy(pos);ray.origin.y+=1.13;ray.direction.subVectors(cam.position,ray.origin).normalize()
  }else{
  prevId=-1;
@@ -697,11 +722,16 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  }
  if(drawPlace){
  drawPlace(active?focus:vec(cx,0,cz),round,clock,objects[player.inside],railway,player,all,effects,visible);
- if(insideVenue&&active)cam.lookAt(focus.x-Math.sin(yaw)*2.4,focus.y+1.14,focus.z-Math.cos(yaw)*2.4);
+ if(insideVenue&&active&&!eye&&!photo)cam.lookAt(focus.x-Math.sin(yaw)*2.4,focus.y+1.14,focus.z-Math.cos(yaw)*2.4);
  motes.visible=!insideVenue;
  }
  sky.visible=!insideVenue;scene.background=insideVenue?scene.fog.color:null;sky.position.copy(cam.position);motes.position.y=.19*Math.sin(clock);motes.position.x=.58*Math.cos(clock*.67);
- if(active&&themed){
+ const exposure=updateSky(clock,dt,round,rules,insideVenue,sun,active);
+ tracks(active&&!insideVenue&&!player.deck&&(rules.weather===3||+options.seasonView===2),player);
+ dashboard(cam.userData.cabin?player.auto:null,clock,shower.visible,dt);
+ if(photo||cinema)for(const a of arrows)a.visible=false;
+ if(photo||cinema)for(const r of runners)r.ring.visible=r.label.visible=r.marker.visible=false;
+ if(active&&themed&&!eye){
  cam.updateMatrixWorld();
  const center=runners[player.id].root.position.clone();center.y+=1.2;
  const ahead=center.distanceToSquared(cam.position);
@@ -716,8 +746,16 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  else if(Math.abs(pt.x-center.x)*ratio<.58)r.label.visible=false;
  }
  }
- mirror?.capture(scene,cam,active&&!insideVenue,!!(round.dark||round.black),rules.weather===1||round.event==='Ливень',quality);
- finish(scene,cam,!!(round.dark||round.black),active?quality:1)
+ mirror?.capture(scene,cam,active&&!insideVenue,!!(round.dark||round.black),rules.weather===1||round.event==='Ливень',photo?1:detail);
+ finish(scene,cam,!!(round.dark||round.black),active&&!photo?detail:eco?.58:1,exposure)
+ if(photo&&options.snap){
+ options.snap=false;
+ canvas.toBlob(blob=>{
+ if(!blob)return;
+ const link=document.createElement('a');link.href=URL.createObjectURL(blob);link.download='Город-'+Date.now()+'.png';link.click();
+ setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+ })
+ }
  }
  draw.dispose=()=>{
  const resources=new Set();

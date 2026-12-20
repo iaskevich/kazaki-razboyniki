@@ -220,7 +220,9 @@ function trafficPlan(key){
  for(let i=0;i<4;i++)for(let j=0;j<2;j++)add(0,0,yaw,{axis,lane,span,dir,i,j});
  for(let i=0;i<3;i++){
  const d=9+i*span+(axis?(dir>0?24:span-24):dir<0?40:span-40);
- add(axis?lane-dir*3.23:d,axis?d:lane+dir*3.23,yaw)
+ add(axis?lane-dir*3.23:d,axis?d:lane+dir*3.23,yaw);
+ const parked=cars[cars.length-1];
+ if(i===1&&row%2===0)parked.bay={x:parked.x,z:parked.z,yaw}
  }
  }
  }
@@ -230,6 +232,16 @@ function trafficPlan(key){
  const time=match.transit;
  if(lastRound!==match||lastTime!==time){
  lastTime=time;lastRound=match;
+ // A subset of parked cars reverse gently into their own spaces and return.
+ // Their positions are part of the shared fleet for boarding and contact checks.
+ for(const c of cars)if(c.bay&&!match.cars?.[c.id]){
+ const b=c.bay,t=mod(time+c.id*3,68);
+ const u=t<3?t/3:t<5?1:t<8?(8-t)/3:0;
+ const k=u*u*(3-2*u),side=.46*k,forward=1.17*k;
+ c.x=b.x+Math.sin(b.yaw)*forward-Math.cos(b.yaw)*side;
+ c.z=b.z+Math.cos(b.yaw)*forward+Math.sin(b.yaw)*side;
+ c.yaw=b.yaw-.24*Math.sin(Math.PI*k);c.v=2.34*u*(1-u)*(t<5?1:-1)
+ }
  const obstacles=actors.filter(p=>p.auto&&!isRider(p)&&Math.abs(p.auto.v)<1).map(p=>p.auto);
  for(const base of cars){
  const o=match.cars?.[base.id]??base;
@@ -1561,8 +1573,57 @@ $('help').onclick=()=>$('guide').showModal();
 $('closeGuide').onclick=()=>$('guide').close();
 $('kind').onchange=()=>{$('brief').textContent=modes[$('kind').value][1]};
 $('kind').onchange();
-$('advanced').onclick=()=>{$('options').hidden=!$('options').hidden;$('advanced').textContent=$('options').hidden?'Погода ▾':'Свернуть ▴'};
-$('call').onclick=()=>{$('calls').hidden=!$('calls').hidden};
+const visuals=window.visuals={photo:false,angle:0,tilt:.25};
+for(const id of ['quality','lens','seasonView']){
+ const el=$(id);
+ try{const value=localStorage.getItem('yard.graphics.'+id);if([...el.options].some(o=>o.value===value))el.value=value}catch{}
+ el.onchange=()=>{
+ visuals[id]=el.value;wide=+$('lens').value===1;
+ try{localStorage.setItem('yard.graphics.'+id,el.value)}catch{}
+ };
+ el.onchange()
+}
+$('advanced').onclick=()=>$('visuals').showModal();
+$('weather').onchange=()=>{
+ if($('weather').value==='3')$('seasonView').value='2';
+ $('seasonView').onchange()
+};
+$('visuals').onclose=()=>{setView();$('advanced').blur()};
+let lensDrag;
+window.closeLens=()=>{visuals.photo=false;lensDrag=null;$('lensbar').hidden=true;document.body.classList.remove('framing')};
+$('exitLens').onclick=window.closeLens;
+$('photoMode').onclick=()=>{
+ if(net||mode!=='pause')return;
+ document.body.classList.add('framing');$('lensbar').hidden=false;
+ Object.assign(visuals,{angle:yaw,tilt,photo:true,still:clock});$('focal').value=51
+};
+$('snap').onclick=()=>visuals.snap=true;
+for(const event of ['pointerdown','pointermove','pointerup','pointercancel']){
+ window.addEventListener(event,e=>{
+ if(!visuals.photo||e.target.closest('#lensbar'))return;
+ e.stopImmediatePropagation();
+ if(event==='pointerdown'){lensDrag=e;view.setPointerCapture(e.pointerId)}
+ else if(lensDrag?.pointerId===e.pointerId){
+ if(event==='pointermove'){
+ visuals.angle-=(e.clientX-lensDrag.clientX)*.008;
+ visuals.tilt=Math.max(-.12,Math.min(1.25,visuals.tilt+(e.clientY-lensDrag.clientY)*.006));lensDrag=e
+ }else lensDrag=null
+ }
+ },true)
+}
+window.addEventListener('keydown',e=>{
+ if(visuals.photo){e.stopImmediatePropagation();if(e.code==='Escape')window.closeLens();return}
+ if(e.code==='KeyJ'&&!e.repeat&&active()&&!e.target.matches('input,select,textarea')&&!document.querySelector('dialog[open]'))$('zoom').click()
+},true);
+// A multi-touch drag can suppress the compatibility click on a phone.
+let radioTap=-Infinity;
+$('call').addEventListener('pointerup',e=>{
+ if(e.pointerType!=='touch'||!active())return;
+ const rect=e.currentTarget.getBoundingClientRect();
+ if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)return;
+ radioTap=performance.now();$('calls').hidden=!$('calls').hidden
+});
+$('call').onclick=e=>{if(e.detail&&performance.now()-radioTap<540)return;$('calls').hidden=!$('calls').hidden};
 for(const [i,txt] of calls.entries()){
  const b=document.createElement('button');b.textContent=txt;b.onclick=()=>{
  if(mode==='city')window.arenaSend({type:'chat',msg:txt});else if(net&&!net.host)send(0,{type:'signal',j:i});else signal(player,i);
@@ -1859,6 +1920,7 @@ function liveUI(){
  soundscape()
 }
 function render(dt){
+ if(visuals.photo&&mode!=='pause')window.closeLens();
  if(window.playClip?.(dt))return;
  if(window.cityUI)window.cityUI(dt);window.coaching?.();
  document.body.classList.toggle('hero',mode==='menu');

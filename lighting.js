@@ -28,9 +28,9 @@ export function horizon(){
  }
  const skyline=new T.CanvasTexture(canvas);skyline.wrapS=T.RepeatWrapping;
  return new T.Mesh(new T.SphereGeometry(128,40,28),new T.ShaderMaterial({
- uniforms:{dim:{value:0},city:{value:skyline},phase:{value:0}},side:T.BackSide,depthWrite:false,
+ uniforms:{storm:{value:0},dim:{value:0},city:{value:skyline},phase:{value:0}},side:T.BackSide,depthWrite:false,
  vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
- fragmentShader:`uniform float dim,phase;uniform sampler2D city;varying vec3 v;
+ fragmentShader:`uniform float storm,dim,phase;uniform sampler2D city;varying vec3 v;
  float hash(vec2 p){vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
  float noise(vec2 p){
  vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);
@@ -48,9 +48,12 @@ export function horizon(){
  float f=noise(uv)*.51+noise(uv*2.25)*.28+noise(uv*5.)*.14+noise(uv*11.)*.07;
  float clouds=smoothstep(.45,.68,f)*smoothstep(.01,.2,h);
  sky=mix(sky,mix(mix(vec3(1.,.56,.43),vec3(.86,.73,.92),h),vec3(.043,.059,.086),dim),clouds*.59);
- float s=distance(d,normalize(vec3(.245,.27,-1.)));
+ float s=distance(d,normalize(vec3(-.68,.48,-1.)));
  sky+=mix(vec3(1.,.48,.14),vec3(.042,.079,.141),dim)*(.49*exp(-3.6*s)+1.4*exp(-19.*s));
  sky+=mix(vec3(1.,.9,.58),vec3(.79,.93,1.),dim)*(1.-smoothstep(.045,.047,s));
+ float rays=pow(noise(normalize(d.xz)*15.+phase*.011),3.)*.25*exp(-3.*s);
+ sky+=vec3(1.,.71,.39)*rays*(1.-dim);
+ sky=mix(sky,vec3(.19,.24,.32)*(1.-.86*dim),storm*(.56+.3*f));
  vec4 buildings=texture2D(city,vec2(atan(d.x,d.z)/6.283185+.5,clamp((d.y+.02)*2.08,0.,1.)));
  vec3 facade=mix(mix(vec3(.75,.41,.37),vec3(.195,.155,.275),buildings.r),mix(vec3(.026,.042,.067),vec3(.004,.011,.021),buildings.r),dim);
  facade+=buildings.g*mix(vec3(.25,.13,.06),vec3(.79,.51,.26),dim);
@@ -67,13 +70,13 @@ export function horizon(){
 // and colour grading. Opposite taps cancel gradients on flat sloping surfaces.
 export function finishFrame(renderer){
  const depth=new T.DepthTexture(1,1,T.UnsignedIntType);
- const target=new T.WebGLRenderTarget(1,1,{depthTexture:depth,samples:Math.min(4,renderer.capabilities.maxSamples),colorSpace:T.SRGBColorSpace});
+ const target=new T.WebGLRenderTarget(1,1,{depthTexture:depth,samples:Math.min(matchMedia("(pointer:coarse)").matches?0:2,renderer.capabilities.maxSamples),colorSpace:T.SRGBColorSpace});
  const res=new T.Vector2(),pass=new T.Scene(),ortho=new T.OrthographicCamera(-1,1,1,-1,0,1);
- const uniforms={frame:{value:target.texture},depthMap:{value:depth},px:{value:new T.Vector2()},night:{value:0}};
+ const uniforms={sunAt:{value:new T.Vector3()},frame:{value:target.texture},depthMap:{value:depth},px:{value:new T.Vector2()},exposure:{value:1},night:{value:0}};
  const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
  uniforms,depthTest:false,depthWrite:false,
  vertexShader:'varying vec2 at;void main(){at=uv;gl_Position=vec4(position.xy,0.,1.);}',
- fragmentShader:`uniform sampler2D frame,depthMap;uniform vec2 px;uniform float night;varying vec2 at;
+ fragmentShader:`uniform sampler2D frame,depthMap;uniform vec2 px;uniform vec3 sunAt;uniform float night,exposure;varying vec2 at;
  float distAt(vec2 p){return 20.4/(170.-texture2D(depthMap,p).r*169.88);}
  float occlusion(float dz){return clamp(dz*3.2,-1.,1.)*(1.-smoothstep(.21,1.3,abs(dz)));}
  void main(){
@@ -98,17 +101,36 @@ export function finishFrame(renderer){
  }
  base*=1.-min(.47,shade*.14)*(1.-smoothstep(26.,52.,z));
  base+=halo*mix(.029,.081,night);
+ // Integrate sky visibility towards the sun, stopping at foreground silhouettes.
+ if(sunAt.z>0. && z>2.){
+ vec2 delta=sunAt.xy-at;
+ float radius=length(delta);
+ if(radius<.68){
+ float trans=0.;
+ for(int i=0;i<7;i++){
+ vec2 sampleUV=at+delta*(float(i)+spin*.2)*.116;
+ trans+=smoothstep(.997,.9999,texture2D(depthMap,sampleUV).r);
+ }
+ base+=vec3(.022,.014,.005)*trans*sunAt.z*(1.-smoothstep(.02,.68,radius))*smoothstep(2.,24.,z);
+ }
+ }
  float lum=dot(base,vec3(.2126,.7152,.0722));
  base=mix(vec3(lum),base,mix(1.025,.947,night));
  base=max(vec3(0.),base*1.055-vec3(.019,.013,.005)*(1.-night*.68));
  base+=vec3(.002,.003,.004)*exp(-lum*6.);
- base*=1.-.38*dot(at-.5,at-.5);
+ base*=exposure;
+ base*=1.-.31*dot(at-.5,at-.5);
  gl_FragColor=vec4(base,1.);
  #include <colorspace_fragment>
  }`
  }));
  quad.frustumCulled=false;pass.add(quad);
- function draw(scene,cam,night,quality){
+ function draw(scene,cam,night,quality,exposure=1){
+ uniforms.exposure.value=exposure;
+ const at=uniforms.sunAt.value;
+ at.set(-.68,.48,-1).applyQuaternion(cam.quaternion.clone().invert());
+ if(night||scene.background||at.z>-.12)at.z=0;
+ else{at.applyMatrix4(cam.projectionMatrix);at.set(at.x*.5+.5,at.y*.5+.5,1)}
  renderer.getDrawingBufferSize(res);
  if(quality<.8||res.x*res.y>2700000){renderer.render(scene,cam);return}
  target.setSize(res.x,res.y);uniforms.px.value.set(1/res.x,1/res.y);uniforms.night.value=+night;

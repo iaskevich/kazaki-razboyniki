@@ -1,3 +1,4 @@
+import {breeze} from './atmosphere.js';
 import {articulate} from './motion.js';
 import * as T from 'three';
 import original from './meshes.js';
@@ -45,10 +46,11 @@ export function sycamore(variant){
  const leaf=id==='leaves';
  const m=new T.MeshLambertMaterial({map:texture(id),side:T.DoubleSide,
  alphaTest:leaf?.45:0,color:leaf?[0xffffff,0xffc981,0xc3edab][variant]:0xffffff});
+ if(leaf)m.onBeforeCompile=s=>breeze(s);
  const key=id+variant;
  if(!branches.has(key)){
  const geo=geometry(id).clone();
- geo.rotateY(variant*2.17);geo.scale(.95,1-.064*variant,.95);geo.translate(0,-.02,0);
+ geo.rotateY(variant*2.17);geo.scale([1.01,.76,1.09][variant],[1.04,1.22,.82][variant],[1,.75,1.08][variant]);geo.translate(0,-.02,0);
  branches.set(key,geo)
  }
  tree.add(new T.Mesh(branches.get(key),m))
@@ -72,12 +74,19 @@ export function building(id){
  #include <begin_vertex>
  glow=windowLight;
  #ifdef USE_INSTANCING
- glow*=.61+.38*fract(sin(dot(instanceMatrix[3].xz,vec2(.18,.46)))*416.);
+ glow*=.43+.57*fract(sin(dot(instanceMatrix[3].xz,vec2(.18,.46)))*416.);
  #endif
  `);
  s.fragmentShader='uniform float power;varying float glow;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>',`
  #include <emissivemap_fragment>
- totalEmissiveRadiance+=glow*power*diffuseColor.rgb*vec3(3.1,2.29,1.54);
+ vec3 look=inverseTransformDirection(normalize(vViewPosition),viewMatrix);
+ vec3 coord=cameraPosition-look*length(vViewPosition);
+ vec2 windowUV=vec2(coord.x+coord.z,coord.y)/vec2(2.36,3.2);
+ float room=fract(sin(dot(floor(windowUV),vec2(15.13,37.72)))*7281.);
+ vec2 pane=fract(windowUV+.15*look.xy);
+ float curtain=.47+.53*smoothstep(.03,.14,min(pane.x,1.-pane.x));
+ float bulb=1.-smoothstep(.01,.29,length(pane-vec2(.45,.72)));
+ totalEmissiveRadiance+=glow*power*step(.28,room)*curtain*(diffuseColor.rgb*vec3(3.1,2.29,1.54)+bulb*vec3(.72,.44,.22));
  `)
  };
  return new T.Mesh(geo,m)

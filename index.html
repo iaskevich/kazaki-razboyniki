@@ -549,8 +549,7 @@ body[data-mode=pause] main header{z-index:16}
 <div class="picks"><label>Режим<select id="kind"><option value="heist">Ограбление</option><option value="night">Ночная охота</option><option value="escape">Побег</option><option value="virus">Заражение</option><option value="hide">Прятки</option><option value="classic">Классика</option><option value="prop">Маскировка</option><option value="solo9">Один против 9</option><option value="mole">Предатель</option><option value="vault">Большое дело</option></select></label>
 <label>Сложность<select id="diff"><option value="0">Новичок</option><option value="1">Обычная</option><option value="2" selected>Эксперт</option></select></label>
 </div>
-<p id="brief"></p><button id="advanced">Погода ▾</button>
-<div id="options" class="picks" hidden><label>Погода<select id="weather"><option value="0">Ясно</option><option value="1">Дождь</option><option value="2">Туман</option><option value="3">Снег</option></select></label></div>
+<p id="brief"></p><button id="advanced">Графика и погода ⚙</button>
 </div>
 <div id="pick"><button id="residence">Дом и гараж</button><button id="lessons">Обучение</button><button id="city">В город</button><button id="quick">Быстрый матч</button><button id="friends">Играть с друзьями</button><button id="blue">За казаков</button><button id="red">За разбойников</button></div>
 <button id="contract" onclick="$('season').click()"></button><div id="online">До 10 игроков · Один город · Девять станций</div></div>
@@ -600,9 +599,33 @@ body[data-mode=pause] main header{z-index:16}
 <div id="bar" hidden><span id="team"></span><span id="timer"></span><span id="jail"></span><span><span id="goalName">Пароль</span> <strong id="key"></strong></span><span>Бег <span id="track"><div id="power"></div></span></span></div>
 <div id="field"><aside id="coach" hidden><button id="skipLesson" aria-label="Скрыть обучение">×</button><b id="stepNumber"></b><span id="stepTip"></span></aside><div id="stops" hidden aria-label="Станция выхода"><strong>Где выйти?</strong><button>1 · Парк</button><button>2 · Центр</button><button>3 · Речная</button></div><div id="cinema" hidden>Повтор · момент матча</div><div id="district" hidden></div><canvas id="world" aria-label="Трёхмерный двор" width="1140" height="660"></canvas><canvas id="mini" title="Карта и метки · М" tabindex="0" role="button" aria-label="Открыть или свернуть карту" onkeydown="if(event.key==='Enter')this.click()" width="304" height="176" hidden></canvas><div id="state" hidden></div>
 <div id="stick"><div></div></div><div id="speedo" hidden></div><div id="ambience" hidden></div><div id="ticker"></div><div id="curtain" hidden></div><div id="compass"></div><div id="comms" aria-live="polite"></div>
-<div id="calls" hidden><form id="radio" hidden><input id="phrase" maxlength="80" placeholder="Написать команде…" autocomplete="off"><button>Отправить</button></form></div><div id="cover" hidden><section><h2 id="title"></h2><p id="summary"></p><div id="xpReport" hidden></div><div id="results"></div><button id="clip" hidden>Повтор</button><button id="again"></button> <button id="endExit" hidden>В меню</button></section></div></div>
-<div id="moves" hidden></div><div id="tools" hidden><button id="acta"></button><button id="actb"></button><button id="actc"></button><button id="actd"></button><button id="actuse"></button><button id="call">T · Связь</button></div><footer><span id="controls">WASD / стрелки — идти · Shift — бег · C — тихий шаг · Q/E или перетаскивание — камера · Esc — пауза</span><div id="actions"><button id="sneak" hidden>Тихий шаг</button><button id="dash">Бег</button><button id="zoom">Дальше</button></div></footer>
+<div id="calls" hidden><form id="radio" hidden><input id="phrase" maxlength="80" placeholder="Написать команде…" autocomplete="off"><button>Отправить</button></form></div><div id="cover" hidden><section><h2 id="title"></h2><p id="summary"></p><div id="xpReport" hidden></div><div id="results"></div><button id="clip" hidden>Повтор</button><button id="photoMode">Фоторежим</button> <button id="again"></button> <button id="endExit" hidden>В меню</button></section></div></div>
+<div id="moves" hidden></div><div id="tools" hidden><button id="acta"></button><button id="actb"></button><button id="actc"></button><button id="actd"></button><button id="actuse"></button><button id="call">T · Связь</button></div><footer><span id="controls">WASD / стрелки — идти · Shift — бег · C — тихий шаг · Q/E или перетаскивание — камера · Esc — пауза</span><div id="actions"><button id="sneak" hidden>Тихий шаг</button><button id="dash">Бег</button><button title="Сменить камеру · J" id="zoom">Дальше</button></div></footer>
 <div id="hint"></div><div id="note"></div></main>
+<style>
+#visuals{width:min(420px,92vw);max-height:88dvh;border:1px solid #45576c;color:#f3f7ff;background:#101c2e;border-radius:21px;padding:clamp(14px,3vw,26px);text-align:left;overflow:auto}
+#visuals::backdrop{background:#050912ae;backdrop-filter:blur(7px)}
+#visuals h2{margin:0 0 18px;font-size:24px}
+#visuals label{display:grid;gap:6px;margin:12px 0;color:#c6d6eb;font-size:14px}
+#visuals select{width:100%;background:#1d2d44;color:white;min-height:44px;border:1px solid #45576c;border-radius:10px;padding:8px;font:inherit;font-weight:bold}
+#visuals button,#lensbar button,#photoMode{color:white;background:#223452;min-height:42px;border-radius:10px;padding:8px 16px;font-weight:bold}
+#visuals button{width:100%;background:#e1fa4b;color:#101c2e;margin-top:10px}
+#lensbar{position:fixed;bottom:max(14px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;z-index:9999;padding:8px;border-radius:16px;background:#0b1424ce;max-width:96vw}
+#lensbar[hidden],body:not([data-mode="pause"]) #photoMode{display:none!important}
+#lensbar input{width:min(25vw,170px);touch-action:none}
+#lensbar button{padding:6px 10px;font-size:14px}
+#lensbar #snap{background:#e1fa4b;color:#121b2b}
+body.framing #field>*:not(#world),body.framing main>*:not(#field),body.framing #coach,body.framing #tools,body.framing #bar,body.framing #moves,body.framing #home,body.framing #pause{visibility:hidden!important}
+body.framing #world{visibility:visible!important}
+</style>
+<dialog id="visuals"><form method="dialog"><h2>Графика и погода</h2>
+<label>Качество<select id="quality"><option value="auto">Авто · по нагрузке</option><option value="eco">Экономия заряда</option><option value="balanced">Баланс</option><option value="high">Высокое</option><option value="ultra">Ультра</option></select></label>
+<label>Камера<select id="lens"><option value="0">Из-за плеча</option><option value="1">Общий план</option><option value="2">От первого лица · в салоне</option></select></label>
+<label>Погода<select id="weather"><option value="0">Ясно</option><option value="1">Дождь</option><option value="2">Туман</option><option value="3">Снег</option></select></label>
+<label>Время года<select id="seasonView"><option value="0">Лето</option><option value="1">Осень</option><option value="2">Зима</option><option value="3">Весна</option></select></label>
+<small>Снег включает зимнее оформление. Камеру можно менять в игре кнопкой «Вид» или клавишей J. В одиночной игре фоторежим доступен через паузу.</small>
+<button id="applyVisual">Готово</button></form></dialog>
+<div id="lensbar" hidden><button id="exitLens">Назад</button><input type="range" id="focal" aria-label="Приближение" min="20" max="80" value="51"><button id="snap">Сохранить</button></div>
 <script src="world.min.js"></script>
 <script>
 const $=id=>document.getElementById(id),c=document.createElement('canvas'),g=c.getContext('2d'),S=48;
@@ -757,6 +780,7 @@ function yard(){
 const dist=(a,b)=>mall&&(a.deck||0)!==(b.deck||0)?Infinity:Math.hypot(a.x-b.x,a.y-b.y);
 let mode,red,player,all,cops,gang,time,secret,reveal,energy,marks,keys={},pointer,notice,clock=0;
 function setup(side,plan){
+ window.closeLens?.();
  prep(side==null?null:plan||choose());loadPlan(rules);
  yaw=0;stealth=false;drag=null;$('sneak').classList.remove('pressed');
  mode=side==null?'menu':'run';reveal=0;pointer=null;keys={};
@@ -847,9 +871,9 @@ const view=$('world'),mini=$('mini'),mg=mini.getContext('2d');
 let renderWorld=null;
 function setView(){
 
- $('zoom').hidden=!activeGame();$('zoom').textContent=wide?'Ближе':'Дальше';pointer=null;drag=null
+ $('zoom').hidden=!activeGame();$('zoom').textContent=['Вид · 1/3','Вид · 2/3','Вид · 3/3'][+$('lens').value];pointer=null;drag=null
 }
-$('zoom').onclick=()=>{wide=!wide;setView()};
+$('zoom').onclick=()=>{$('lens').value=String((+$('lens').value+1)%3);$('lens').onchange();setView()};
 $('sneak').onclick=()=>{stealth=!stealth;$('sneak').classList.toggle('pressed',stealth)};
 
 function activeGame(){return !['menu','waiting','lobby'].includes(mode)}

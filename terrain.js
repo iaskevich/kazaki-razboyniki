@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {breeze} from './atmosphere.js';
 import {texture} from './models.js';
 
 // Sample the finish in metres. The existing layout map supplies only the
@@ -75,6 +76,7 @@ export function verge(scene,W,H,grass,hash){
  geo.computeVertexNormals();
  const grassMaterial=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
  grassMaterial.onBeforeCompile=s=>{
+ breeze(s,true);
  s.fragmentShader=s.fragmentShader.replace('#include <normal_fragment_begin>',
  '#include <normal_fragment_begin>\nnormal=normalize(viewMatrix[1].xyz);')
  };

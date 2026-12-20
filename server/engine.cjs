@@ -334,7 +334,9 @@ function trafficPlan(key){
  for(let i=0;i<4;i++)for(let j=0;j<2;j++)add(0,0,yaw,{axis,lane,span,dir,i,j});
  for(let i=0;i<3;i++){
  const d=9+i*span+(axis?(dir>0?24:span-24):dir<0?40:span-40);
- add(axis?lane-dir*3.23:d,axis?d:lane+dir*3.23,yaw)
+ add(axis?lane-dir*3.23:d,axis?d:lane+dir*3.23,yaw);
+ const parked=cars[cars.length-1];
+ if(i===1&&row%2===0)parked.bay={x:parked.x,z:parked.z,yaw}
  }
  }
  }
@@ -344,6 +346,16 @@ function trafficPlan(key){
  const time=match.transit;
  if(lastRound!==match||lastTime!==time){
  lastTime=time;lastRound=match;
+ // A subset of parked cars reverse gently into their own spaces and return.
+ // Their positions are part of the shared fleet for boarding and contact checks.
+ for(const c of cars)if(c.bay&&!match.cars?.[c.id]){
+ const b=c.bay,t=mod(time+c.id*3,68);
+ const u=t<3?t/3:t<5?1:t<8?(8-t)/3:0;
+ const k=u*u*(3-2*u),side=.46*k,forward=1.17*k;
+ c.x=b.x+Math.sin(b.yaw)*forward-Math.cos(b.yaw)*side;
+ c.z=b.z+Math.cos(b.yaw)*forward+Math.sin(b.yaw)*side;
+ c.yaw=b.yaw-.24*Math.sin(Math.PI*k);c.v=2.34*u*(1-u)*(t<5?1:-1)
+ }
  const obstacles=actors.filter(p=>p.auto&&!isRider(p)&&Math.abs(p.auto.v)<1).map(p=>p.auto);
  for(const base of cars){
  const o=match.cars?.[base.id]??base;

@@ -66,13 +66,23 @@ export function roadMirror(renderer,ground){
  const buffer=new T.WebGLRenderTarget(1,1,{colorSpace:T.SRGBColorSpace});
  const uniforms={reflection:{value:buffer.texture},reflectedVP:{value:new T.Matrix4()},
  hasMirror:{value:0},wetness:{value:0},dusk:{value:0}};
+ const lastPosition=new T.Vector3(),lastFacing=new T.Quaternion();
+ let last=-Infinity,wasNight;
  function capture(scene,cam,active,night,rain,quality){
  uniforms.dusk.value=night?1:0;
  uniforms.wetness.value=rain?1:0;
  uniforms.hasMirror.value=0;
- if(!active||!(night||rain)||quality<.8||cam.position.y>12)return;
+ if(!active||!(night||rain)||quality<.8||cam.position.y>12){last=-Infinity;return}
+ // Keep the reflection and its matching projection together until the next capture.
+ const now=performance.now(),prefs=window.visuals;
+ if(!prefs?.photo&&prefs?.quality!=='ultra'&&night===wasNight&&now-last<31&&
+ lastPosition.distanceToSquared(cam.position)<.12&&lastFacing.angleTo(cam.quaternion)<.034&&
+ Math.abs(view.projectionMatrix.elements[0]-cam.projectionMatrix.elements[0])<.03){
+ uniforms.hasMirror.value=1;return
+ }
+ last=now;wasNight=night;lastPosition.copy(cam.position);lastFacing.copy(cam.quaternion);
  renderer.getDrawingBufferSize(res);
- const width=Math.min(672,Math.ceil(res.x*.49));
+ const width=Math.min(prefs?.quality==="ultra"?896:608,Math.ceil(res.x*.46));
  buffer.setSize(width,Math.max(1,Math.round(width*res.y/res.x)));
  view.projectionMatrix.copy(cam.projectionMatrix);
  view.projectionMatrixInverse.copy(cam.projectionMatrixInverse);

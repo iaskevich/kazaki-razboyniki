@@ -249,7 +249,7 @@ window.playClip=dt=>{
  replay=null;$('cinema').hidden=true;$('cover').hidden=mode!=='result';return false
  }
  const f=replay.frames[Math.floor(replay.at)];replay.at+=dt*7.5;
- renderWorld({railway,all:f.all,player:f.all[f.id],marks:[],clock,dt,yaw:f.yaw,active:true,visible:p=>p.x>=0,seats,wide:false,inShade,menu:false,time:f.time,tilt,round:f.round,rules,objects,effects:f.effects,tints});
+ renderWorld({railway,all:f.all,player:f.all[f.id],marks:[],clock,dt,yaw:f.yaw+Math.sin(replay.at*.062)*.68,cinema:true,active:true,visible:p=>p.x>=0,seats,wide:false,inShade,menu:false,time:f.time,tilt,round:f.round,rules,objects,effects:f.effects,tints});
  return true
 };
 function remember(){
