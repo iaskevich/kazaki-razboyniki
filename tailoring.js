@@ -16,7 +16,7 @@ export function updateMotion(r,p,t,far,seated,run){
  }
  const dt=t-s.t;
  if(dt>0){
- const scared=r.alert||p.caught,joy=!scared&&(p.dance||r.chat||p.emote);
+ const scared=r.alert||p.caught||p.fall>0||r.fall>0,joy=!scared&&(p.dance||r.chat||p.emote);
  const f=s.f,k=1-Math.exp(-dt*(scared?18:9)),speech=t*16+p.id;
  // Smile, inner brow lift, jaw opening and eyelid tension.
  f[0]+=((scared?-.67:joy?.78:-run*.33)-f[0])*k;

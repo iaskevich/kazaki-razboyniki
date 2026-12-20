@@ -88,7 +88,10 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  model.visible=!p.prop;const body=far?data.far:data.near;model.geometry=p.spec?residentMesh(body,p,far):body;model.castShadow=!far;
  r.amount.value=p.camo?.89:gear.style?.72:0;r.hairMask.value=p.spec?-1:gear.hair?1:0;
  if(p.spec){r.tint.copy(p.hairColor);r.skinTone.copy(p.skin)}
- const moving=seat?Math.min(1,r.transfer?.start!=null?Math.max(0,1-r.phase/6):0):r.walking||0;
+ const remaining=seat?0:p.fall||r.fall||0;
+ const fall=Math.min(1,(.78-remaining)/.21,remaining/.47);
+ const brace=fall*fall*(3-2*fall);
+ const moving=seat?Math.min(1,r.transfer?.start!=null?Math.max(0,1-r.phase/6):0):(r.walking||0)*(1-brace);
  const phase=r.phase,run=(r.run||0)*moving,turn=r.turn||0,breath=Math.sin(clock*2.55+p.id);
  const time=(phase/(2*Math.PI)%1+1)%1*32,a=Math.floor(time)+1,b=a%32+1,f=time%1;
  for(let i=0;i<15;i++){
@@ -153,6 +156,21 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  rotate(arm+j,X,reach+(j&&seat?l.hand.rotation.x+.22:0));
  if(p.jump||p.dance)rotate(arm+j,Z,p.jump?.51*s:l.arm.rotation.z*.48)
  }
+ }
+ }
+ // Brace on one knee, bring both hands out and rise through the hips.
+ if(brace>0){
+ const side=(p.id%2?1:-1);
+ root.y-=brace*.485;
+ rotate(1,X,brace*.88);rotate(1,Z,side*brace*.21);
+ rotate(2,X,.44*brace);
+ for(let h=0;h<2;h++){
+ const leg=9+3*h,arm=3+3*h,sign=h?1:-1;
+ rotate(leg,X,brace*(sign===side?-1.42:-.2));
+ rotate(leg+1,X,brace*(sign===side?.27:1.54));
+ rotate(leg+2,X,brace*(sign===side?0:1.05));
+ rotate(arm,X,-.73*brace);rotate(arm+1,X,-1.02*brace);
+ rotate(arm,Z,-sign*brace*.42)
  }
  }
  // Convert world-axis adjustments back to parent space, preserving bind lengths.

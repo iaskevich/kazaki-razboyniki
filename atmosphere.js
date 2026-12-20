@@ -1,20 +1,38 @@
 import * as T from 'three';
 
 // Shared across instanced street trees and the grass of each streamed district.
-export const air={windTime:{value:0},seasonTint:{value:new T.Color()},storm:{value:0},snowPack:{value:0}};
+export const air={foot:{value:new T.Vector2(-100,-100)},windTime:{value:0},seasonTint:{value:new T.Color()},storm:{value:0},snowPack:{value:0}};
 export function breeze(shader,grass=false){
  Object.assign(shader.uniforms,air);
- shader.vertexShader='uniform float windTime,storm;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+ shader.vertexShader='uniform float windTime,storm;uniform vec2 foot;varying float leafTone;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
  #include <begin_vertex>
+ leafTone=1.;
  #ifdef USE_INSTANCING
- vec2 loc=instanceMatrix[3].xz;
- float bend=sin(windTime*1.57+loc.x*.32+loc.y*.47)+.49*sin(windTime*3.1+position.y*1.5+loc.x);
- transformed.xz+=vec2(.78,.45)*bend*(1.+storm)*${grass?'position.y*.34':'smoothstep(1.3,7.,position.y)*.17'};
+ vec2 loc=(modelMatrix*instanceMatrix[3]).xz;
+ float wave=dot(loc,vec2(.32,.19))-windTime*(1.62+.7*storm);
+ float gust=.58+.42*sin(wave*.36);
+ float ripple=sin(wave+.9*position.y)+.41*sin(wave*1.67-windTime+position.x*3.);
+ vec2 flow=vec2(.82,.49)*(.39+ripple*gust)*(1.+storm);
+ ${grass?`
+ vec2 diff=loc-foot;
+ float press=1.-smoothstep(.07,.89,dot(diff,diff));
+ flow=flow*.34+diff*press*2.3;
+ transformed.y*=1.-press*.56;
+ float flex=position.y;
+ leafTone=.91+.14*sin(loc.x*1.42+loc.y)+position.y*1.8+.08*ripple;
+ `:`
+ float flex=smoothstep(1.3,7.,position.y)*.19;
+ flow.y+=.22*sin(position.z*4.+wave*2.2);
+ leafTone=.73+.36*smoothstep(1.,6.,position.y)+.082*ripple;
+ `}
+ // Project the prevailing wind into the local axes of each rotated clump.
+ transformed.xz+=flex*vec2(dot(flow,instanceMatrix[0].xz),dot(flow,instanceMatrix[2].xz));
  #endif`);
- shader.fragmentShader='uniform vec3 seasonTint;uniform float snowPack;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+ shader.fragmentShader='varying float leafTone;uniform vec3 seasonTint;uniform float snowPack;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
  #include <color_fragment>
- diffuseColor.rgb*=seasonTint;
+ diffuseColor.rgb*=seasonTint*leafTone;
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.79,.84,.88),snowPack*${grass?'.85':'.57'});`)
+
 }
 
 export function weatherRig(scene,sky){

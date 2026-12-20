@@ -1,4 +1,4 @@
-import {weatherRig,snowTrail} from './atmosphere.js';
+import {air,weatherRig,snowTrail} from './atmosphere.js';
 import {cabin} from './cabin.js';
 import {kit} from './interior.js';
 import {vehicleShape,enamel,sycamore,prop} from './models.js';
@@ -551,6 +551,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  for(let i=0;i<205;i++)dots.push(R()*width,R()*3.2+.25,R()*depth);
  dust.setAttribute('position',new T.Float32BufferAttribute(dots,3));
  const motes=new T.Points(dust,new T.PointsMaterial({color:'#ffed9a',size:.065,transparent:true,opacity:.83,depthWrite:false}));scene.add(motes);
+ const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+ let bank=0,pull=0,driveSpeed=0;
  const ray=new T.Ray(),hit=new T.Vector3(),focus=new T.Vector3();let prevId=-1,ratio=0,pitch=.53,zoom=1;
  let quality=touch?.86:1,slowFrames=0,fastFrames=0,wasMenu;
  let displayCar,displayId;
@@ -614,7 +616,22 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(menu)showroom(all[0]?.gear,anchor+(portrait?.69:1.02));
  if(displayCar)displayCar.visible=menu;
  const pace=player.auto?Math.min(1,Math.abs(player.auto.v||0)/19):runners[player.id]?.run||0;
- const aim=photo?+document.getElementById('focal').value:menu?(portrait?55:44):player.scope?32:cinema?48:eye?77:themed?60+pace*5:53;
+ const dynamic=active&&!photo&&!cinema&&!eye&&!player.scope&&options.motionView!=='still'&&
+ (options.motionView==='film'||!reduce.matches);
+ const cDrive=player.auto;
+ if(!dynamic||prevId!==player.id)bank=pull=driveSpeed=0;
+ if(dynamic){
+ const rush=cDrive?T.MathUtils.smoothstep(Math.abs(cDrive.v),4,17):.26*pace;
+ driveSpeed=T.MathUtils.damp(driveSpeed,rush,6,dt);
+ const leanTarget=cDrive?(cDrive.rack||0)*rush:(runners[player.id]?.turn||0)*pace*.31;
+ bank=T.MathUtils.damp(bank,leanTarget,6,dt);
+ pull=T.MathUtils.damp(pull,cDrive?.braking?-.29:rush*.38,8,dt)
+ }
+ cam.userData.speed=driveSpeed;
+ cam.userData.storm=rules.weather===1||round.event==='Ливень';
+ cam.userData.mist=!active||insideVenue?0:round.event==='Туман'||rules.weather===2?.032:cam.userData.storm?.009:.0035;
+ air.foot.value.set(player.x/16,player.y/16);
+ const aim=photo?+document.getElementById('focal').value:menu?(portrait?55:44):player.scope?32:cinema?48:eye?77:themed?60+(dynamic?pace*4+driveSpeed*5:0):53;
  const fov=menu||photo||Math.abs(aim-cam.fov)<.04?aim:T.MathUtils.damp(cam.fov,aim,8,dt);
  if(cam.fov!==fov){cam.fov=fov;cam.updateProjectionMatrix()}
 
@@ -694,9 +711,14 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const distance=cinema?5.4:photo?(player.auto?9:5.2):6.85*zoom+(time>round.total-1.4?(time-round.total+1.4)*3:0);
  if(photo)pitch=tilt;
  if(cinema)pitch=.19;
- const back=Math.cos(pitch)*distance;
- cam.position.set(focus.x+Math.sin(yaw)*back+Math.cos(yaw)*(.73+lean*1.65),focus.y+1.55+Math.sin(pitch)*distance,focus.z+Math.cos(yaw)*back-Math.sin(yaw)*(.73+lean*1.65));
- cam.lookAt(focus.x-Math.sin(yaw)*2.4,focus.y+1.14,focus.z-Math.cos(yaw)*2.4);
+ const impulse=Math.max(0,1-(round.transit-Math.max(cDrive?.hit??-1,cDrive?.bump??-1))/.32);
+ const shake=dynamic&&cDrive?impulse*.068*Math.sin(61*round.transit):0;
+ const back=Math.cos(pitch)*distance+pull;
+ cam.position.set(focus.x+Math.sin(yaw)*back+Math.cos(yaw)*(.73+lean*1.65),focus.y+1.55+Math.sin(pitch)*distance+shake-(dynamic&&player.fall?.22*Math.sin(player.fall*4):0),focus.z+Math.cos(yaw)*back-Math.sin(yaw)*(.73+lean*1.65));
+ if(dynamic){
+ cam.lookAt(focus.x-Math.sin(yaw)*(2.4+pull)+Math.cos(yaw)*bank*.81,focus.y+1.14,focus.z-Math.cos(yaw)*(2.4+pull)-Math.sin(yaw)*bank*.81);
+ cam.rotateZ(-bank*.032+shake*.08)
+ }else cam.lookAt(focus.x-Math.sin(yaw)*2.4,focus.y+1.14,focus.z-Math.cos(yaw)*2.4);
  if(photo)cam.lookAt(focus.x,focus.y+1,focus.z);
 
  if(eye){
@@ -736,6 +758,10 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  }
  sky.visible=!insideVenue;scene.background=insideVenue?scene.fog.color:null;sky.position.copy(cam.position);motes.position.y=.19*Math.sin(clock);motes.position.x=.58*Math.cos(clock*.67);
  const exposure=updateSky(clock,dt,round,rules,insideVenue,sun,active);
+ // The mobile path skips the full-screen depth pass.
+ if(detail<.8&&cam.userData.mist&&!photo){
+ scene.fog.density*=1+cam.userData.mist*4.5*Math.exp(-Math.max(0,cam.position.y)*.18)
+ }
  tracks(active&&!insideVenue&&!player.deck&&(rules.weather===3||+options.seasonView===2),player);
  dashboard(cam.userData.cabin?player.auto:null,clock,shower.visible,dt);
  if(photo||cinema)for(const a of arrows)a.visible=false;

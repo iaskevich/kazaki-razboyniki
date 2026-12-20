@@ -65,8 +65,9 @@ export function verge(scene,W,H,grass,hash){
  const verts=[],tints=[],points=[];
  for(let j=0;j<32;j++){
  const a=j*2.39996,d=.43*Math.sqrt(hash(j+312)),x=d*Math.sin(a),z=d*Math.cos(a);
- const h=.06+.103*hash(j+150),dx=.013*Math.sin(j),dz=.013*Math.cos(j);
- verts.push(x-dx,0,z-dz,x+dx,0,z+dz,x+.22*z,h,z-.23*x);
+ const h=.064+.153*hash(j+150),dx=.013*Math.sin(j),dz=.013*Math.cos(j);
+ const lean=.12+.24*hash(j+453);
+ verts.push(x-dx,0,z-dz,x+dx,0,z+dz,x+lean*z,h,z-lean*x);
  const tip=.158+.103*hash(j+545);
  tints.push(.067,.101,.024,.071,.109,.028,tip*.65,tip,tip*.28)
  }

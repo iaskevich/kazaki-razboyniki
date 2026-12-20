@@ -166,6 +166,7 @@ function buildAtlas(key){
  sectors.push({x:0,y:0,w:W,h:11,data:track.join(''),place:9});
  for(let j=0;j<track.length;j++)a[area+j]=track[j];
  atlas={garages:serviceBays(),fleet:trafficPlan(rules.key),sectors,stops,gates,labels,index,road,width:W,height:H};
+ installFurniture(atlas);
  return a.join('')
 }
 function underground(p){return !!atlas&&p.deck===1&&p.y<11*S}
@@ -447,6 +448,78 @@ function clearWrecks(dt){
  }
  }
 }
+// Keep the prop catalogue static. Only recent impacts travel in match frames.
+function installFurniture(city){
+ const list=city.furniture=[],cells=new Map();
+ const bucket=(x,z)=>Math.floor(x/12)+64*Math.floor(z/12);
+ for(const axis of [0,1])for(let lane=0;lane<4;lane++)for(let block=0;block<3;block++)for(const side of [-1,1]){
+ const span=axis?87:123,start=9+span*block,centre=9+(axis?123:87)*lane;
+ for(const [id,u] of [['bollard',16],['rail',22],['bin',14+(span-24)/4],['chevron',span-17]]){
+ const a=start+u,b=centre+side*(id==='bin'?4.93:4.42);
+ const x=axis?b:a,z=axis?a:b;
+ if(city.garages.some(g=>Math.hypot(x-g.x,z-g.z)<11))continue;
+ const item={key:list.length,id,x,z,axis,yaw:axis?Math.PI/2:0};
+ list.push(item);
+ for(const i of [-4,4])for(const j of [-4,4]){
+ const n=bucket(x+i,z+j);
+ if(!cells.has(n))cells.set(n,new Set());
+ cells.get(n).add(item)
+ }
+ }
+ }
+ city.around=(x,z)=>cells.get(bucket(x,z))
+}
+function strikeFurniture(c){
+ const nearby=atlas.around(c.x,c.z);
+ if(!nearby||Math.abs(c.v)<3)return;
+ const f=Math.sin(c.yaw),d=Math.cos(c.yaw);
+ for(const item of nearby){
+ if(round.broken[item.key])continue;
+ const rail=item.id==='rail',radius=item.id==='bin'?.31:.13;
+ const dx=item.x-c.x,dz=item.z-c.z;
+ const u=rail?Math.max(-1.36,Math.min(1.36,item.axis?dz:dx)):0;
+ const a=dx-(item.axis?0:u),b=dz-(item.axis?u:0);
+ if(Math.abs(a*d-b*f)>.98+radius||Math.abs(a*f+b*d)>2.31+radius)continue;
+ const force=Math.min(1,Math.abs(c.v)/16);
+ round.broken[item.key]=[+round.transit.toFixed(3),+Math.atan2(f*c.v,d*c.v).toFixed(3),+force.toFixed(2)];
+ c.v*=rail?.83:.93;c.bump=round.transit
+ }
+}
+function balance(p,x,y,dt){
+ if(p.auto||p.deck||p.caught||p.trip||p.lift||p.inside>=0||p.jump||p.slide||p.safe||p.prop||p.ride||p.balanceUntil>round.transit)return;
+ const vx=(p.x-x)/dt/16,vz=(p.y-y)/dt/16;
+ function trip(dx,dz,strength){
+ const len=Math.hypot(dx,dz)||1;
+ p.fall=.78;p.balanceUntil=round.transit+2.8;
+ p.pushX=dx/len*strength;p.pushZ=dz/len*strength;
+ p.dashing=false;p.dance=0;p.noise=1.2
+ }
+ for(const other of all){
+ if(other===p||other.deck||other.caught||other.inside>=0||other.trip||other.lift)continue;
+ const car=other.auto;
+ const dx=(p.x-other.x)/16,dz=(p.y-other.y)/16;
+ if(Math.abs(dx)>3||Math.abs(dz)>3)continue;
+ if(car){
+ if(isRider(other)||Math.abs(car.v)<5)continue;
+ const sn=Math.sin(car.yaw),cs=Math.cos(car.yaw);
+ const across=dx*cs-dz*sn,along=dx*sn+dz*cs;
+ if(Math.abs(across)<1.22&&Math.abs(along)<2.51&&along*car.v>0){
+ const side=across<0?-1:1;
+ return trip(cs*side+sn*Math.sign(car.v)*.46,-sn*side+cs*Math.sign(car.v)*.46,6)
+ }
+ }else if(dx*dx+dz*dz<.56&&!other.jump&&!other.slide&&!other.safe&&!other.fall&&
+ (p.dashing||other.dashing)&&dx*vx+dz*vz< -3.8&&p.r===other.r){
+ return trip(dx,dz,3)
+ }
+ }
+ if(!p.dashing||Math.hypot(vx,vz)<9)return;
+ for(const o of atlas.around(p.x/16,p.y/16)||[]){
+ if(round.broken[o.key])continue;
+ const a=p.x/16-o.x,b=p.y/16-o.z;
+ const extent=o.id==='rail'?1.39:0;
+ if(Math.abs(o.axis?b:a)<extent+.43&&Math.abs(o.axis?a:b)<.45&&a*vx+b*vz<0)return trip(-vx,-vz,3.4)
+ }
+}
 function driveCar(p,a,dt){
  const c=p.auto,clamp=x=>Math.max(-1,Math.min(1,x));
  const steer=clamp(a.x),gas=-clamp(a.y);
@@ -498,7 +571,7 @@ function driveCar(p,a,dt){
  const other=round.cars[base.id]??base;
  return other!==true&&carContact(c,other,x,z,yaw)
  }))break;
- c.x=x;c.z=z;c.yaw=yaw
+ c.x=x;c.z=z;c.yaw=yaw;strikeFurniture(c)
  }
  p.x=c.x*16;p.y=c.z*16;p.face=c.yaw;p.next=cell(p);p.noise=2;p.hidden=false;syncRiders(c)
 }
@@ -724,7 +797,7 @@ function populate(side){
  const total=atlas?360:rules.public?110:W>=80?W*4:rules.size==='classic'?125:rules.size==='small'?150:rules.size==='large'?230:185;
  const wait=kind==='hide'?30:0;
  if(atlas)atlas.impacts=new Map();
- round={cars:{},transit:0,total:total+wait,wait,black:0,power:0,dark:kind==='night',sent:0,alarm:null,report:'',reportTime:0};
+ round={cars:{},broken:{},transit:0,total:total+wait,wait,black:0,power:0,dark:kind==='night',sent:0,alarm:null,report:'',reportTime:0};
  time=round.total;marks=[];const w=c.width,h=c.height;
  function put(type,x,y,group=0){
  const upstairs=['key','gem'].includes(type)?objects.length===1:type==='power'||(y>.65&&type!=='tunnel');
@@ -873,7 +946,7 @@ function use(p,o){
 }
 const skills=[['Фонарик','Следы','Свисток','Бинокль'],['Дым','Ложный след','Камешек','Камуфляж']];
 function action(p,key){
- if(!p||p.lift||p.caught||round.wait>0&&!p.r)return;
+ if(!p||p.fall>0||p.lift||p.caught||round.wait>0&&!p.r)return;
  if(p.auto){
  if(key==='use'&&!p.interact&&Math.abs(p.auto.v)<1)return leaveCar(p);
  if(isRider(p)){
@@ -1228,13 +1301,19 @@ function tick(dt){
  if(p.inside>=0&&p.locked<=0)exitPlace(p);
  let x=p.x,y=p.y;
  const member=net&&members.get(p.id);
- if(member||!net&&p===player){
+ if(p.fall>0){
+ p.fall=Math.max(0,p.fall-dt);
+ const push=Math.max(0,(p.fall-.43)/.35);
+ if(push)move(p,p.pushX,p.pushZ,16*Math.hypot(p.pushX,p.pushZ)*dt*push);
+ p.next=cell(p)
+ }else if(member||!net&&p===player){
  let a=member?.conn?(performance.now()-member.last<650?member.input:null):input();
  if(isRider(p))syncRiders(p.auto);
  else if(p.auto)driveCar(p,a||{x:0,y:0},dt);
  else driveHuman(p,a||{x:0,y:0},dt)
  }else if(p.auto)motorPilot(p,dt);
  else if(!seekVehicle(p,dt))hunt(p,dt);
+ if(atlas&&dt>0)balance(p,x,y,dt);
  const metres=Math.min(dt*20,Math.hypot(p.x-x,p.y-y)/16);
  if(metres>.015&&!isRider(p)||p.hidden&&p.sneak)p.activeSeconds+=dt;
  if(p.auto&&!isRider(p))p.km+=metres;
@@ -1252,7 +1331,7 @@ function tick(dt){
  }
  if(cops.some(a=>canSee(p,a))){p.memory=3.5;p.last=targetCell(p)}
  let progress=false;
- if(!p.auto&&p.inside<0&&objective()){
+ if(!p.auto&&!p.fall&&p.inside<0&&objective()){
  for(const o of objects){
  if(dist(p,o)>33||o.taken||rules.kind==='vault'&&o.type==='gem'&&o.id!==round.sequence[round.sent])continue;
  const duration=o.type==='exit'&&round.sent===3?5:o.type==='bank'&&p.carry>=0?2:o.type==='key'||o.type==='gem'&&p.carry<0?1.65:0;
@@ -1273,7 +1352,10 @@ function tick(dt){
  if(!progress){p.charge=0;p.progress=0}
  }
  }
- if(atlas)clearWrecks(dt);
+ if(atlas){
+ clearWrecks(dt);
+ for(const key in round.broken)if(round.transit-round.broken[key][0]>32)delete round.broken[key]
+ }
  marks=marks.filter(m=>m.t-time<12).slice(-70);
  if(round.wait>0)return hud();
  if(!['hide','prop','solo9'].includes(rules.kind)&&gang.some(a=>a.caught)){
@@ -1589,7 +1671,7 @@ $('closeGuide').onclick=()=>$('guide').close();
 $('kind').onchange=()=>{$('brief').textContent=modes[$('kind').value][1]};
 $('kind').onchange();
 const visuals=window.visuals={photo:false,angle:0,tilt:.25};
-for(const id of ['quality','lens','seasonView']){
+for(const id of ['quality','lens','seasonView','motionView']){
  const el=$(id);
  try{const value=localStorage.getItem('yard.graphics.'+id);if([...el.options].some(o=>o.value===value))el.value=value}catch{}
  el.onchange=()=>{

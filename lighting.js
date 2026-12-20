@@ -44,13 +44,18 @@ export function horizon(){
  vec2 star=d.xz/(.5+h)*330.;float spark=hash(floor(star));
  twilight+=smoothstep(.992,1.,spark)*exp(-20.*dot(fract(star)-.5,fract(star)-.5))*smoothstep(.06,.29,h);
  sky=mix(sky,twilight,dim);
- vec2 uv=d.xz/(.14+h)*vec2(1.45,3.2)+phase*.005;
- float f=noise(uv)*.51+noise(uv*2.25)*.28+noise(uv*5.)*.14+noise(uv*11.)*.07;
- float clouds=smoothstep(.45,.68,f)*smoothstep(.01,.2,h);
- sky=mix(sky,mix(mix(vec3(1.,.56,.43),vec3(.86,.73,.92),h),vec3(.043,.059,.086),dim),clouds*.59);
+ vec2 drift=vec2(.013,.006)*phase*(1.+storm);
+ vec2 uv=d.xz/(.14+h)*vec2(1.45,3.2)+drift;
+ float high=noise(uv*vec2(1.15,3.5)-drift*.65);
+ float f=noise(uv)*.51+noise(uv*2.25+drift*.38)*.28+noise(uv*5.)*.14+noise(uv*11.)*.07;
+ float clouds=smoothstep(.41-.075*storm,.69,f)*smoothstep(.01,.19,h);
+ float edge=smoothstep(.35,.73,f-noise(uv+vec2(.12,.06))*.38+.18);
+ vec3 vapor=mix(vec3(.61,.35,.4),vec3(1.,.82,.72),edge);
+ sky=mix(sky,vec3(.83,.64,.61),smoothstep(.57,.87,high)*.19*(1.-dim)*smoothstep(.08,.35,h));
+ sky=mix(sky,mix(vapor,vec3(.043,.059,.086)*(.65+edge),dim),clouds*.77);
  float s=distance(d,normalize(vec3(-.68,.48,-1.)));
- sky+=mix(vec3(1.,.48,.14),vec3(.042,.079,.141),dim)*(.49*exp(-3.6*s)+1.4*exp(-19.*s));
- sky+=mix(vec3(1.,.9,.58),vec3(.79,.93,1.),dim)*(1.-smoothstep(.045,.047,s));
+ sky+= (1.-.78*clouds)*mix(vec3(1.,.48,.14),vec3(.042,.079,.141),dim)*(.49*exp(-3.6*s)+1.4*exp(-19.*s));
+ sky+= (1.-.94*clouds)*mix(vec3(1.,.9,.58),vec3(.79,.93,1.),dim)*(1.-smoothstep(.045,.047,s));
  float rays=pow(noise(normalize(d.xz)*15.+phase*.011),3.)*.25*exp(-3.*s);
  sky+=vec3(1.,.71,.39)*rays*(1.-dim);
  sky=mix(sky,vec3(.19,.24,.32)*(1.-.86*dim),storm*(.56+.3*f));
@@ -72,11 +77,11 @@ export function finishFrame(renderer){
  const depth=new T.DepthTexture(1,1,T.UnsignedIntType);
  const target=new T.WebGLRenderTarget(1,1,{depthTexture:depth,samples:Math.min(matchMedia("(pointer:coarse)").matches?0:2,renderer.capabilities.maxSamples),colorSpace:T.SRGBColorSpace});
  const res=new T.Vector2(),pass=new T.Scene(),ortho=new T.OrthographicCamera(-1,1,1,-1,0,1);
- const uniforms={sunAt:{value:new T.Vector3()},frame:{value:target.texture},depthMap:{value:depth},px:{value:new T.Vector2()},exposure:{value:1},night:{value:0}};
+ const uniforms={speed:{value:0},mist:{value:0},up:{value:new T.Vector3()},eyeY:{value:0},sunAt:{value:new T.Vector3()},frame:{value:target.texture},depthMap:{value:depth},px:{value:new T.Vector2()},exposure:{value:1},night:{value:0}};
  const quad=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
  uniforms,depthTest:false,depthWrite:false,
  vertexShader:'varying vec2 at;void main(){at=uv;gl_Position=vec4(position.xy,0.,1.);}',
- fragmentShader:`uniform sampler2D frame,depthMap;uniform vec2 px;uniform vec3 sunAt;uniform float night,exposure;varying vec2 at;
+ fragmentShader:`uniform sampler2D frame,depthMap;uniform vec2 px;uniform vec3 sunAt;uniform float night,exposure,speed,mist,eyeY;uniform vec3 up;varying vec2 at;
  float distAt(vec2 p){return 20.4/(170.-texture2D(depthMap,p).r*169.88);}
  float occlusion(float dz){return clamp(dz*3.2,-1.,1.)*(1.-smoothstep(.21,1.3,abs(dz)));}
  void main(){
@@ -101,17 +106,26 @@ export function finishFrame(renderer){
  }
  base*=1.-min(.47,shade*.14)*(1.-smoothstep(26.,52.,z));
  base+=halo*mix(.029,.081,night);
+ // Integrate an exponential ground layer along the visible ray up to scene depth.
+ if(mist>0.&&z>3.){
+ float dy=dot(vec3(at*2.-1.,-1.),up)*min(z,62.);
+ float density=exp(-max(eyeY,0.)*.32);
+ float column=abs(dy)<.04?density:(density-exp(-max(eyeY+dy,0.)*.32))/(dy*.32);
+ float depth=clamp(column,0.,1.)*mist*min(50.,z-3.);
+ base=mix(base,mix(vec3(.57,.64,.71),vec3(.07,.11,.18),night),1.-exp(-depth));
+ }
  // Integrate sky visibility towards the sun, stopping at foreground silhouettes.
  if(sunAt.z>0. && z>2.){
  vec2 delta=sunAt.xy-at;
  float radius=length(delta);
  if(radius<.68){
- float trans=0.;
+ float trans=0.,weight=1.;
  for(int i=0;i<7;i++){
  vec2 sampleUV=at+delta*(float(i)+spin*.2)*.116;
- trans+=smoothstep(.997,.9999,texture2D(depthMap,sampleUV).r);
+ float clear=smoothstep(.997,.9999,texture2D(depthMap,sampleUV).r);
+ trans+=clear*weight;weight*=.76+.23*clear;
  }
- base+=vec3(.022,.014,.005)*trans*sunAt.z*(1.-smoothstep(.02,.68,radius))*smoothstep(2.,24.,z);
+ base+=vec3(.032,.022,.011)*trans*sunAt.z*(1.-smoothstep(.02,.68,radius))*smoothstep(2.,24.,z);
  }
  }
  float lum=dot(base,vec3(.2126,.7152,.0722));
@@ -119,7 +133,12 @@ export function finishFrame(renderer){
  base=max(vec3(0.),base*1.055-vec3(.019,.013,.005)*(1.-night*.68));
  base+=vec3(.002,.003,.004)*exp(-lum*6.);
  base*=exposure;
- base*=1.-.31*dot(at-.5,at-.5);
+ float rim=dot(at-.5,at-.5);
+ if(speed>.04&&rim>.09){
+ vec2 delta=(at-.5)*speed*(rim-.09)*.055;
+ base=mix(base,(texture2D(frame,at-delta).rgb+texture2D(frame,at-2.*delta).rgb)*.5,.23*speed*smoothstep(.09,.33,rim));
+ }
+ base*=1.-(.31+.21*speed)*rim;
  gl_FragColor=vec4(base,1.);
  #include <colorspace_fragment>
  }`
@@ -127,9 +146,14 @@ export function finishFrame(renderer){
  quad.frustumCulled=false;pass.add(quad);
  function draw(scene,cam,night,quality,exposure=1){
  uniforms.exposure.value=exposure;
+ uniforms.speed.value=cam.userData.speed||0;
+ uniforms.mist.value=scene.background?0:cam.userData.mist||0;
+ uniforms.eyeY.value=cam.position.y;
+ const m=cam.matrixWorld.elements,p=cam.projectionMatrix.elements;
+ uniforms.up.value.set(m[1]/p[0],m[5]/p[5],m[9]);
  const at=uniforms.sunAt.value;
  at.set(-.68,.48,-1).applyQuaternion(cam.quaternion.clone().invert());
- if(night||scene.background||at.z>-.12)at.z=0;
+ if(night||scene.background||at.z>-.12||cam.userData.storm)at.z=0;
  else{at.applyMatrix4(cam.projectionMatrix);at.set(at.x*.5+.5,at.y*.5+.5,1)}
  renderer.getDrawingBufferSize(res);
  if(quality<.8||res.x*res.y>2700000){renderer.render(scene,cam);return}
