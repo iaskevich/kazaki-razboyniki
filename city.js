@@ -30,7 +30,7 @@ function careerPanel(){
  const meter=(el,v,m)=>{const bar=text('progress','',el);bar.max=m;bar.value=v;bar.setAttribute('aria-label',v+' из '+m)};
  const box=card(panel,'pathBox'),line=card(box,'pathLine');
  text('strong',rank+'  ·  Ур. '+level,line);text('b',xp.toLocaleString('ru')+' XP',line);
- meter(box,600-rest,600);
+ meter(box,career.progress(profile).cost-rest,career.progress(profile).cost);
  text('span','Ещё '+rest+' XP до уровня '+(level+1)+'   ·   '+profile.points+' очк. за карьеру',box);
  const h=card(panel,'pathLine');text('h3','Задания недели',h);
  text('span','До понедельника · 00:00 UTC',h);
@@ -51,22 +51,27 @@ function careerPanel(){
  if(!r.done)meter(el,r.value,r.max)
  }
  const info=text('details','');text('summary','Как заработать опыт',info);
- text('p','Каждое очко матча даёт 1 XP. За завершение +50, за победу ещё +75, за каждую поимку, спасение или цель +30. С другими игроками ещё +40. Каждые 600 XP повышают уровень. Предметы меняют только внешность.',info)
+ text('p','Первые 600 очков матча дают по 1 XP. За завершение +50, за победу ещё +75, за каждую поимку, спасение или цель +30 (до 6 действий). С другими игроками ещё +40. После 5-го уровня стоимость растёт от 600 до 2400 XP. Первая победа дня +60 XP, за смену +40, на эксперте с очками +25. Предметы меняют только внешность.',info)
 }
-window.matchProgress=(old,me,won,party)=>{
+window.matchProgress=(old,me,won,party,receipt)=>{
  const p=career.progress(profile),before=career.progress(old);
  const box=$('xpReport');box.hidden=false;box.replaceChildren();
  const line=text('div','',box);line.className='pathLine';
  text('strong',p.level>before.level?'↑ Новый уровень '+p.level:p.rank+' · Ур. '+p.level,line);
  text('b','+'+(p.xp-before.xp)+' XP',line);
- const bar=text('progress','',box);bar.max=600;bar.value=600-p.rest;
+ const bar=text('progress','',box);bar.max=p.cost;bar.value=p.cost-p.rest;
  bar.setAttribute('aria-label','До уровня '+(p.level+1)+' осталось '+p.rest+' XP');
- const parts=['Матч +50','Очки +'+me.score];
+ const parts=['Матч +50','Очки +'+Math.min(600,me.score)];
  if(won)parts.push('Победа +75');
  if(party)parts.push('Сеть +40');
- const acts=me.jobs+me.caps+me.saves;if(acts)parts.push('Действия +'+acts*30);
+ if(receipt.first)parts.push('Первая победа +60');
+ if(receipt.event)parts.push('Выходные +80');
+ if(receipt.hard)parts.push('Эксперт +25');
+ if(receipt.paid)parts.push('Смена +40');
+ const acts=Math.min(6,me.jobs+me.caps+me.saves);if(acts)parts.push('Действия +'+acts*30);
  const done=profile.contracts-(old.contracts||0);if(done)parts.push('Неделя +'+done*150);
  text('div',parts.join('  ·  '),box);
+ if(receipt.pass||receipt.paid)text('div',[receipt.pass?'Пропуск +'+receipt.pass+' монет':'',receipt.paid?life.shift[receipt.job]+' +35 монет':''].filter(Boolean).join(' · '),box);
  const rewards=career.rewards(profile),prev=career.rewards(old);
  const fresh=rewards.filter((r,i)=>r.done&&!prev[i].done);
  const next=rewards.find(r=>!r.done);
@@ -120,7 +125,7 @@ async function refresh(cmd={},k=version){
  text('p','За каждые две звезды можно установить новый светильник в городе. Видно до восьми светильников.');
  btn('Улучшить за 2 ★',()=>refresh({cmd:'build'}));text('p',team.map(m=>m.name+' · '+m.points).join('　'));
  }
- text('h3','Война районов · неделя');for(let j=0;j<4;j++){const leader=districts.find(d=>d.area===j);text('p',zones[j]+' — '+(leader?leader.clan+' · '+leader.total:'свободно'))}
+ text('h3','Война районов · неделя');for(let j=0;j<9;j++){const leader=districts.find(d=>d.area===j);text('p',zones[j]+' — '+(leader?leader.clan+' · '+leader.total:'свободно'))}
  }else if(tab===4){
  const name=field('Логин друга'),body=field('Сообщение или причина жалобы',140);
  for(const [cmd,t] of [['msg','Отправить'],['gift','Подарить 1 ★'],['watch','Наблюдать'],['block','Блокировать'],['report','Пожаловаться']])btn(t,()=>{
@@ -136,6 +141,10 @@ async function refresh(cmd={},k=version){
  if(u.points>=100)text('p','Знак сезона ✦ · заработано 100 очков лиги');
  if(goal>=100)text('p','Общая награда открыта · праздничные огни в городе');
  text('h3','Друзья');text('p',records.map(x=>x.name+' · '+x.points).join('　')||'Нет результатов');
+ text('h3','Кубок выходных');
+ text('p','Три лучших рейтинговых результата за последние субботу и воскресенье (UTC). При равенстве очков места показаны по алфавиту.');
+ data.cup?.forEach((a,i)=>text('p',(i+1)+' · '+a.name+' · '+a.total));
+ if(!data.cup?.length)text('p','Пока нет результатов.');
  text('h3','Первая десятка');leaders.forEach((x,i)=>text('p',(i+1)+'　'+x.name+'　'+x.points));btn('В очередь',()=>openArena('quick'))
  }
  }catch(e){tip(e.message)}
@@ -294,7 +303,7 @@ window.cityUI=dt=>{
  }
  }else{
  if(net?.arena&&clock-cityLast>.045){window.arenaSend(input());cityLast=clock}
- const label=(watch?'Наблюдение · '+player.name+'　':'')+zones[district(player)]+(round.event?' · '+round.event:'')+(round.zone?' · Зона '+Math.ceil(round.zone/16)+' м':'');
+ const label=(rules.public&&rules.area!=null?'За район · '+zones[rules.area]+' / ':'')+(watch?'Наблюдение · '+player.name+'　':'')+zones[district(player)]+(round.event?' · '+round.event:'')+(round.zone?' · Зона '+Math.ceil(round.zone/16)+' м':'');
  if($('district').textContent!==label)$('district').textContent=label;
  if(round.ballot&&player.r&&!balloted){
  balloted=true;const list=$('suspects');list.replaceChildren();

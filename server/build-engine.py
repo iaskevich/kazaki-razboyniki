@@ -7,6 +7,7 @@ def save(f,body):
  (root/f).write_text(body.strip()+'\n','utf8')
 engine="""// Generated from the shared game rules by server/build-engine.py
 module.exports=function(plan,members,send,onEnd){
+const life=require('../life.js');
 const S=48,c={},bg={},net={id:0,host:true},seats=[...members.keys()],profile={},$=()=>({replaceChildren(){}}),activeGame=()=>true,hud=()=>{},input=()=>({x:0,y:0});
 let yaw=0,elapsedServer=0,lastStep,lastBeat,radioLines=[],sent=-100;
 """+between(html,'const original='," seed=100;yard();").split(' if(W>=80){\n terrain.width')[0]+"""
@@ -14,7 +15,7 @@ let yaw=0,elapsedServer=0,lastStep,lastBeat,radioLines=[],sent=-100;
 """+between(html,'let seed=100;', 'function box(')+between(html,'const dist=','function setup(')+between(html,'function inShade','let tilt=')+between(html,'function move(p', "$('blue').onclick")+between(s,'const blueIds=', 'const defaults=')+between(s,'const clean=', 'function statusText(')+between(s,'function networkFrame','function receive(')+"""
 function finish(win,why){
  mode='result';
- const table=all.map(p=>({id:p.id,name:p.name,start:p.startRed,r:p.r,caps:p.caps,saves:p.saves,jobs:p.jobs,score:p.score+(win===p.r?100:0)})).sort((a,b)=>b.score-a.score);
+ const table=all.map(p=>({id:p.id,name:p.name,km:p.km,steps:p.steps,activeSeconds:p.activeSeconds,start:p.startRed,r:p.r,caps:p.caps,saves:p.saves,jobs:p.jobs,score:p.score+(win===p.r&&!(rules.kind==='virus'&&p.startRed&&!p.r)?100:0)})).sort((a,b)=>b.score-a.score);
  onEnd({type:'end',win,why,secret,table})
 }
 prep(plan);loadPlan(plan);mode='run';reveal=0;secret=['ЛИСА','НОЧЬ','СОВА'][Math.floor(Math.random()*3)];seed=100+rules.key%1000000;populate(false);

@@ -12,7 +12,7 @@ const cloud=(()=>{
  return body
  }
  function label(){
- const count=contacts.filter(x=>x.code||x.status==='received').length;
+ const count=contacts.filter(x=>x.visit||x.code||x.status==='received').length;
  $('account').textContent=user?'Друзья'+(count?' · '+count:''):'Войти';
  $('entry').hidden=!!user;$('community').hidden=!user;
  $('inviteFriends').hidden=!user||!net?.host;
@@ -30,8 +30,9 @@ const cloud=(()=>{
  }
  function merge(latest){
  const next=structuredClone(latest),base=user.profile;
- for(const k of ['games','wins','points','caps','saves','jobs','coins'])next[k]=Math.max(0,latest[k]+profile[k]-base[k]);
- for(const k of ['look','tint','boost','sound','job','chapter','daily','today','streak','history'])if(profile[k]!==base[k])next[k]=profile[k];
+ life.merge(next,base,profile,career);
+ for(const k of ['games','wins','points','caps','saves','jobs'])next[k]=Math.max(0,latest[k]+profile[k]-base[k]);
+ for(const k of ['look','tint','boost','sound','job','chapter','history'])if(profile[k]!==base[k])next[k]=profile[k];
  for(const k of ['owned','medals'])next[k]=[...new Set([...latest[k],...profile[k]])];
  career.merge(next,base,profile);
  return next
@@ -83,10 +84,11 @@ const cloud=(()=>{
  for(const x of contacts){
  const row=document.createElement('div');row.className='contact';
  const title=document.createElement('span'),line=document.createElement('small');title.textContent='@'+x.name;
- line.textContent=x.code?'Приглашает в игру':x.status==='received'?'Входящая заявка':x.status==='sent'?'Заявка отправлена':x.online?'● В сети':'Не в сети';
+ line.textContent=x.visit?'Зовёт в гости':x.code?'Приглашает в игру':x.status==='received'?'Входящая заявка':x.status==='sent'?'Заявка отправлена':x.online?'● В сети':'Не в сети';
  if(x.online||x.code)line.style.color='#77f3ca';title.append(line);row.append(title);
  const act=op=>social(op,{name:x.name});
  if(x.status==='received')btn(row,'Принять',()=>act('accept'));
+ if(x.visit&&!net)btn(row,'В гости',()=>{$('club').close();window.visitFlat(x.name)});
  if(x.code&&!net){
  btn(row,'Играть',async()=>{await act('dismiss');$('club').close();connect(x.code)});
  btn(row,'Позже',()=>act('dismiss'))

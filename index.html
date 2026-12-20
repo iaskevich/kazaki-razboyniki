@@ -252,6 +252,37 @@ progress::-webkit-progress-value{background:linear-gradient(90deg,#41c4bb,#88ffc
 #atlas .pathGoal button{padding:4px 9px;font-size:12px}
 @media(max-width:540px){.pathGoal{padding:9px;font-size:13px}.pathLine span{font-size:11px}.pathBox strong{font-size:15px}.pathGrid{gap:5px}#atlas{padding:13px}}
 
+
+.hero #pick #residence,.hero #pick #lessons{grid-row:4;font-size:14px;background:#163755;border:1px solid #537097}
+.hero #pick #residence{color:#92f4d0}
+#estate{background:linear-gradient(145deg,#17344a,#101c32 52%);border:1px solid #49647a;border-radius:22px;color:white;padding:20px;width:min(745px,95vw);max-height:93dvh;overflow:auto;text-align:left}
+#estate::backdrop{background:#061227bf;backdrop-filter:blur(5px)}
+#estate h2{margin:5px 0 10px;font-size:26px}
+#estate h3{font-size:17px;color:#ffda88;margin:14px 0 6px}
+#estate button,#fromGuide{background:#233752;color:white;font-weight:bold;padding:8px 11px;margin:2px;border:1px solid #45607c;font-size:14px;border-radius:10px;line-height:1.25}
+#estate button.chosen{background:#80edc7;color:#10233d}
+#estate button:disabled{opacity:.62}
+#estateClose{float:right}
+#estate small,#estateNote,#coach b{color:#86f0ce;letter-spacing:.5px;font-weight:bold}
+#estateNote{position:sticky;bottom:0;background:#12223a;border-radius:10px;font-size:14px}
+#estateNote:not(:empty){padding:9px}
+#estate p{font-size:14px;color:#c8d8eb;margin:9px 0;line-height:1.45}
+#estate input{background:#0e192e;border:1px solid #506788;color:white;border-radius:9px;font-size:16px;width:min(195px,100%);padding:9px}
+#interior{width:100%;height:clamp(210px,34vh,355px);margin:10px 0 0;border-radius:12px;cursor:crosshair;touch-action:pan-y}
+#estateMain .store{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#estateMain .store button{text-align:left;display:flex;flex-direction:column;justify-content:space-between;gap:7px;min-width:0;overflow-wrap:anywhere}
+.store span{font-size:12px;opacity:.9}
+#coach{position:absolute;bottom:12%;left:2%;max-width:min(345px,65%);background:#0a172de8;border-left:3px solid #83efd0;border-radius:10px;z-index:4;color:white;text-align:left;font:600 14px/1.4 system-ui;padding:9px 34px 9px 12px;pointer-events:none}
+#coach b{display:block;font-size:12px}
+#coach button{position:absolute;right:4px;top:3px;pointer-events:auto;padding:4px 7px;background:none;color:white;border:0}
+#estate .steps{padding:9px 0;border-bottom:1px solid #39516b;font-size:14px}
+#estate .done{color:#7df0cd}
+#estate .rungs{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin:10px 0}
+#estate .rungs div{background:#223552;padding:8px;border-radius:8px;text-align:center;font-size:13px}
+#estate .rungs .done{background:#134442}
+#estate .rungs .now{outline:2px solid #ffc260}
+@media(max-width:640px){#estate{padding:12px}#estate h2{font-size:22px}#estate button{font-size:12px;padding:8px}#estateMain .store{grid-template-columns:repeat(2,1fr)}#coach{bottom:auto;top:27%;font-size:11px;padding:5px 25px 5px 8px;max-width:55%}#coach b{font-size:10px}#estate .rungs div{padding:6px 1px;font-size:11px}.hero #pick #lessons,.hero #pick #residence{font-size:12px}}
+
 </style>
 <main><div id="launch"><span id="stamp">Лето во дворе · Сезон 1</span><header><h1><b>Казаки</b><span>-</span><i>разбойники</i></h1><div> <button id="pause" hidden>Пауза</button> <button id="home" hidden>В меню</button></div></header>
 <div id="room" hidden>
@@ -268,9 +299,10 @@ progress::-webkit-progress-value{background:linear-gradient(90deg,#41c4bb,#88ffc
 <p id="brief"></p><button id="advanced">Погода ▾</button>
 <div id="options" class="picks" hidden><label>Погода<select id="weather"><option value="0">Ясно</option><option value="1">Дождь</option><option value="2">Туман</option><option value="3">Снег</option></select></label></div>
 </div>
-<div id="pick"><button id="city">В город</button><button id="quick">Быстрый матч</button><button id="friends">Играть с друзьями</button><button id="blue">За казаков</button><button id="red">За разбойников</button></div>
+<div id="pick"><button id="residence">Дом и гараж</button><button id="lessons">Обучение</button><button id="city">В город</button><button id="quick">Быстрый матч</button><button id="friends">Играть с друзьями</button><button id="blue">За казаков</button><button id="red">За разбойников</button></div>
 <div id="online">До 10 игроков · Один город · Девять станций</div></div>
 <nav id="topTools"><button id="season">Сезон</button><button id="account">Войти</button><button id="who"></button><button id="sound">Звук</button><button id="help">Правила</button></nav>
+<dialog id="estate"><button id="estateClose" aria-label="Закрыть">×</button><small id="estateFunds"></small><h2 id="estateTitle"></h2><nav id="estateTabs"></nav><canvas id="interior" hidden></canvas><div id="estateMain"></div><div id="estateNote" role="status"></div></dialog>
 <dialog id="atlas"><button id="exitAtlas" aria-label="Закрыть">×</button><small>КАЗАКИ-РАЗБОЙНИКИ　 /　 СЕЗОН</small>
 <h2 id="atlasTitle">Лето во дворе</h2><nav id="tabs"></nav><div id="panel"></div><p id="feedback" role="status"></p></dialog>
 <dialog id="queue"><small>ОТКРЫТАЯ ИГРА</small><h2>Матч в городе</h2><p id="counter">Подключение…</p><p>Один игрок — тренировка. От двух игроков — матч за рейтинг. Свободные места займут боты.</p><button id="cancelQueue">Отменить</button></dialog>
@@ -303,7 +335,7 @@ progress::-webkit-progress-value{background:linear-gradient(90deg,#41c4bb,#88ffc
 <dialog id="profile"><h2>Твой персонаж</h2><p id="wallet"></p><label>Имя в комнате <input maxlength="16" id="nick"></label>
 <h3>Образ и цвет аксессуаров</h3><div id="wardrobe"></div><div id="palette"></div><button id="upgrade"></button>
 <h3>Задание на матч · +25 монет</h3><p>Поймай двоих, спаси друга или доставь предмет.</p><div id="badges"></div><p id="storage">Прогресс хранится в этом браузере.</p><button id="saveNick">Готово</button></dialog>
-<dialog id="guide"><h2>Как играть</h2>
+<dialog id="guide"><h2>Как играть</h2><button id="fromGuide">Обучение по шагам</button>
 <p>Для общего города и лиги войди в аккаунт. В «Сезоне» доступны сюжет, классы, клан и редактор. Пробел — прыжок, X — подкат, V — транспорт, G — танец, R — способность класса. Зажми Z или B, чтобы выглянуть в сторону.</p><p>Казаки ловят касанием. Разбойники освобождают пленных у штаба. В прятках спасения отключены. Камера поворачивается мышью или Q/E.</p>
 <p>У стоящей машины нажми F. Если за рулём товарищ, сядешь пассажиром. В салоне четыре места. Пассажир может попросить остановку клавишей 2. W и S — вперёд и назад, A и D — руль, Shift — тормоз, 1 — сигнал. Остановись и нажми F для выхода.</p>
 <p>WASD — движение, Shift — ускорение, C — тихий шаг. Замри в тени. Вблизи тебя всё равно заметят. На телефоне веди пальцем слева для бега, справа для камеры.</p>
@@ -313,7 +345,7 @@ progress::-webkit-progress-value{background:linear-gradient(90deg,#41c4bb,#88ffc
 <button id="closeGuide">Понятно</button></dialog>
 
 <div id="bar" hidden><span id="team"></span><span id="timer"></span><span id="jail"></span><span><span id="goalName">Пароль</span> <strong id="key"></strong></span><span>Бег <span id="track"><div id="power"></div></span></span></div>
-<div id="field"><div id="stops" hidden aria-label="Станция выхода"><strong>Где выйти?</strong><button>1 · Парк</button><button>2 · Центр</button><button>3 · Речная</button></div><div id="cinema" hidden>Повтор · момент матча</div><div id="district" hidden></div><canvas id="world" aria-label="Трёхмерный двор" width="1140" height="660"></canvas><canvas id="mini" title="Нажми для смены масштаба" width="304" height="176" hidden></canvas><div id="state" hidden></div>
+<div id="field"><aside id="coach" hidden><button id="skipLesson" aria-label="Скрыть обучение">×</button><b id="stepNumber"></b><span id="stepTip"></span></aside><div id="stops" hidden aria-label="Станция выхода"><strong>Где выйти?</strong><button>1 · Парк</button><button>2 · Центр</button><button>3 · Речная</button></div><div id="cinema" hidden>Повтор · момент матча</div><div id="district" hidden></div><canvas id="world" aria-label="Трёхмерный двор" width="1140" height="660"></canvas><canvas id="mini" title="Нажми для смены масштаба" width="304" height="176" hidden></canvas><div id="state" hidden></div>
 <div id="ambience" hidden></div><div id="ticker"></div><div id="curtain" hidden></div><div id="compass"></div><div id="comms" aria-live="polite"></div>
 <div id="calls" hidden><form id="radio" hidden><input id="phrase" maxlength="80" placeholder="Написать команде…" autocomplete="off"><button>Отправить</button></form></div><div id="cover" hidden><section><h2 id="title"></h2><p id="summary"></p><div id="xpReport" hidden></div><div id="results"></div><button id="clip" hidden>Повтор</button><button id="again"></button> <button id="endExit" hidden>В меню</button></section></div></div>
 <div id="moves" hidden></div><div id="tools" hidden><button id="acta"></button><button id="actb"></button><button id="actc"></button><button id="actd"></button><button id="actuse"></button><button id="call">T · Связь</button></div><footer><span id="controls">WASD / стрелки — идти · Shift — бег · C — тихий шаг · Q/E или перетаскивание — камера · Esc — пауза</span><div id="actions"><button id="sneak" hidden>Тихий шаг</button><button id="dash">Бег</button><button id="zoom">Дальше</button></div></footer>
@@ -601,4 +633,4 @@ onkeydown=e=>{if(e.target.tagName==='SELECT'||e.target.tagName==='INPUT')return;
 $('dash').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);keys.ShiftLeft=1};$('dash').onlostpointercapture=()=>keys.ShiftLeft=0;
 if(matchMedia('(pointer:coarse)').matches)$('controls').textContent='Веди пальцем слева для движения, справа — для поворота камеры.';
 
-</script><script src="career.js"></script><script src="play.js"></script><script src="accounts.js"></script><script src="city.js"></script></html>
+</script><script src="life.js"></script><script src="career.js"></script><script src="play.js"></script><script src="accounts.js"></script><script src="city.js"></script><script src="district.js"></script></html>

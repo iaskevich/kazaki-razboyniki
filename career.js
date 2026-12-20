@@ -36,9 +36,14 @@ const career=(()=>{
  Object.assign(next,merged)
  }
  function progress(p){
- const xp=p.points+50*p.games+75*p.wins+30*(p.caps+p.jobs+p.saves)+40*safe(p.together)+150*safe(p.contracts);
- const level=1+Math.floor(xp/600),rank=['Новичок','Дворовый','Хитрец','Следопыт','Мастер побега','Гроза района','Легенда двора','Король города'][[5,10,20,35,50,75,99,Infinity].findIndex(v=>v>=level)];
- return {xp,level,rank,rest:600-xp%600}
+ const xp=Number.isSafeInteger(p.xp)?p.xp:p.points+50*p.games+75*p.wins+30*(p.caps+p.jobs+p.saves)+40*safe(p.together)+150*safe(p.contracts);
+ const first=Math.max(5,safe(p.baseLevel)||1+Math.floor(xp/600));
+ let level=Math.min(first,1+Math.floor(xp/600)),left=xp-(level-1)*600;
+ let cost=600;
+ while(level>=first&&level<first+30&&left>=cost){left-=cost;level++;cost+=60}
+ if(left>=cost){level+=Math.floor(left/cost);left%=cost}
+ const rank=['Новичок','Дворовый','Хитрец','Следопыт','Мастер побега','Гроза района','Легенда двора','Король города'][[5,10,20,35,50,75,99,Infinity].findIndex(v=>v>=level)];
+ return {xp,level,rank,cost,rest:cost-left}
  }
  function rewards(p){
  const {level}=progress(p);

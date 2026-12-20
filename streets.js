@@ -1,3 +1,4 @@
+import {kit} from './interior.js';
 import {stride} from './motion.js';
 import {splitDoors} from './doors.js';
 import {prop,sycamore,walker,vehicleShape,enamel,breakWindows} from './models.js';
@@ -84,6 +85,7 @@ export function streets({doors,scene,ground,atlas,settings,box,ball,shape,flush,
  }
  // Build a private mesh only for damaged cars. The undamaged traffic shares
  // instanced models. Always start from the pristine shape, including on replay.
+ const spoiler=new T.MeshStandardMaterial({color:0x172839}),neon=new T.MeshBasicMaterial({color:0x55fff7});
  const damaged=new Map();
  function crush(mesh,panels){
  const geo=mesh.geometry,vert=geo.attributes.position,color=geo.attributes.color;
@@ -113,16 +115,17 @@ export function streets({doors,scene,ground,atlas,settings,box,ball,shape,flush,
  }
  function bentCar(c,y,pitch){
  const open=doors.get(c.id)||[0,0];
- const key=c.model+JSON.stringify(c.panels)+open.map(Boolean).join();
+ const key=c.model+(c.paint||"")+":"+c.kit+JSON.stringify(c.panels)+open.map(Boolean).join();
  let entry=damaged.get(c.id);
  if(entry?.key!==key){
  if(entry)discard(c.id,entry);
- const group=new T.Group(),geo=templates.get('car'+c.model)[0].geometry.clone();
+ const group=new T.Group(),geo=c.paint?vehicleShape(c.model,c.paint):templates.get('car'+c.model)[0].geometry.clone();
  if(c.panels)breakWindows(geo,c.panels);group.add(new T.Mesh(geo,lacquer));root.add(group);
  for(const m of group.children){
  if(c.panels)crush(m,c.panels);m.castShadow=!m.material.isMeshBasicMaterial;m.receiveShadow=true
  }
  if(open.some(Boolean))splitDoors(group,c.model,open);
+ if(c.kit)kit(group,c.kit,c.kit===1?spoiler:neon,c.model);
  entry={key,group};damaged.set(c.id,entry)
  }
  for(const m of entry.group.children){
@@ -362,7 +365,7 @@ export function streets({doors,scene,ground,atlas,settings,box,ball,shape,flush,
  const {x,z,yaw,model,hp=100}=c;
  const age=time-(c.hit??-3),jolt=Math.max(0,1-age*3);
  const drop=hp===0?-.17:0,pitch=hp===0?.082:.069*jolt*Math.sin(age*31);
- if(c.panels||doors.has(c.id))bentCar(c,drop,pitch);else stamp('car'+model,x,drop,z,yaw,1,pitch);
+ if(c.paint||c.kit||c.panels||doors.has(c.id))bentCar(c,drop,pitch);else stamp('car'+model,x,drop,z,yaw,1,pitch);
  for(const k in c.panels){
  const panel=c.panels[k],t=time-panel.broken;
  if(!(t>=0&&t<.71))continue;
@@ -424,14 +427,24 @@ export function streets({doors,scene,ground,atlas,settings,box,ball,shape,flush,
  if(y>0)stamp('spark',e.x/16+Math.sin(angle)*speed*t,y,e.y/16+Math.cos(angle)*speed*t,angle,Math.max(.1,1-t*1.36),Math.atan2(22*t-3.2-i%5,speed))
  }
  }
- for(const base of atlas.fleet(match,actors)){
+ const fleet=atlas.fleet(match,actors);
+ let reserved=null,best=5.25;
+ if(player.gear?.model>=0&&!player.usedCar&&!player.auto&&!player.deck){
+ for(const base of fleet){
+ const c=match.cars?.[base.id]??base;
+ if(c===true||c.ownerTag||c.hp===0||c.slideAxis||c.v>.45)continue;
+ const d=Math.hypot(c.x-player.x/16,c.z-player.y/16);
+ if(d<best){best=d;reserved=c}
+ }
+ }
+ for(const base of fleet){
  const car=match.cars?.[base.id]??base;
  if(car===true||!near(car.x,car.z,pos,68))continue;
  const {x,z,yaw,model}=car;
  if(x<0||z<0||x>w||z>h)continue;
  if(car.v>1)hazards.push({x:x+Math.sin(yaw)*car.v*.58,z:z+Math.cos(yaw)*car.v*.58,radius:4.35})
  if(Math.hypot(x-cam.position.x,z-cam.position.z)<2.1&&cam.position.y<2.7)continue;
- vehicle(car,time)
+ vehicle(car===reserved?{...car,model:player.gear.model,paint:player.gear.paint,kit:player.gear.kit}:car,time)
  }
  for(const item of items)if(near(item.x,item.z,pos)){
  if(player.auto&&item.id!=='curb'&&item.id!=='drain'&&item.id!=='cover'){

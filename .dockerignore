@@ -20,3 +20,6 @@ server/*
 !server/town.cjs
 !server/accounts.cjs
 !career.js
+!server/homes.cjs
+!life.js
+!district.js

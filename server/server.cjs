@@ -9,7 +9,7 @@ app.use((req,res,next)=>{
 });
 require('./accounts.cjs')(app,srv);
 app.disable('x-powered-by');
-for(const file of ['index.html','world.min.js','Three-LICENSE.txt','play.js','career.js','accounts.js','city.js']){
+for(const file of ['index.html','world.min.js','Three-LICENSE.txt','play.js','career.js','life.js','district.js','accounts.js','city.js']){
  app.get(file==='index.html'?['/','/index.html']:'/'+file,(_,res)=>res.sendFile(require('node:path').resolve(__dirname,'..',file)));
 }
 

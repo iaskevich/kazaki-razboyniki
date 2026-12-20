@@ -86,13 +86,13 @@ export function building(id){
 export function walker(root,crowd=false){
  const id=crowd?'crowd':'hero';
  const cloth=new T.MeshStandardMaterial({map:texture(id),normalMap:crowd?null:texture("heroNormal"),roughness:.78});
- const dye={value:new T.Color(0x145adc)};
+ const shoe={value:new T.Color(0xffffff)},dye={value:new T.Color(0x145adc)};
  cloth.onBeforeCompile=s=>{
- s.uniforms.dye=dye;s.uniforms.weave={value:texture('denim_fabric')};
+ s.uniforms.shoe=shoe;s.uniforms.dye=dye;s.uniforms.weave={value:texture('denim_fabric')};
  s.vertexShader='varying vec3 rest;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrest=position;');
- s.fragmentShader='varying vec3 rest;uniform vec3 dye;uniform sampler2D weave;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+ s.fragmentShader='varying vec3 rest;uniform vec3 dye,shoe;uniform sampler2D weave;\n'+s.fragmentShader.replace('#include <map_fragment>',`
  #include <map_fragment>
- vec3 c=diffuseColor.rgb;
+ vec3 c=diffuseColor.rgb*mix(shoe,vec3(1.),smoothstep(.11,.16,rest.y));
  float clothMask=1.-smoothstep(.026,.085,max(abs(c.r-c.g),abs(c.b-c.g)));
  clothMask*=(1.-smoothstep(.34,.57,c.r))*smoothstep(.77,.89,rest.y)*(1.-smoothstep(1.67,1.74,rest.y));
  clothMask*=1.-smoothstep(.531,.572,abs(rest.x));
@@ -117,7 +117,7 @@ export function walker(root,crowd=false){
  mesh.normalizeSkinWeights();root.add(mesh);root.updateMatrixWorld(true);
  mesh.bind(new T.Skeleton(bones));mesh.frustumCulled=false;
  mesh.castShadow=mesh.receiveShadow=true;
- return {root,torso,head,cloth,limbs,dye:dye.value}
+ return {root,torso,head,cloth,limbs,shoe:shoe.value,dye:dye.value}
 }
 
 export function vehicleShape(model,paint){

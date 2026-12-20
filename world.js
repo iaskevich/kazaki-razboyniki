@@ -1,3 +1,4 @@
+import './interior.js';
 import {travel,transfer} from './motion.js';
 import {roadMirror} from './night.js';
 import {walker} from './models.js';
@@ -510,9 +511,20 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(j%2===0)ball(x*1.11,2.003,z*1.11,.021,.024,.021,'#22e7dc',0,0,0,true)
  }
  r.extras.push(flush(r.torso));
+ r.cap=[dome,visor];r.hair=[];r.faces=[];
+ for(let j=0;j<2;j++){
+ for(let i=0;i<12;i++){
+ const t=i*Math.PI/6;ball(Math.sin(t)*.09,1.942-.033*Math.cos(t),-.048+Math.cos(t)*.094,.065,.076,.07,j?'#502e21':'#281b19')
+ }
+ ball(0,1.98,-.05,.126,.078,.125,j?'#502e21':'#281b19');
+ if(j)ball(0,2.03,-.14,.095,.094,.09,'#502e21');
+ r.hair.push(flush(r.torso))
+ }
+ for(const s of [-1,1])box(s*.067,1.804,.073,.05,.013,.01,'#36283e',0,0,s*.15);
+ r.faces.push(flush(r.torso));ball(0,1.749,.041,.092,.071,.053,'#38211b');r.faces.push(flush(r.torso));
  r.light=new T.Mesh(cone,new T.MeshBasicMaterial({color:0xffe59d,transparent:true,opacity:.115,depthWrite:false}));
  scene.add(r.light);
- for(const o of [dome,visor,...r.extras.slice(1)]){
+ for(const o of [dome,visor,...r.extras.slice(1),...r.hair,...r.faces]){
  r.head.add(o);o.position.y-=1.72
  }
  return r
@@ -570,7 +582,12 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(!p.auto&&!r.car&&!r.transfer)travel(r,p,x,z,dt,snap,hero,clock);
  q.position.y=level(p)+(p.trip?.52:0)+(p.roof?6.02-Math.abs(p.y/16-objects[p.inside].hy/16)*.54:p.jump?1.5*Math.sin(p.jump/.55*Math.PI):0);
  r.dye.set(p.camo?'#468c67':p.r?'#ea3120':'#1266f7');
- r.hat.color.copy(r.dye).multiplyScalar(.56);r.band.material.color.set(tints[p.tint]);r.extras.forEach((e,i)=>{if(e)e.visible=i===p.look});
+ r.hat.color.copy(r.dye).multiplyScalar(.56);const style=p.gear?.style||0;
+ if(style){r.hat.color.set(['','#232437','#4dd5ad','#cc346b','#ffc346','#66edff'][style]);r.dye.lerp(r.hat.color,.22)}
+ const gear=p.gear||{};
+ r.cap.forEach(m=>m.visible=!gear.hair);r.hair.forEach((m,i)=>m.visible=i+1===gear.hair);r.faces.forEach((m,i)=>m.visible=i+1===gear.face);
+ r.shoe.set([0xffffff,0x457dff,0xff4835,0xbcff22][gear.shoes||0]);
+ r.band.material.color.set(tints[p.tint]);r.extras.forEach((e,i)=>{if(e)e.visible=i===p.look});
  r.label.visible=active&&(p!==player||p.emote||p.carry>=0);
  if(r.label.visible)r.label.print((p.carry>=0?'◆ ':p.badge?'✦ ':'')+(p.emote&&(!p.privateCall||p.r===player.r)?p.emotion:p.name),p.r?'#ffada7':'#95e8ff');
  r.crate.visible=!!p.prop;r.rides.forEach((m,i)=>{if(m)m.visible=i===p.ride&&!p.prop});
@@ -590,6 +607,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  r.ring.visible=active&&p===player;
  if(p.ride===3)r.torso.rotation.y=.63;
  if(p.dance){r.torso.rotation.z=Math.sin(clock*9)*.34;r.torso.position.y+=.14*Math.abs(Math.sin(clock*7));for(const a of r.limbs)a.arm.rotation.x=-2.6+Math.sin(clock*6)*.4}
+ if(p.dance&&gear.dance===1)for(const l of r.limbs){l.arm.rotation.z=l.s*(.62+.63*Math.sin(clock*8+l.s));l.hand.rotation.x=-.62}
+ if(p.dance&&gear.dance===2){q.position.y+=.42*Math.abs(Math.sin(clock*6));for(const l of r.limbs)l.leg.rotation.z=l.s*Math.sin(clock*6)*.42}
  if(p.slide)r.torso.rotation.x=-.89;
  if(p.jump)for(const a of r.limbs){a.leg.rotation.x=a.s*.56;a.arm.rotation.z=a.s*.52}
 

@@ -1,3 +1,4 @@
+const life=require('../life.js');
 const engine=require('./engine.cjs');
 const {randomInt}=require('node:crypto');
 module.exports=function(db,srv,send){
@@ -51,19 +52,21 @@ module.exports=function(db,srv,send){
  const team=u.clan?many('SELECT name,points FROM league JOIN users ON users.id=uid WHERE clan=? ORDER BY points DESC LIMIT 30',u.clan):[];
  const base=one('SELECT level FROM bases WHERE clan=?',u.clan)?.level||0;
  const records=many('SELECT name,points FROM league JOIN users ON users.id=uid JOIN links ON (a=? AND b=uid OR b=? AND a=uid) WHERE accepted=1 AND season=? ORDER BY points DESC',id,id,season());
- return {u,team,mail,base,records,leaders,districts,goal:one('SELECT count(*) AS n FROM battles WHERE at>=?',start()).n,days:Math.ceil(((season()+1)*week*6-now())/86400000),blocked:many('SELECT name FROM muted JOIN users ON users.id=dst WHERE src=?',id).map(x=>x.name)}
+ const sat=Math.floor((now()-2*86400000)/week)*week+2*86400000;
+ const cup=many('SELECT name,sum(score) AS total FROM (SELECT uid,points AS score,row_number() OVER(PARTITION BY uid ORDER BY points DESC,at) AS rank FROM battles WHERE at>=? AND at<?) JOIN users ON users.id=uid WHERE rank<=3 GROUP BY uid ORDER BY total DESC,name LIMIT 10',sat,sat+172800000);
+ return {cup,u,team,mail,base,records,leaders,districts,goal:one('SELECT count(*) AS n FROM battles WHERE at>=?',start()).n,days:Math.ceil(((season()+1)*week*6-now())/86400000),blocked:many('SELECT name FROM muted JOIN users ON users.id=dst WHERE src=?',id).map(x=>x.name)}
  }
  function finish(game,d){
  matches.delete(game);
  const ranked=[...game.members.keys()].some(i=>[0,1,5,6,7].includes(i))&&[...game.members.keys()].some(i=>[2,3,4,8,9].includes(i))&&game.ticks>=160;
  for(const [id,m] of game.members){
- const a=d.table.find(t=>t.id===id),won=d.win===a.r,n=ranked?Math.min(120,10+Math.floor(a.score/8)+(won?30:0)):0;
+ const a=d.table.find(t=>t.id===id),won=d.win===a.r,n=ranked&&(a.activeSeconds>=Math.min(18,game.ticks*.0075)||a.jobs||a.caps||a.saves)?Math.min(120,10+Math.floor(a.score/8)+(won?30:0)):0;
  if(n&&one('SELECT id FROM users WHERE id=?',m.uid)){
  const u=info(m.uid);
  run('UPDATE league SET points=points+?,wins=wins+?,stars=stars+1 WHERE uid=?',n,+won,m.uid);
- run('INSERT INTO battles VALUES(?,?,?,?,?)',m.uid,game.plan.place,u.clan,n,now())
+ run('INSERT INTO battles VALUES(?,?,?,?,?)',m.uid,game.plan.area,u.clan,n,now())
  }
- send(m.conn,{...d,why:d.why+(ranked?' +'+n+' в рейтинг · +1 ★':' Тренировка без рейтинга.')});
+ send(m.conn,{...d,why:d.why+(n?' +'+n+' в рейтинг · +1 ★':' Тренировка без рейтинга.')});
  }
  for(const w of game.watch)send(w,{type:'done'})
  }
@@ -77,7 +80,7 @@ module.exports=function(db,srv,send){
  for(const a of group){waiting.splice(waiting.indexOf(a),1);party.push(a);choices.push(team.shift())}
  }
 
- const plan={size:'medium',kind:['heist','escape','night','classic'][randomInt(4)],diff:1,place:10,weather:randomInt(4),key:randomInt(2147483647),public:true};
+ const plan={size:'medium',kind:['heist','escape','night','classic'][randomInt(4)],diff:1,place:10,weather:randomInt(4),key:randomInt(2147483647),area:randomInt(9),public:true};
  const game={members,plan,ticks:0,watch:new Set()};matches.add(game);
  party.forEach((p,i)=>{p.id=choices[i];p.game=game;members.set(p.id,p);send(p.conn,{type:'start',id:p.id,plan})});
  game.sim=engine(plan,members,(ws,d)=>{send(ws,d);for(const w of game.watch)if(w.target===ws)send(w,d)},d=>finish(game,d))
@@ -87,7 +90,7 @@ module.exports=function(db,srv,send){
  if(!u){send(ws,{type:'problem',msg:'Войди в аккаунт на основном сайте'});return}
  if(live.has(id)){send(ws,{type:'problem',msg:'Уже играешь в другой вкладке'});return}
  const p={party:typeof d.party==='string'&&/^[a-f0-9]{24}$/.test(d.party)?d.party:null,conn:ws,uid:id,profile:{name:u.name,job:[0,1,2,3,4].includes(d.job)?d.job:0},at:now()};
- const skin=JSON.parse(one('SELECT profile FROM users WHERE id=?',id).profile);Object.assign(p.profile,{tint:skin.tint,look:skin.look,badge:u.points>=100});
+ const skin=JSON.parse(one('SELECT profile FROM users WHERE id=?',id).profile);Object.assign(p.profile,{gear:life.loadout(life.read(skin)),tint:skin.tint,look:skin.look,badge:u.points>=100});
  if(d.channel==='city'){
  let room=lobbies.find(r=>r.size<10);if(!room){room=new Map();lobbies.push(room)}
  p.id=Array.from({length:10},(_,i)=>i).find(i=>!room.has(i));p.room=room;room.set(p.id,p);p.x=456+48*(p.id%5-2);p.y=264+48*Math.floor(p.id/5);

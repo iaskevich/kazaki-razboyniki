@@ -21,10 +21,11 @@ try{Object.assign(profile,JSON.parse(localStorage.getItem('yard3')||'{}'))}catch
 if(!profile.name)profile.name='Гость '+(100+Math.floor(Math.random()*900));
 const save=()=>cloud.saveNow();
 const clean=(s,max=16)=>String(s||'').replace(/[<>\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,max);
-const identity=()=>({name:profile.name,look:profile.look,tint:profile.tint,job:+profile.job||0,boost:profile.boost});
-const validate=u=>({name:clean(u?.name)||'Гость',look:[0,1,2,3,4,5,6,7].includes(u?.look)?u.look:0,tint:tints[u?.tint]?Number(u.tint)||0:0,job:[0,1,2,3,4].includes(u?.job)?u.job:0,boost:!!u?.boost});
+const identity=()=>({name:profile.name,look:profile.look,tint:profile.tint,job:+profile.job||0,gear:life.loadout(profile),boost:profile.boost});
+const fit=g=>({model:[0,1,2,5,6].includes(g?.model)?g.model:-1,paint:/^#[0-9a-f]{6}$/i.test(g?.paint)?g.paint:'',kit:[1,2].includes(g?.kit)?g.kit:0,style:[1,2,3,4,5].includes(g?.style)?g.style:0,...Object.fromEntries(['hair','face','shoes','dance'].map(k=>[k,[1,2,3].includes(g?.[k])?g[k]:0]))});
+const validate=u=>({name:clean(u?.name)||'Гость',gear:fit(u?.gear),look:[0,1,2,3,4,5,6,7].includes(u?.look)?u.look:0,tint:tints[u?.tint]?Number(u.tint)||0:0,job:[0,1,2,3,4].includes(u?.job)?u.job:0,boost:!!u?.boost});
 const jobNames=[['Следопыт','Спринтер','Наблюдатель','Капитан','Искатель'],['Ниндзя','Акробат','Хамелеон','Иллюзионист','Спасатель']];
-const happenings=['Блэкаут','Туман','Ливень','Последний поезд','Лунная ночь','Тайник','Смена сторон'];
+const happenings=['Блэкаут','Туман','Ливень','Последний поезд','Лунная ночь','Тайник','Перехват','Смена сторон'];
 function buildCity(w,h,key,p=rules.place){
  let z=(key^Math.imul(7919,p+1))>>>0;
  const rand=()=>((z=(Math.imul(z,1664525)+1013904223)>>>0)/4294967296);
@@ -339,7 +340,10 @@ function boardCar(p,c){
  if(!c||c.hp===0||p.auto||round.cars[c.id]===true)return;
  const {id,x,z,yaw,model}=c;
  round.cars={...round.cars,[id]:true};
- sit(p,{id,x,z,yaw,model,v:0,horn:0,driver:p.id,hp:c.hp??100,hit:c.hit,panels:c.panels})
+ const personal=!p.usedCar&&p.gear?.model>=0&&!c.ownerTag;
+ if(personal)p.usedCar=true;
+ const custom=personal?{model:p.gear.model,paint:p.gear.paint,kit:p.gear.kit,ownerTag:p.id+1}:{model,paint:c.paint,kit:c.kit,ownerTag:c.ownerTag};
+ sit(p,{id,x,z,yaw,...custom,v:0,horn:0,driver:p.id,hp:c.hp??100,hit:c.hit,panels:c.panels})
 }
 function leaveCar(p){
  const c=p.auto;if(!c)return;
@@ -348,7 +352,7 @@ function leaveCar(p){
  if(next){
  c.driver=next.id;c.v=c.horn=c.request=c.repair=0;c.chasing=c.cutting=false;
  next.interact=.55;syncRiders(c)
- }else round.cars={...round.cars,[c.id]:{id:c.id,x:c.x,z:c.z,yaw:c.yaw,model:c.model,v:0,hp:c.hp,hit:c.hit,panels:c.panels}}
+ }else round.cars={...round.cars,[c.id]:{id:c.id,x:c.x,z:c.z,yaw:c.yaw,model:c.model,paint:c.paint,kit:c.kit,ownerTag:c.ownerTag,v:0,hp:c.hp,hit:c.hit,panels:c.panels}}
  }
  p.auto=null;p.engineTrail=null;p.interact=.55;p.moving=false;p.motor=null;p.search=null;p.footUntil=round.transit+5;
  const dx=Math.cos(c.yaw)*34,dy=-Math.sin(c.yaw)*34;
@@ -395,7 +399,7 @@ function carContact(c,o,x,z,yaw){
  }else if(body.hp!==0){
  const {id,model,x,z,yaw}=body;
  // An impacted traffic car leaves its timetable and becomes a real parked car.
- const stopped={id,model,x,z,yaw,v:0,hp,hit:now,panels};
+ const stopped={id,model,x,z,yaw,v:0,hp,hit:now,panels,paint:body.paint,kit:body.kit,ownerTag:body.ownerTag};
  if(body.route){
  const {axis,lane,dir}=body.route;
  stopped.slideAxis=axis?'x':'z';
@@ -637,13 +641,17 @@ function events(dt){
  if(round.until<=elapsed)round.event='';
  if(round.wait||rules.kind==='hub')return;
  if(elapsed>=round.next){
- round.event=happenings[(rules.key+Math.floor(round.next/36))%(rules.kind==='classic'?7:6)];round.next+=36;round.until=elapsed+16;
+ round.event=happenings[(rules.key+Math.floor(round.next/36))%(rules.kind==='classic'?8:7)];round.next+=36;round.until=elapsed+16;
  if(round.event==='Блэкаут')round.black=16;
+ if(round.event==='Перехват'){
+ for(const a of gang)if(a.auto&&Math.abs(a.auto.v)>1&&!isRider(a))a.engineTrail={x:a.auto.x,z:a.auto.z,until:round.transit+12};
+ tell('Перехват · патрули отслеживают шум двигателей')
+ }
  if(round.event==='Тайник')effect('pulse',point(floor[rules.key%floor.length]),16,80,'+75 очков');
  if(round.event==='Последний поезд')for(const o of objects.filter(o=>o.type==='tunnel'))effect('pulse',o,15,42,'Экспресс к штабу');
  if(round.event==='Смена сторон'&&!gang.some(a=>a.caught)){for(const p of all){p.r=!p.r;p.hidden=false;p.cd.fill(0)}regroup();reveal=0}
  else if(round.event==='Смена сторон')round.event='Туман';
- tell(round.event)
+ if(round.event!=='Перехват')tell(round.event)
  }
  if(round.event==='Лунная ночь'){round.dark=true;for(const p of all)p.talent=Math.max(0,p.talent-dt*2)}
  for(const e of effects){
@@ -725,7 +733,7 @@ function populate(side){
  all=slots.map((n,i)=>{
  const me=net?members.get(i)?.profile:(i===(side?2:0)?identity():null);
  return {...point(n),r:isRed(i),startRed:isRed(i),id:i,next:n,old:n,aim:n,caught:false,safe:0,step:0,trail:n,dir:1,face:0,energy:1,
- badge:!!me?.badge,job:me?.job??i%5,name:me?.name||names[i],look:me?.look??i%4,tint:me?.tint??i%5,boost:me?.boost||false,
+ km:0,steps:0,activeSeconds:0,gear:fit(me?.gear),badge:!!me?.badge,job:me?.job??i%5,name:me?.name||names[i],look:me?.look??i%4,tint:me?.tint??i%5,boost:me?.boost||false,
  score:0,caps:0,saves:0,jobs:0,cd:[0,0,0,0],flash:0,scan:0,camo:0,scope:0,noise:0,cover:0,inside:-1,roof:false,carry:-1,interact:0,blink:0,emotion:'',emote:0,jump:0,locked:0}
  });
  startExtra();regroup();player=all[net&&side!=null?net.id:side?2:0];red=player.r;spawns=slots;energy=1;
@@ -860,7 +868,7 @@ function action(p,key){
  if(p.inside>=0&&!p.roof)return;
  const idx=['a','b','c','d'].indexOf(key);
  if(idx<0||p.cd[idx]>0)return;
- p.cd[idx]=([11,14,13,20][idx])*(p.boost?.92:1);
+ p.cd[idx]=([11,14,13,20][idx])*(p.boost&&!net?.arena&&!rules.public ? .92 : 1);
  if(!p.r){
  if(idx===0)p.flash=7;
  if(idx===1)p.scan=8;
@@ -1037,7 +1045,7 @@ function motorGoal(p,m){
  const seen=canSee(a,p),noise=a.auto&&(Math.abs(a.auto.v)>1||now-a.auto.hit<2)&&!heard(a);
  const trail=!seen&&!noise&&a.engineTrail?.until>now;
  const last=seen||noise?a:trail?{x:a.engineTrail.x*16,y:a.engineTrail.z*16}:point(a.last);
- m.listen=now+1.6;m.until=now+(noise||trail?26:7);m.target=a.id;
+ m.listen=now+(round.event==='Перехват'?.55:1.6);m.until=now+(noise||trail?26:7);m.target=a.id;
  m.trace={x:last.x/16,z:last.y/16,at:now};
  if(a.auto&&(seen||noise)){
  const sign=Math.sign(a.auto.v);
@@ -1200,6 +1208,10 @@ function tick(dt){
  else driveHuman(p,a||{x:0,y:0},dt)
  }else if(p.auto)motorPilot(p,dt);
  else if(!seekVehicle(p,dt))hunt(p,dt);
+ const metres=Math.min(dt*20,Math.hypot(p.x-x,p.y-y)/16);
+ if(metres>.015&&!isRider(p)||p.hidden&&p.sneak)p.activeSeconds+=dt;
+ if(p.auto&&!isRider(p))p.km+=metres;
+ if(!p.auto)p.steps+=metres;
  p.moving=Math.hypot(p.x-x,p.y-y)>.04;
  if(!member&&p!==player&&!p.auto&&p.moving)p.face=Math.atan2(p.x-x,p.y-y);
  if((p.dashing||p.ride)&&p.moving&&!p.silent&&round.event!=='Ливень'){p.noise=1.6;p.camo=0}
@@ -1466,7 +1478,7 @@ $('chat').onsubmit=e=>{e.preventDefault();if(mode!=='lobby')return;
 
 function finish(win,why){
  if(mode!=='run')return;
- const table=all.map(p=>({id:p.id,name:p.name,start:p.startRed,r:p.r,caps:p.caps,saves:p.saves,jobs:p.jobs,
+ const table=all.map(p=>({id:p.id,name:p.name,km:p.km,steps:p.steps,activeSeconds:p.activeSeconds,start:p.startRed,r:p.r,caps:p.caps,saves:p.saves,jobs:p.jobs,
  score:p.score+(win===p.r&&!(rules.kind==='virus'&&p.startRed&&!p.r)?100:0)})).sort((a,b)=>b.score-a.score);
  if(net){
  for(const m of members.values())if(table.some(p=>p.id===m.id&&p.r===win&&!(rules.kind==='virus'&&p.start&&!p.r)))m.wins++;
@@ -1478,18 +1490,29 @@ function present(win,why,table){
  mode='result';
  const id=net?net.id:player.id,me=table.find(p=>p.id===id);
  const won=win===(player.spy&&!round.exposed?false:me.r)&&!(rules.kind==='virus'&&me.start&&!me.r);
- const bonus=(me.saves>0||me.jobs>0||me.caps>=2)?25:0;
+ const participated=(me.activeSeconds>=Math.min(18,elapsed*.15)&&(me.steps>=3||me.km>=10||me.activeSeconds>=18))||me.caps||me.saves||me.jobs||me.score>100;
+ const practice=!!rules.custom||!participated;
  const previous={...profile},party=!!net&&seats.length>1;
+ let receipt=null,gain=0;
+ if(!practice){
+ const before=career.progress(profile);
  career.record(profile,me,party);
  const earnedDaily=window.afterGame?.(won,me)||0;
- const gain=earnedDaily+(won?40:12)+Math.min(60,Math.floor(me.score/12))+bonus;
+ const assist=table.filter(a=>a.r===me.r&&a.id!==id&&seats.includes(a.id)&&(a.jobs||a.caps||a.saves||a.activeSeconds>=Math.min(18,elapsed*.15))).reduce((s,a)=>s+a.score,0);
+ receipt=life.reward(profile,me,won,party,assist&&me.score?assist+me.score:0,rules.diff,150*(profile.contracts-(previous.contracts||0)));
+ gain=earnedDaily+receipt.coins;
+ profile.baseLevel=profile.baseLevel||before.level;profile.xp=before.xp+receipt.xp;
+ Object.assign(profile,life.read(profile));
  profile.games++;profile.wins+=+won;profile.coins+=gain;profile.points+=me.score;profile.caps+=me.caps;profile.saves+=me.saves;profile.jobs+=me.jobs;
  for(const [earned,badge] of [[won,'Первая победа'],[me.saves,'Спасатель'],[me.caps>=3,'Следопыт'],[me.jobs,'Искатель'],[net&&won,'Командный игрок'],[won&&rules.diff===2,'Эксперт']])if(earned&&!profile.medals.includes(badge))profile.medals.push(badge);
- save();updateProfile();
- dialog(won?'Победа!':'Раунд окончен',why+' '+(win?'Выиграли разбойники.':'Выиграли казаки.')+' +'+gain+' монет'+(bonus?' · Задание выполнено':'')+(rules.kind==='classic'||rules.kind==='night'?' · Пароль '+secret:''),net?(net.host?'Сменить стороны':'Ждём ведущего'):'Ещё раунд');
+ save();updateProfile()
+ }
+ dialog(won?'Победа!':'Раунд окончен',why+' '+(win?'Выиграли разбойники.':'Выиграли казаки.')+' +'+gain+' монет'+(receipt?.paid?' · Смена оплачена':'')+(rules.kind==='classic'||rules.kind==='night'?' · Пароль '+secret:''),net?(net.host?'Сменить стороны':'Ждём ведущего'):'Ещё раунд');
  $('again').disabled=!!net&&!net.host;$('endExit').hidden=false;
  if(net?.arena){$('again').disabled=false;$('again').textContent='Найти ещё матч'}
- window.matchProgress(previous,me,won,party);
+ if(receipt)window.matchProgress(previous,me,won,party,receipt);
+ else {$('xpReport').hidden=false;$('xpReport').textContent=rules.custom?'Своя карта · тренировка без наград':'Без награды за бездействие. Двигайся, прячься или выполняй цели в течение матча.'}
+ window.lessonResult?.(!practice,receipt?.paid);
  const t=$('results');t.replaceChildren();
  for(const [i,p] of table.entries()){
  const row=document.createElement('div');row.className=p.r?'reds':'blues';
@@ -1498,6 +1521,7 @@ function present(win,why,table){
  }
 }
 function updateProfile(){
+ window.guideLabel?.();
  $('season').textContent='Сезон · '+career.progress(profile).level;
  $('who').textContent=profile.name+'　·　'+profile.coins+' 🪙';
  $('nick').value=profile.name;$('wallet').textContent='Уровень '+career.progress(profile).level+' · '+profile.coins+' монет · Победы '+profile.wins+'/'+profile.games;
@@ -1518,7 +1542,7 @@ function updateProfile(){
  $('upgrade').disabled=profile.boost||profile.coins<120;
  $('upgrade').textContent=profile.boost?'✓ Быстрое восстановление':'Ускорить восстановление на 8% · 120 🪙';
  $('sound').textContent=profile.sound?'Звук вкл.':'Без звука';
- if(mode==='menu'&&all)for(const p of all){p.look=profile.look;p.tint=profile.tint}
+ if(mode==='menu'&&all)for(const p of all){p.look=profile.look;p.tint=profile.tint;p.gear=life.loadout(profile)}
 }
 $('upgrade').onclick=()=>{if(profile.coins>=120&&!profile.boost){profile.boost=true;profile.coins-=120;save();updateProfile()}};
 $('who').onclick=()=>$('profile').showModal();
@@ -1796,7 +1820,7 @@ function liveUI(){
 }
 function render(dt){
  if(window.playClip?.(dt))return;
- if(window.cityUI)window.cityUI(dt);
+ if(window.cityUI)window.cityUI(dt);window.coaching?.();
  document.body.classList.toggle('hero',mode==='menu');
  document.body.dataset.mode=mode;
  const below=!!(atlas&&player&&underground(player));

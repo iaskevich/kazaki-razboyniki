@@ -5,13 +5,13 @@ const random=()=>randomBytes(32).toString('hex');
 const digest=s=>createHash('sha256').update(s).digest('hex');
 const normalize=s=>String(s||'').trim().toLowerCase();
 const day=86400000;
-const career=require('../career.js');
+const career=require('../career.js'),life=require('../life.js');
 function sanitize(data){
  const p=data||{},out={};
  for(const k of ['job','chapter','daily','today','streak','coins','wins','games','points','saves','caps','jobs','look','tint'])
  out[k]=Number.isSafeInteger(p[k])&&p[k]>=0&&p[k]<=1e9?p[k]:0;
  out.owned=[0,1,...[2,3].filter(n=>Array.isArray(p.owned)&&p.owned.includes(n))];
- Object.assign(out,career.stats(p));
+ Object.assign(out,career.stats(p),life.read(p));
  for(const r of career.rewards(out))if(r.done)out.owned.push(r.id);
  if(!out.owned.includes(out.look))out.look=0;
  out.job%=5;out.tint%=5;out.history=Array.isArray(p.history)?p.history.filter(x=>typeof x==='string').slice(0,8).map(x=>x.slice(0,85)):[];out.sound=p.sound!==false;out.boost=p.boost===true;
@@ -97,8 +97,13 @@ module.exports=(app,srv)=>{
  }
  if(op==='save'){
  if(id!==b.id||!Number.isInteger(b.rev)||!b.profile)return fail('Проверь аккаунт',409);
+ const row=get('SELECT profile,rev FROM users WHERE id=?',id);
+ if(row.rev!==b.rev)return fail('Есть сохранение с другого устройства',409);
+ const stored=JSON.parse(row.profile);
+ if(!Array.isArray(b.profile.items)&&stored.items)Object.assign(b.profile,life.read(stored));
  // A tab left open before the upgrade may still submit the old profile.
  if(b.profile.week===undefined)Object.assign(b.profile,career.stats(JSON.parse(get('SELECT profile FROM users WHERE id=?',id).profile)));
+ if(!life.validSave(stored,JSON.parse(sanitize(b.profile)),career))return fail('Баланс изменился. Перезагрузи игру.');
  if(!run('UPDATE users SET profile=?,rev=rev+1 WHERE id=? AND rev=?',sanitize(b.profile),id,b.rev).changes)return fail('Есть сохранение с другого устройства',409);
  return res.json({rev:b.rev+1})
  }
@@ -126,7 +131,7 @@ module.exports=(app,srv)=>{
  const list=db.prepare('SELECT id,name,a,accepted FROM links JOIN users ON users.id=CASE WHEN a=? THEN b ELSE a END WHERE a=? OR b=? ORDER BY name').all(id,id,id);
  res.json({id,list:list.map(x=>{
  const invitation=invites.get(id+'-'+x.id);
- return {name:x.name,status:x.accepted?'friend':x.a===id?'sent':'received',online:!!x.accepted&&seen.get(x.id)>now-35000,
+ return {name:x.name,visit:!!x.accepted&&rooms.invited(x.id,id),status:x.accepted?'friend':x.a===id?'sent':'received',online:!!x.accepted&&seen.get(x.id)>now-35000,
  code:x.accepted&&invitation?.until>now&&rooms.has(invitation.code)?invitation.code:undefined}
  })})
  }catch(e){if(!res.headersSent)fail('Сервер временно недоступен',503)}
