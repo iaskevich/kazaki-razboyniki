@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {breeze} from './atmosphere.js';
+import {breeze,air} from './atmosphere.js';
 import {texture} from './models.js';
 
 // Sample the finish in metres. The existing layout map supplies only the
@@ -42,6 +42,18 @@ export function floorFinish(material,p,upper=false,width=0,height=0){
  diffuseColor.rgb=base*mix(vec3(.19),surface*surface*${({4:2.28,5:3.2,6:4.4,7:1.91,9:4.7}[p]||4).toFixed(2)},.88);
  `}
  `);
+ if(![4,6,7,9].includes(p)){
+ Object.assign(s.uniforms,air);
+ s.fragmentShader='uniform float snowPack,waterLevel;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+ #include <color_fragment>
+ float patchTone=texture2D(finishMap,meters*.077).r;
+ float cover=snowPack*smoothstep(.19,.79,patchTone+snowPack*.66);
+ diffuseColor.rgb=mix(diffuseColor.rgb*(1.-.22*waterLevel),vec3(.82,.88,.95)*(.67+.56*patchTone),cover);
+ `).replace('#include <roughnessmap_fragment>',`
+ #include <roughnessmap_fragment>
+ roughnessFactor=mix(roughnessFactor,.42,waterLevel);
+ `)
+ }
  if(p===4)s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>',`
  vec2 boundary=(.5-abs(vMapUv-.5))*vec2(${width.toFixed(1)},${height.toFixed(1)});
  float border=min(boundary.x,boundary.y);

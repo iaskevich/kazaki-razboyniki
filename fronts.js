@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {air} from './atmosphere.js';
 import kit,{palette} from './city-kit.js';
 import {texture} from './models.js';
 
@@ -126,7 +127,7 @@ export function frontage(style){
  const power={value:0},hours={value:0};
  mat.userData={power,hours};
  mat.onBeforeCompile=s=>{
- Object.assign(s.uniforms,{hours,power,neighborhood:{value:district},interiors:{value:atlas()},timber:{value:texture('wood_table_001')},masonry:{value:texture(style==='court'?'brick':style==='old'?'painted_plaster_wall':'concrete_wall_004')}});
+ Object.assign(s.uniforms,{hours,power,snowPack:air.snowPack,neighborhood:{value:district},interiors:{value:atlas()},timber:{value:texture('wood_table_001')},masonry:{value:texture(style==='court'?'brick':style==='old'?'painted_plaster_wall':'concrete_wall_004')}});
  s.vertexShader='attribute vec4 panel;varying vec3 plate,site;varying vec2 unitSeed;\n'+s.vertexShader.replace('#include <begin_vertex>',`
  #include <begin_vertex>
  plate=panel.xyz;site=position;unitSeed=vec2(0.,panel.x>=18.&&panel.x<20.?panel.w:panel.w/251.);
@@ -134,7 +135,7 @@ export function frontage(style){
  vec3 center=instanceMatrix[3].xyz;
  unitSeed.x=fract(dot(center.xz,vec2(.2147,.4121)));
  #endif`);
- s.fragmentShader='uniform float hours,power,neighborhood;uniform sampler2D interiors,masonry,timber;varying vec3 plate,site;varying vec2 unitSeed;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+ s.fragmentShader='uniform float hours,power,neighborhood,snowPack;uniform sampler2D interiors,masonry,timber;varying vec3 plate,site;varying vec2 unitSeed;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
  float type=floor(plate.x+.5);
  vec2 uv=plate.yz;
 
@@ -189,7 +190,10 @@ export function frontage(style){
  }else if(type>=20.&&type<=23.){
  float signId=type-20.+4.*max(0.,neighborhood);
  vec2 coord=vec2(.5*mod(signId,2.)+.5*uv.x,(floor(signId*.5)*42.+2.+38.*(1.-uv.y))/1024.);
- outgoingLight=texture2D(interiors,coord).rgb*(.89+.39*power);
+ vec3 signColor=texture2D(interiors,coord).rgb;
+ vec3 neon=type<20.5?vec3(.13,1.,.78):type<21.5?vec3(1.,.45,.16):type<22.5?vec3(1.,.18,.52):vec3(.27,.63,1.);
+ float tube=1.-smoothstep(.012,.06,abs(abs(uv.y-.5)-.446));
+ outgoingLight=mix(signColor*.89,signColor*.45+neon*(tube*.69+signColor.r*1.49+.053),power);
  }else if(type==28.){
  outgoingLight=texture2D(interiors,(vec2(2.+step(.5,unitSeed.x),3.)+clamp(vec2(uv.x,1.-uv.y),.012,.988))*.25).rgb*(.85+.46*power);
  }else if(type==27.||type==3.){
@@ -201,6 +205,10 @@ export function frontage(style){
  vec2 masonryUV=vec2(abs(worldN.x)>.6?site.z:site.x,-site.y);
  vec3 detail=texture2D(masonry,masonryUV*vec2(.32,.29)).rgb;
  outgoingLight*=mix(vec3(.49),vec3(1.59),detail)*(.64+.36*smoothstep(.1,1.18,site.y));
+ }
+ if(snowPack>.02&&type<16.){
+ float top=inverseTransformDirection(normalize(vNormal),viewMatrix).y;
+ outgoingLight=mix(outgoingLight,vec3(.67,.77,.9)*mix(1.,.19,power),snowPack*smoothstep(.6,.98,top));
  }
  #include <opaque_fragment>`)
  };

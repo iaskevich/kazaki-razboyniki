@@ -1,7 +1,8 @@
 import * as T from 'three';
+export {climate} from './climate.js';
 
 // Shared across instanced street trees and the grass of each streamed district.
-export const air={foot:{value:new T.Vector2(-100,-100)},windTime:{value:0},seasonTint:{value:new T.Color()},storm:{value:0},snowPack:{value:0}};
+export const air={wetFilm:{value:0},petals:{value:0},waterLevel:{value:0},foot:{value:new T.Vector2(-100,-100)},windTime:{value:0},seasonTint:{value:new T.Color()},storm:{value:0},snowPack:{value:0}};
 export function breeze(shader,grass=false){
  Object.assign(shader.uniforms,air);
  shader.vertexShader='uniform float windTime,storm;uniform vec2 foot;varying float leafTone;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -28,35 +29,50 @@ export function breeze(shader,grass=false){
  // Project the prevailing wind into the local axes of each rotated clump.
  transformed.xz+=flex*vec2(dot(flow,instanceMatrix[0].xz),dot(flow,instanceMatrix[2].xz));
  #endif`);
- shader.fragmentShader='varying float leafTone;uniform vec3 seasonTint;uniform float snowPack;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+ shader.fragmentShader='varying float leafTone;uniform vec3 seasonTint;uniform float snowPack,petals;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
  #include <color_fragment>
  diffuseColor.rgb*=seasonTint*leafTone;
+ ${grass?'':'diffuseColor.rgb+=vec3(.27,.061,.006)*max(0.,seasonTint.r-1.38)*smoothstep(.71,1.2,leafTone);'}
+ ${grass?'':'diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.97,.53,.62),petals*smoothstep(.878,1.12,leafTone)*.85);'}
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.79,.84,.88),snowPack*${grass?'.85':'.57'});`)
 
 }
 
 export function weatherRig(scene,sky){
- let dim,exposure=1;
- const blue=new T.Color(0x91a8bd),cold=new T.Color(0xc7d4db);
- return function update(clock,dt,match,rules,inside,sun,active){
- const snow=rules.weather===3,season=snow?2:Number(window.visuals?.seasonView||0);
- const rain=rules.weather===1||match.event==='Ливень',night=+(!!(match.dark||match.black));
- dim=dim==null||match.black?night:T.MathUtils.damp(dim,night,1.36,dt);
- sky.material.uniforms.storm.value=rain?1:0;air.windTime.value=clock;air.storm.value=rain?1:0;
- air.snowPack.value=season===2?1:0;
- air.seasonTint.value.setRGB(...[[.93,1,.85],[2.15,.66,.22],[.79,.88,1.1],[1.24,1.23,.81]][season]);
- sky.material.uniforms.dim.value=dim;
+ let exposure=1;
+ const blue=new T.Color(0x91a8bd),cold=new T.Color(0xc7d4db),daySky=new T.Color(0xabc9e0);
+ const rose=new T.Color(0xdf927b),nightSky=new T.Color(0x1a283f);
+ const amber=new T.Color(0xffad68),noon=new T.Color(0xfff5de);
+ const hemi=scene.children[0],u=sky.material.uniforms;
+ return function update(clock,dt,match,rules,inside,sun,active,rim,state){
+ const {dim,height,angle,rain,season,night,water,film,pack}=state;
+ air.windTime.value=clock;air.storm.value=rain?1:0;
+ air.snowPack.value=pack;air.petals.value=season===3?1:0;
+ air.wetFilm.value=film;air.waterLevel.value=water;
+ air.seasonTint.value.setRGB(...[[.93,1,.85],[2.42,.57,.13],[.79,.88,1.1],[1.18,1.27,.77]][season]);
+ u.dim.value=dim;u.storm.value=rain?1:0;u.noon.value=height*(1-dim);
+ // Keep a single directional shadow map. Change the casting body in twilight.
+ const direction=u.orbit.value;
+ direction.set(-Math.cos(angle),.105+height*(night?.74:1.17),-.44-.41*height).normalize();
+ sky.userData.orbit=direction;
  const strike=(clock+(rules.key||0)%19)%23;
  const flash=rain&&strike<.55?.56*Math.exp(-strike*9)+.22*Math.exp(-Math.abs(strike-.24)*44):0;
  if(active&&!inside){
- const cloud=rain?.68:rules.weather===2?.46:season===2?.2:0;
- scene.fog.color.lerp(season===2?cold:blue,cloud*(1-dim*.82));
- scene.fog.color.addScalar(flash*.45);
- sun.intensity*=1-cloud*.67;
- sun.intensity+=flash*3;
- if(!match.black)sun.intensity=Math.max(.14,sun.intensity+1.1*(night-dim));
+ const cloud=rain?.68:rules.weather===2?.46:season===2?.19:0;
+ const noonMix=Math.min(1,height*1.34);
+ scene.fog.color.copy(rose).lerp(daySky,noonMix).lerp(nightSky,dim);
+ scene.fog.color.lerp(season===2?cold:blue,cloud*(1-dim*.93)).addScalar(flash*.45);
+ sun.position.copy(sun.target.position).addScaledVector(direction,69);
+ sun.color.copy(amber).lerp(noon,noonMix).lerp(cold,dim);
+ const moon=.19+.39*height;
+ sun.intensity=((1.19+1.64*height)*(1-dim)+moon*dim)*(1-cloud*.73)*T.MathUtils.smoothstep(height,0,.105)+flash*3;
+ if(match.black)sun.intensity*=.44;
+ hemi.color.copy(daySky).lerp(blue,dim);
+ hemi.groundColor.setHex(0xd2ac98).lerp(nightSky,dim*.61);
+ hemi.intensity=match.black?.36:1.49-.81*dim;
+ rim.intensity=.64-.4*dim;
  }
- exposure=T.MathUtils.damp(exposure,inside?1.19:rain?.94:1.03,2.4,dt);
+ exposure=T.MathUtils.damp(exposure,inside?1.19:rain?.98:1.03,2.4,dt);
  return exposure
  }
 }

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {air} from './atmosphere.js';
 import {residentMesh,hairAtlas} from './residents.js';
 import {strideSample} from './sprint.js';
 import {updateMotion,deformation} from './tailoring.js';
@@ -30,13 +31,13 @@ export function citizen(root){
  const expression=new T.Vector4(),skinTone=new T.Color(),tint=new T.Color(),shoe=new T.Color(),dye=new T.Color(),amount={value:0},hair={value:0};
  const folds=new Float32Array(24),face=new Float32Array(4);
  cloth.onBeforeCompile=shader=>{
- Object.assign(shader.uniforms,{folds:{value:folds},face:{value:face},expression:{value:expression},skinTone:{value:skinTone},tint:{value:tint},cuts:{value:hairAtlas()},shoe:{value:shoe},dye:{value:dye},amount,hair});
+ Object.assign(shader.uniforms,{wetFilm:air.wetFilm,folds:{value:folds},face:{value:face},expression:{value:expression},skinTone:{value:skinTone},tint:{value:tint},cuts:{value:hairAtlas()},shoe:{value:shoe},dye:{value:dye},amount,hair});
  shader.vertexShader='uniform vec3 folds[8];uniform vec4 face;uniform vec4 expression;attribute float fabric;varying float region;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
  #include <begin_vertex>
  region=fabric;
  ${deformation}
  `);
- shader.fragmentShader='varying float region;uniform sampler2D cuts;uniform vec3 shoe,dye,tint,skinTone;uniform float amount,hair;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+ shader.fragmentShader='uniform float wetFilm;varying float region;uniform sampler2D cuts;uniform vec3 shoe,dye,tint,skinTone;uniform float amount,hair;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
  #include <map_fragment>
  if(region>5.5){
  diffuseColor.rgb*=skinTone;
@@ -49,6 +50,10 @@ export function citizen(root){
  }
  if(region>.5 && region<1.5)diffuseColor.rgb*=shoe;
  if(region>1.5 && region<2.5)diffuseColor.rgb=mix(diffuseColor.rgb,dye*(.34+1.65*dot(diffuseColor.rgb,vec3(.333))),amount);
+ if(region>1.5&&region<2.5)diffuseColor.rgb*=1.-wetFilm*.32;
+ `).replace('#include <roughnessmap_fragment>',`
+ #include <roughnessmap_fragment>
+ if(region>1.5&&region<2.5)roughnessFactor=mix(roughnessFactor,.34,wetFilm);
  `)
  };
  return {root,torso,head,bandSocket,limbs,cloth,folds,face,expression,skinTone,tint,shoe,dye,amount,hairMask:hair,phase:0,walking:0}

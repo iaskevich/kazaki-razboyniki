@@ -151,12 +151,21 @@ export function enamel(){
  float fres=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
  if(finish>1.5)outgoingLight=reflectedLight.directSpecular+vec3(.008,.016,.025)*(1.-.66*dark)+env*(.31+.47*fres)+smoothstep(.35,.37,vColor.g)*vec3(.17,.29,.31);
  else outgoingLight+=env*(.082+.32*fres);
- if(wet>.5){
+ if(wet>.01){
  // A thin reflective film and beads fixed in vehicle space.
  vec2 uv=(local.xy+local.z*vec2(.69,-.83))*2.3;
- float beads=smoothstep(.54,.68,texture2D(rubber,uv).r);
- outgoingLight+=env*(.052+.11*fres+beads*.19);
- outgoingLight+=reflectedLight.directSpecular*(.32+beads);
+ float beads=smoothstep(.45,.69,texture2D(rubber,uv).r);
+ if(length(vViewPosition)<12.){
+ vec2 st=uv*18.;
+ vec2 cell=floor(st);
+ vec2 offset=fract(cell*mat2(.47,.61,.31,.79));
+ vec2 bead=fract(st)-.25-.5*offset;
+ bead.y*=.69;
+ float radius=.035+.123*offset.x;
+ float coverage=1.-smoothstep(radius-.052,radius+.05,length(bead));
+ beads+=coverage*(.19+smoothstep(-.06,.076,bead.y-bead.x)*1.28);
+ }
+ outgoingLight+=wet*(env*(.052+.11*fres+beads*.23)+reflectedLight.directSpecular*(.32+beads)+vec3(.053)*beads);
  }
  float peak=max(max(outgoingLight.r,outgoingLight.g),outgoingLight.b);
  outgoingLight/=1.+.94*max(peak-.54,0.);
@@ -193,6 +202,7 @@ export function breakWindows(g,panels){
 // Local offsets are copied into instance matrices by each district.
 export function prop(id,x=0,y=0,z=0,w=1,h=w,d=w,yaw=0){
  const mat=new T.MeshStandardMaterial({map:texture(id),side:T.DoubleSide,roughness:.65,alphaTest:id==='shrub'?.42:0});
+ if(id==='shrub')mat.onBeforeCompile=s=>breeze(s);
  const m=new T.Mesh(geometry(id),mat);
  m.position.set(x,y,z);m.scale.set(w,h,d);m.rotation.y=yaw;m.updateMatrix();
  return m

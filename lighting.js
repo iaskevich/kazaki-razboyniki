@@ -28,9 +28,9 @@ export function horizon(){
  }
  const skyline=new T.CanvasTexture(canvas);skyline.wrapS=T.RepeatWrapping;
  return new T.Mesh(new T.SphereGeometry(128,40,28),new T.ShaderMaterial({
- uniforms:{storm:{value:0},dim:{value:0},city:{value:skyline},phase:{value:0}},side:T.BackSide,depthWrite:false,
+ uniforms:{orbit:{value:new T.Vector3()},noon:{value:0},storm:{value:0},dim:{value:0},city:{value:skyline},phase:{value:0}},side:T.BackSide,depthWrite:false,
  vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
- fragmentShader:`uniform float storm,dim,phase;uniform sampler2D city;varying vec3 v;
+ fragmentShader:`uniform vec3 orbit;uniform float storm,dim,phase,noon;uniform sampler2D city;varying vec3 v;
  float hash(vec2 p){vec3 a=fract(p.xyx*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
  float noise(vec2 p){
  vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);
@@ -43,6 +43,7 @@ export function horizon(){
  vec3 twilight=mix(vec3(.025,.043,.065),vec3(.001,.005,.016),smoothstep(0.,.34,h));
  vec2 star=d.xz/(.5+h)*330.;float spark=hash(floor(star));
  twilight+=smoothstep(.992,1.,spark)*exp(-20.*dot(fract(star)-.5,fract(star)-.5))*smoothstep(.06,.29,h);
+ sky=mix(sky,mix(vec3(.65,.79,.93),vec3(.063,.284,.63),smoothstep(.0,.54,h)),noon);
  sky=mix(sky,twilight,dim);
  vec2 drift=vec2(.013,.006)*phase*(1.+storm);
  vec2 uv=d.xz/(.14+h)*vec2(1.45,3.2)+drift;
@@ -52,16 +53,21 @@ export function horizon(){
  float edge=smoothstep(.35,.73,f-noise(uv+vec2(.12,.06))*.38+.18);
  vec3 vapor=mix(vec3(.61,.35,.4),vec3(1.,.82,.72),edge);
  sky=mix(sky,vec3(.83,.64,.61),smoothstep(.57,.87,high)*.19*(1.-dim)*smoothstep(.08,.35,h));
+ vapor=mix(vapor,vec3(.81,.865,.97)*(.73+.27*edge),noon);
  sky=mix(sky,mix(vapor,vec3(.043,.059,.086)*(.65+edge),dim),clouds*.77);
- float s=distance(d,normalize(vec3(-.68,.48,-1.)));
+ float s=distance(d,orbit);
  sky+= (1.-.78*clouds)*mix(vec3(1.,.48,.14),vec3(.042,.079,.141),dim)*(.49*exp(-3.6*s)+1.4*exp(-19.*s));
- sky+= (1.-.94*clouds)*mix(vec3(1.,.9,.58),vec3(.79,.93,1.),dim)*(1.-smoothstep(.045,.047,s));
+ float disk=1.-smoothstep(.026,.029,s);
+ float craters=1.-dim*(.32*noise(d.xz*202.)+.21*noise(d.xy*78.));
+ sky+=(1.-.95*clouds)*mix(vec3(2.3,1.75,.97),vec3(.81,.89,.97),dim)*disk*craters;
+ sky+=vec3(.52,.66,.88)*dim*exp(-45.*s)*(1.-clouds);
  float rays=pow(noise(normalize(d.xz)*15.+phase*.011),3.)*.25*exp(-3.*s);
  sky+=vec3(1.,.71,.39)*rays*(1.-dim);
  sky=mix(sky,vec3(.19,.24,.32)*(1.-.86*dim),storm*(.56+.3*f));
  vec4 buildings=texture2D(city,vec2(atan(d.x,d.z)/6.283185+.5,clamp((d.y+.02)*2.08,0.,1.)));
  vec3 facade=mix(mix(vec3(.75,.41,.37),vec3(.195,.155,.275),buildings.r),mix(vec3(.026,.042,.067),vec3(.004,.011,.021),buildings.r),dim);
  facade+=buildings.g*mix(vec3(.25,.13,.06),vec3(.79,.51,.26),dim);
+ facade=mix(facade,vec3(.335,.435,.53)*(.6+.55*buildings.r),noon);
  sky=mix(sky,facade,buildings.a*.94);
  sky=mix(sky,mix(vec3(.63,.32,.32),vec3(.011,.021,.035),dim),.75*(1.-smoothstep(-.04,.058,d.y)));
  sky=mix(sky,vec3(.008,.015,.026),dim*(1.-smoothstep(-.026,.034,d.y))*.89);
@@ -152,7 +158,7 @@ export function finishFrame(renderer){
  const m=cam.matrixWorld.elements,p=cam.projectionMatrix.elements;
  uniforms.up.value.set(m[1]/p[0],m[5]/p[5],m[9]);
  const at=uniforms.sunAt.value;
- at.set(-.68,.48,-1).applyQuaternion(cam.quaternion.clone().invert());
+ at.copy(cam.userData.orbit).applyQuaternion(cam.quaternion.clone().invert());
  if(night||scene.background||at.z>-.12||cam.userData.storm)at.z=0;
  else{at.applyMatrix4(cam.projectionMatrix);at.set(at.x*.5+.5,at.y*.5+.5,1)}
  renderer.getDrawingBufferSize(res);

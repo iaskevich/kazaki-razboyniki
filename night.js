@@ -23,7 +23,11 @@ export function headlights(root,renderer){
  function start(pos,driver,on){
  sources.length=traffic.length=0;focus.copy(pos);preferred=driver;
  if(active!==on)renderer.shadowMap.needsUpdate=true;
- active=rig.visible=on
+ // Changing visible changes every shader's light count at dawn.
+ // Leave the rig registered, with no lamp passes while it is off.
+ if(!on&&active!==on)for(const l of [...lamps,...beams,...tails])l.intensity=0;
+ key.shadow.autoUpdate=!!on;
+ active=on
  }
  function light(x,z,shop=false){
  const d=(focus.x-x)**2+(focus.z-z)**2;
@@ -51,7 +55,8 @@ export function headlights(root,renderer){
  if(!o){b.intensity=tail.intensity=0;return}
  const {c,f,d,score}=o,gain=1-T.MathUtils.smoothstep(score,144,400);
  b.position.set(c.x+2.42*f,.831,c.z+2.42*d);
- b.target.position.set(c.x+9.2*f,-.38,c.z+9.2*d);
+ const steer=(c.rack||0)*.83;
+ b.target.position.set(c.x+10.4*f-steer*d,-.24,c.z+10.4*d+steer*f);
  b.intensity=117*gain;
  tail.position.set(c.x-2.82*f,.53,c.z-2.82*d);tail.intensity=2.28*gain
  })
@@ -70,7 +75,7 @@ export function roadMirror(renderer,ground){
  let last=-Infinity,wasNight;
  function capture(scene,cam,active,night,rain,quality){
  uniforms.dusk.value=night?1:0;
- uniforms.wetness.value=rain?1:0;
+ uniforms.wetness.value=rain;
  uniforms.hasMirror.value=0;
  if(!active||!(night||rain)||quality<.8||cam.position.y>12){last=-Infinity;return}
  // Keep the reflection and its matching projection together until the next capture.

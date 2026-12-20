@@ -1282,7 +1282,12 @@ function capture(a,p){
  }
 }
 function tick(dt){
- elapsed+=dt;round.transit+=dt;events(dt);time=Math.max(0,time-dt);
+ elapsed+=dt;round.transit+=dt;events(dt);
+ if(rules.weather===1||round.event==='Ливень'){
+ if(round.lastRain==null||round.transit-round.lastRain>31)round.rainStart=round.transit-dt;
+ round.lastRain=round.transit;
+ }
+ time=Math.max(0,time-dt);
  for(let k of ['power','black','wait','reportTime'])round[k]=Math.max(0,round[k]-dt);
  round.dark=round.event==='Лунная ночь'||rules.kind==='night'||Math.floor(elapsed/55)%2===1;
  for(let e of effects)e.life-=dt;

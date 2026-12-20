@@ -50,7 +50,7 @@ export function makePlace({scene,cam,layout,W,H,settings,box:B,ball,shape,flush,
  const paths=new Set(),grass=new Set(),snowy=(settings.weather===3||window.visuals?.seasonView==='2')&&!indoor;
  const canvas=document.createElement('canvas'),g=canvas.getContext('2d'),s=Math.min(80,Math.floor(4000/Math.max(W,H)));
  canvas.width=W*s;canvas.height=H*s;
- g.fillStyle=settings.weather===3&&!indoor?'#dce9ee':['#9cbd6a','#98a45e','#81ae55','#7a8796','#c5c3bf','#dc9781','#848890','#e6dfda','#8ca650','#7f8995'][p];g.fillRect(0,0,canvas.width,canvas.height);g.scale(s,s);
+ g.fillStyle=['#9cbd6a','#98a45e','#81ae55','#7a8796','#c5c3bf','#dc9781','#848890','#e6dfda','#8ca650','#7f8995'][p];g.fillRect(0,0,canvas.width,canvas.height);g.scale(s,s);
  function rect(x,y,w,h,c){g.fillStyle=c;g.fillRect(x,y,w,h)}
  const mx=W>>1,my=H>>1,mod=(v,k)=>(v%k+k)%k;
  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
@@ -85,7 +85,7 @@ export function makePlace({scene,cam,layout,W,H,settings,box:B,ball,shape,flush,
  const j=row*W+x+i;
  if(layout[j]!=='.')continue;
  grass.delete(j);
- if(p!==3&&!snowy){paths.add(j);rect(x+i,row,1,1,'#d9bc9c')}
+ if(p!==3){paths.add(j);rect(x+i,row,1,1,'#d9bc9c')}
  }
  }
  // Dark stone edging is continuous through intersections.
@@ -108,7 +108,7 @@ export function makePlace({scene,cam,layout,W,H,settings,box:B,ball,shape,flush,
  }
  const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
  ground.material.map.dispose();ground.material.dispose();ground.material=new T.MeshStandardMaterial({map:tex,roughness:p===7?.24:p===9?.38:.88,metalness:p===7?.13:0});
- if(!snowy)floorFinish(ground.material,p,false,w,h);
+ floorFinish(ground.material,p,false,w,h);
  updateGrass=verge(scene,W,H,grass,hash);
  }
  pave();
@@ -476,6 +476,10 @@ function outdoor(v){
  B(0,.04,s*3.25,3,.07,.34,'#d69e2b');
  for(let j=-8;j<=8;j++)for(const k of sides)post(j*.174,.084,s*3.25+.077*k,.036,.029,'#f0c34f')
  }
+ for(const k of sides){
+ B(0,.37,k*2.9,3,.14,.12,coal);
+ L(0,.456,k*2.89,2.54,.042,.082,'#8abada')
+ }
  save('track',300);
  for(let i=0;i<(settings.sector?9:3);i++){
  B(0,.063,0,2.97,.09,1.73,'#ffb82f');
@@ -595,10 +599,30 @@ function outdoor(v){
  const mood=()=>{sun.color.setHex(moods[0]);hemi.color.setHex(moods[2]);hemi.groundColor.setHex(indoor?0xe1cad3:0xbd879c)};
  Object.assign(sun.shadow.camera,{left:-38,right:38,top:38,bottom:-38,far:160});sun.shadow.camera.updateProjectionMatrix();
  sun.shadow.normalBias=.03;sun.shadow.bias=-.00014;
+ // All nearby light pools share one transparent batch. The footprint
+ // uses local metres and stays fixed as the camera moves.
+ let pools;
+ const glowColor=new T.Color();
+ if(style||metro){
+ const plate=document.createElement('canvas');plate.width=plate.height=64;
+ const ctx=plate.getContext('2d'),rad=ctx.createRadialGradient(32,32,0,32,32,32);
+ rad.addColorStop(0,'white');rad.addColorStop(.48,'#ffffff67');rad.addColorStop(1,'#ffffff00');
+ ctx.fillStyle=rad;ctx.fillRect(0,0,64,64);
+ const mat=new T.MeshBasicMaterial({map:new T.CanvasTexture(plate),depthWrite:false,transparent:true,blending:T.AdditiveBlending});
+ pools=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),mat,84);
+ pools.frustumCulled=false;pools.count=0;pools.userData.noMirror=true;scene.add(pools)
+ }
+ function pool(x,y,z,w,d,color,amount){
+ if(pools.count>=84)return;
+ matrix.makeScale(w,1,d);matrix.setPosition(x,y,z);
+ pools.setMatrixAt(pools.count,matrix);
+ pools.setColorAt(pools.count++,glowColor.setHex(color).multiplyScalar(amount))
+ }
  const aabb=new T.Box3(),ray=new T.Ray(),hit=new T.Vector3(),eye=new T.Vector3();
  let lastX=-1e3,lastZ=-1e3;
  return (pos,round,clock,room,railway,player)=>{
  updateGrass?.(pos);
+ if(pools)pools.count=0;
  const night=round.dark||round.black>0;
  const main=!settings.sector||scene.main;
  const outside=settings.sector&&!metro&&(pos.x<0||pos.z<0||pos.x>w||pos.z>h);
@@ -626,7 +650,7 @@ function outdoor(v){
   for(const group of templates.values())for(const {mesh} of group){
  mesh.count=0;
  if(mesh.material.userData.hours)mesh.material.userData.hours.value=round.transit;
- if(mesh.material.userData.power)mesh.material.userData.power.value=night&&!round.black?1:0
+ if(mesh.material.userData.power)mesh.material.userData.power.value=cam.lamps??(night&&!round.black?1:0)
  }
  const ax=Math.floor(pos.x/3),az=Math.floor(pos.z/3);
  eye.copy(pos);eye.y+=1.15;ray.origin.copy(eye);ray.direction.subVectors(cam.position,eye).normalize();
@@ -658,6 +682,7 @@ function outdoor(v){
  const u=3+i*6,v=side>0?.22:h-.22,angle=side>0?0:Math.PI;
  if(Math.abs(cam.position.z-v)<1.9&&Math.abs(cam.position.x-u)<5)continue;
  stamp('platformBay',u,0,v,angle);
+ if(!round.black)pool(u,.04,v+side*2.5,8.4,6.8,i%3?0x9ce9ff:0xffddab,.102);
  if(i%2===0)stamp('platformSeats',u,0,v,angle)
  }
  }
@@ -732,7 +757,11 @@ function outdoor(v){
  const house=t==='H',u=x*3+(house?4.5:1.5),v=y*3+(house?3:1.5);
  if((u-pos.x)**2+(v-pos.z)**2>(cam.light&&!house?1296:2600))continue;
  if(!split&&house&&room?.type==='door'&&room.top===n)continue;
- if(t==='R'){stamp('track',u,0,v+1.5);continue}
+ if(t==='R'){
+ stamp('track',u,0,v+1.5);
+ if(metro&&!round.black&&x%4===0)pool(u,.073,v+1.5,11,7,0x8cacdc,.069);
+ continue
+ }
  if(t==='r')continue;
  if(t==='P'){const delta=x-(W>>1);stamp('station'+(settings.sector?(x-12)/13:1+(delta-24*Math.round(delta/24))/(W===19?6:8)),u,0,v);continue}
   if(p===4&&'WLKD0123S'.includes(t)){
@@ -751,10 +780,21 @@ function outdoor(v){
  const cut=aabb.distanceToPoint(cam.position)<1.17||ray.intersectBox(aabb,hit)&&eye.distanceTo(hit)<cameraDistance;
  const top=house&&room?.type==='roof'&&room.top===n;
  const scale=top?(p===3?6/(11+Math.floor(hash(n)*4)*4):p===9?1.4:1):cut?.036:1;
+ if(t==='T'&&!indoor&&!cut&&cam.scatter)cam.scatter(u+scene.position.x,v+scene.position.z);
  if(house&&style&&!cut&&!top){
  const range=(cam.position.x-u)**2+(cam.position.z-v)**2;
  if(range<(cam.light?400:1089)){
  stamp('detail',u,height,v);
+ const glow=cam.lamps??(night&&!round.black?1:0);
+ if(glow>0){
+ const index=Math.floor(hash(n)*4);
+ const tint=p===6?0xff9844:[0x48d8cc,0xffa969,0xf478bd,0x72bcff][index];
+ for(const side of sides){
+ if((cam.position.z-v)*side<-1)continue;
+ pool(u,.105,v+side*3.44,10,6,tint,.108*glow);
+ if(p!==6)for(const a of sides)pool(u+a*2.4,.11,v+side*3.2,3.25,4.7,0xffc380,.073*glow)
+ }
+ }
  if(p!==6&&Math.floor(hash(n)*4)===0){
  const clear=row=>[0,1,2].every(i=>layout[n+row*W+i]==='.');
  if(clear(2))stamp('cafe',u,height,v+4.46);
@@ -765,6 +805,7 @@ function outdoor(v){
  stamp(house?(layer?'upper':'H')+Math.floor(hash(n+layer*W*H)*4):t==='T'?'T'+Math.floor(hash(n)*3):t,u,height,v,0,scale)
  }
  }
+ if(pools&&pools.count){pools.instanceMatrix.needsUpdate=true;pools.instanceColor.needsUpdate=true}
  for(const group of templates.values())for(const {mesh} of group)mesh.instanceMatrix.needsUpdate=true;
  if(main&&(Math.abs(lastX-ax)+Math.abs(lastZ-az)>=3||!scene.wasMain)){
  lastX=ax;lastZ=az;sun.position.set(pos.x+scene.position.x-32,37,pos.z+scene.position.z-47);sun.target.position.set(pos.x+scene.position.x,0,pos.z+scene.position.z);renderer.shadowMap.needsUpdate=true

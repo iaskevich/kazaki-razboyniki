@@ -397,6 +397,8 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  actor.dye.copy(outfit.coat);actor.shoe.copy(outfit.shoe);
  actor.fall=Math.max(0,(r.down||0)-time);actor.identity=r;actor.alert=r.until>time;
  actor.sitting=!!r.sitting;actor.chat=!!r.chat;actor.phone=!!r.phone;
+ if(r.walking>.4&&cam.userData.splash&&cam.position.distanceToSquared(actor.root.position)<115)
+ cam.userData.splash(r,x,z,yaw,r.pace);
  actor.phase=r.pace;actor.walking=r.walking;actor.run=r.run;actor.turn=r.turn;
  const far=cam.position.distanceToSquared(actor.root.position)>36;
  animateCitizen(actor,person,time,far);
@@ -645,7 +647,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  root.visible=!below;
  if(below)return;
  const wet=settings.weather===1||match.event==='Ливень'||window.visuals?.raining;
- lacquer.userData.wet.value=wet?1:0;
+ lacquer.userData.wet.value=cam.userData.film||0;
  tyres.begin(time,wet);
  lights.begin(match,pos,player.auto);lacquer.userData.dark.value=match.dark||match.black>0?1:0;
  for(const pool of crowd){
@@ -712,7 +714,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  if(!onScreen(item.x,2.5,item.z,item.id==='curb'?2:7)&&!near(item.x,item.z,pos,10))continue;
  if(['paper','poster','repair'].includes(item.id)){
  if(!near(item.x,item.z,pos,item.id==='paper'?14:cam.userData.light?26:41))continue;
- templates.get(item.id)[0].material.userData.power.value=match.dark&&!match.black?1:0
+ templates.get(item.id)[0].material.userData.power.value=cam.userData.lamps||0
  }
  const impact=item.key!=null&&match.broken?.[item.key];
  if(impact){
@@ -744,6 +746,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  const t=Math.max(0,Math.min(1,((item.x-pos.x)*dx+(item.z-pos.z)*dz)/(dx*dx+dz*dz||1)));
  if(Math.hypot(item.x-pos.x-t*dx,item.z-pos.z-t*dz)<3.4)continue
  }
+ if(cam.userData.scatter&&item.id.startsWith('tree'))cam.userData.scatter(item.x,item.z);
  if(item.id==='lamp')lights.lamp(item.x+Math.sin(item.yaw)*1.45,item.z+Math.cos(item.yaw)*1.45);
  stamp(item.id,item.x,item.id==='drain'||item.id==='cover'?.009:0,item.z,item.yaw)
  }

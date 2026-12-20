@@ -1,4 +1,5 @@
-import {air,weatherRig,snowTrail} from './atmosphere.js';
+import {seasonal} from './seasonal.js';
+import {climate,air,weatherRig,snowTrail} from './atmosphere.js';
 import {cabin} from './cabin.js';
 import {kit} from './interior.js';
 import {vehicleShape,enamel,sycamore,prop} from './models.js';
@@ -35,6 +36,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const rim=new T.DirectionalLight(0xc8dcff,1.05);rim.position.set(5,4,4);scene.add(rim);
  const sky=horizon(),finish=finishFrame(renderer);
  scene.add(sky,cam);
+ const outdoor=seasonal(scene,cam);
  const updateSky=weatherRig(scene,sky),tracks=snowTrail(scene),dashboard=cabin(cam);
  let seed=347;function R(){return (seed=seed*16807%2147483647)/2147483647}
  const pick=a=>a[Math.floor(R()*a.length)];
@@ -149,7 +151,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  }
  const {group,local,update}=cache.get(s);
  group.visible=true;group.main=s===current;
- local.light=cam.userData.light;local.position.copy(cam.position).sub(group.position);
+ local.scatter=cam.userData.scatter;local.lamps=cam.userData.lamps;local.light=cam.userData.light;local.position.copy(cam.position).sub(group.position);
  const top=room?.top,tx=top%W-s.x,ty=Math.floor(top/W)%H-s.y;
  const localRoom=tx>=0&&tx<s.w&&ty>=0&&ty<s.h?{...room,top:ty*s.w+tx+(room.deck||0)*s.w*s.h}:null;
  update(pos.clone().sub(group.position),match,clock,localRoom,railway,player);
@@ -426,6 +428,10 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  weather.position.copy(focus);shower.position.copy(focus);
  for(let i=0;i<particles.length;i+=3){
  particles[i+1]-=(window.visuals?.photo?0:dt)*(shower.visible?21:2.1);if(particles[i+1]<-14)particles[i+1]+=28;
+ if(weather.visible){
+ particles[i]+=(Math.sin(clock*1.72+i*.78)*.57+.35)*(window.visuals?.photo?0:dt);
+ if(particles[i]>14)particles[i]-=28
+ }
  if(shower.visible){
  const j=i*2;
  ends[j]=particles[i];ends[j+1]=particles[i+1];ends[j+2]=particles[i+2];
@@ -575,6 +581,9 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  }
  function draw({cinema=false,railway,all,player,marks,clock,dt,yaw,active,visible,seats,wide,inShade,menu,time,tilt,lean=0,round,rules,objects,effects,tints}){
  const options=window.visuals||{},photo=options.photo&&!cinema;
+ const state=climate(round,rules,+options.seasonView||0);
+ cam.userData.lamps=state.lamps;
+ cam.userData.film=state.film;
  const eye=active&&!cinema&&!photo&&+options.lens===2;
  cam.userData.cabin=eye&&!!player.auto;
  if(photo){clock=options.still;yaw=options.angle;tilt=options.tilt;wide=false}
@@ -719,7 +728,10 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  cam.lookAt(focus.x-Math.sin(yaw)*(2.4+pull)+Math.cos(yaw)*bank*.81,focus.y+1.14,focus.z-Math.cos(yaw)*(2.4+pull)-Math.sin(yaw)*bank*.81);
  cam.rotateZ(-bank*.032+shake*.08)
  }else cam.lookAt(focus.x-Math.sin(yaw)*2.4,focus.y+1.14,focus.z-Math.cos(yaw)*2.4);
- if(photo)cam.lookAt(focus.x,focus.y+1,focus.z);
+ if(photo){
+ cam.position.y=Math.max(focus.y+.28,cam.position.y);
+ cam.lookAt(focus.x,focus.y+1,focus.z)
+ }
 
  if(eye){
  const car=player.auto,bob=.026*Math.sin(lead.phase*2)*lead.walking;
@@ -751,13 +763,17 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  let a=arrows[j],m=marks[j];a.visible=!!m&&(!split||Number(m.n>=W*H)===player.deck)&&(player.scan||m.t-time<6);
  if(m){a.position.set((m.n%W+.5)*3,.045+level(player),(Math.floor(m.n/W)%H+.5)*3);a.rotation.y=-m.angle;a.scale.setScalar(player.scan?1.4:Math.min(1,7-m.t+time))}
  }
+ outdoor.begin(state,focus,active&&!insideVenue&&!interior.visible&&!player.deck);
  if(drawPlace){
  drawPlace(active?focus:vec(cx,0,cz),round,clock,objects[player.inside],railway,player,all,effects,visible);
  if(insideVenue&&active&&!eye&&!photo)cam.lookAt(focus.x-Math.sin(yaw)*2.4,focus.y+1.14,focus.z-Math.cos(yaw)*2.4);
  motes.visible=!insideVenue;
  }
+ outdoor.end(all,runners);
  sky.visible=!insideVenue;scene.background=insideVenue?scene.fog.color:null;sky.position.copy(cam.position);motes.position.y=.19*Math.sin(clock);motes.position.x=.58*Math.cos(clock*.67);
- const exposure=updateSky(clock,dt,round,rules,insideVenue,sun,active);
+ const exposure=updateSky(clock,dt,round,rules,insideVenue,sun,active,rim,state);
+ cam.userData.orbit=sky.userData.orbit;
+ cam.userData.water=state.water;
  // The mobile path skips the full-screen depth pass.
  if(detail<.8&&cam.userData.mist&&!photo){
  scene.fog.density*=1+cam.userData.mist*4.5*Math.exp(-Math.max(0,cam.position.y)*.18)
@@ -781,7 +797,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  else if(Math.abs(pt.x-center.x)*ratio<.58)r.label.visible=false;
  }
  }
- mirror?.capture(scene,cam,active&&!insideVenue,!!(round.dark||round.black),rules.weather===1||round.event==='Ливень',photo?1:detail);
+ mirror?.capture(scene,cam,active&&!insideVenue,!!(round.dark||round.black),state.water,photo?1:detail);
  finish(scene,cam,!!(round.dark||round.black),active&&!photo?detail:eco?.58:1,exposure)
  if(photo&&options.snap){
  options.snap=false;
