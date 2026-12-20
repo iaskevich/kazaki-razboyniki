@@ -636,7 +636,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  bank=T.MathUtils.damp(bank,leanTarget,6,dt);
  pull=T.MathUtils.damp(pull,cDrive?.braking?-.29:rush*.38,8,dt)
  }
- cam.userData.speed=driveSpeed;
+ cam.userData.speed=options.blurView==='off'?0:driveSpeed;
+
  cam.userData.storm=rules.weather===1||round.event==='Ливень';
  cam.userData.mist=!active||insideVenue?0:round.event==='Туман'||rules.weather===2?.032:cam.userData.storm?.009:.0035;
  air.foot.value.set(player.x/16,player.y/16);
@@ -658,7 +659,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
 
  const snap=p.trip||p.lift||Math.hypot(x-q.position.x,z-q.position.z)>3||!active;
  if(!p.auto&&!r.car&&!r.transfer)travel(r,p,x,z,dt,snap,hero,clock);
- q.position.y=level(p)+(p.trip?.52:0)+(p.roof?6.02-Math.abs(p.y/16-objects[p.inside].hy/16)*.54:p.jump?1.5*Math.sin(p.jump/.55*Math.PI):0);
+ q.position.y=level(p)+(p.trip?.52:0)+(p.roof?6.02-Math.abs(p.y/16-objects[p.inside].hy/16)*.54:p.jump&&p.vault?.93*Math.sin(p.jump/.39*Math.PI):p.jump?1.5*Math.sin(p.jump/.55*Math.PI):0);
  r.dye.set(p.camo?'#468c67':p.r?'#ea3120':'#1266f7');
  r.hat.color.copy(r.dye).multiplyScalar(.56);const style=p.gear?.style||0;
  if(style){r.hat.color.set(['','#232437','#4dd5ad','#cc346b','#ffc346','#66edff'][style]);r.dye.lerp(r.hat.color,.22)}
@@ -680,8 +681,13 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  r.light.position.copy(q.position).add(vec(Math.sin(p.face)*4,1,Math.cos(p.face)*4));r.light.rotation.order='YXZ';
  r.light.rotation.set(-Math.PI/2-.09,p.face,0);r.light.scale.set(2.65,8,2.65)
  }
- r.cast.position.set(q.position.x+.63,.024+level(p),q.position.z+.56);
- r.cast.material.opacity=useShadows?.07:inShade(p)?.16:.43;
+ // Cheap directional penumbra follows the sun even without shadow maps.
+ const heading=insideVenue?.84:Math.atan2(Math.cos(state.angle),.44+.41*state.height);
+ const reach=insideVenue?.47:1.29-.88*state.height;
+ r.cast.rotation.y=heading;
+ r.cast.scale.y=reach*1.21;
+ r.cast.position.set(q.position.x+Math.sin(heading)*reach,.024+level(p),q.position.z+Math.cos(heading)*reach);
+ r.cast.material.opacity=useShadows?.07:insideVenue||inShade(p)?.16:(.18+.27*state.height)*(state.rain?.54:1);
  r.ring.material.color.set(p.hidden?'#64ffc0':'#fff373');
  r.ring.visible=active&&p===player;
  if(p.ride===3)r.torso.rotation.y=.63;
@@ -696,11 +702,25 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(!movingSeat&&p.auto){q.position.set(p.x/16,0,p.y/16);q.visible=r.cast.visible=false}
  else if(movingSeat)r.cast.position.set(q.position.x+.63,.024,q.position.z+.56);
  else if(r.justMoved||r.wasSeated)travel(r,p,x,z,dt,snap,hero,clock);
+ r.leftStep=r.rightStep=0;
+ if(active&&p===player&&atlas&&!p.deck&&!p.auto&&!p.jump&&!p.lift&&!p.trip&&p.inside<0){
+ const a=q.rotation.y,dx=.138*Math.cos(a),dz=-.138*Math.sin(a);
+ const l=atlas.surface(x+dx,z+dz),b=atlas.surface(x-dx,z-dz);
+ const ground=Math.max(0,Math.min(l,b));
+ if(atlas.road(x/3,z/3)>0){
+ q.position.y+=ground;r.leftStep=l-ground;r.rightStep=b-ground
+ }
+ }
  if(p.lift){
  q.rotation.y=p.lift.end%(W*H)>p.lift.start%(W*H)?0:Math.PI;
  const progress=Math.max(0,Math.min(1,(p.lift.t*4-.5)/3));
  const u=progress*24-round.transit*16;
- if(progress>0&&progress<1)q.position.y+=.275*(Math.round(u)-u)*(p.deck?-1:1)
+ if(progress>0&&progress<1){
+ const offset=.275*(Math.round(u)-u)*(p.deck?-1:1);
+ q.position.y+=offset;
+ const step=.125*Math.sin(Math.PI*progress);
+ r.leftStep=step;r.rightStep=step*.24
+ }
  }
  if(q.visible)animateCitizen(r,p,clock,active&&p!==player&&Math.hypot(x-player.x/16,z-player.y/16)>(touch?7:11),!!movingSeat);
  r.wasSeated=!!p.auto;
@@ -723,7 +743,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const impulse=Math.max(0,1-(round.transit-Math.max(cDrive?.hit??-1,cDrive?.bump??-1))/.32);
  const shake=dynamic&&cDrive?impulse*.068*Math.sin(61*round.transit):0;
  const back=Math.cos(pitch)*distance+pull;
- cam.position.set(focus.x+Math.sin(yaw)*back+Math.cos(yaw)*(.73+lean*1.65),focus.y+1.55+Math.sin(pitch)*distance+shake-(dynamic&&player.fall?.22*Math.sin(player.fall*4):0),focus.z+Math.cos(yaw)*back-Math.sin(yaw)*(.73+lean*1.65));
+ cam.position.set(focus.x+Math.sin(yaw)*back+Math.cos(yaw)*(.73+lean*1.65),focus.y+1.55+Math.sin(pitch)*distance+shake+(dynamic&&cDrive&&atlas?atlas.surface(cDrive.x,cDrive.z)*.44:0)-(dynamic&&player.fall?.22*Math.sin(player.fall*4):0),focus.z+Math.cos(yaw)*back-Math.sin(yaw)*(.73+lean*1.65));
  if(dynamic){
  cam.lookAt(focus.x-Math.sin(yaw)*(2.4+pull)+Math.cos(yaw)*bank*.81,focus.y+1.14,focus.z-Math.cos(yaw)*(2.4+pull)-Math.sin(yaw)*bank*.81);
  cam.rotateZ(-bank*.032+shake*.08)
@@ -736,7 +756,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(eye){
  const car=player.auto,bob=.026*Math.sin(lead.phase*2)*lead.walking;
  const forward=car?.19:.085;
- cam.position.set(pos.x-forward*Math.sin(yaw),(car?0:pos.y)+(car?(car.model===6?1.55:1.23):[1.79,1.68,1.85][player.gear?.actor||0]+bob-(player.sneak?.24:0)),pos.z-forward*Math.cos(yaw));
+ const bump=car&&atlas&&options.motionView!=='still'&&!reduce.matches?atlas.surface(car.x,car.z)*.48:0;
+ cam.position.set(pos.x-forward*Math.sin(yaw),(car?0:pos.y)+(car?((car.model===6?1.55:1.23)+bump):[1.79,1.68,1.85][player.gear?.actor||0]+bob-(player.sneak?.24:0)),pos.z-forward*Math.cos(yaw));
  cam.rotation.set(car?-.077:Math.max(-.85,Math.min(.46,.34-tilt)),yaw,0,'YXZ');
  lead.root.visible=lead.cast.visible=false
  }

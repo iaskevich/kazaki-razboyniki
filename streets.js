@@ -311,7 +311,12 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  save('plate');
  box(0,0,0,.046,.027,.16,'#e4b55d');save('flake');
  const streetPart=frontage('street');
- for(const name of ['repair','poster','paper'])save(name,48,streetPart(name));
+ for(const name of ['repair','poster','paper','cone','kiosk','wicket','hump','bag','coffee','umbrella'])save(name,48,streetPart(name));
+ const glass=new T.MeshBasicMaterial({color:0x89cbdf,opacity:.16,transparent:true,depthWrite:false});
+ save('glazing',24,new T.Mesh(new T.BoxGeometry(1.16,1.58,.401),glass));
+ const dent=new T.CircleGeometry(1,13);dent.rotateX(-pi/2);dent.scale(.79,1,.46);
+ save('dip',48,new T.Mesh(dent,new T.MeshBasicMaterial({color:0x14181c,opacity:.43,transparent:true,depthWrite:false})));
+ const palm=new T.Vector3();
  const items=[...atlas.furniture],stops=[];
  // Keep a clear path along the pavement and the garage entrances.
  for(const [row,z] of Z.entries())for(let block=0;block<3;block++){
@@ -331,6 +336,9 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  for(const s of [-1,1]){
  for(let d=9;d<span-8.5;d+=1.5)add('curb',d,4.34*s);
  for(let d=11;d<span-9;d+=22.5)add('drain',d,3.93*s)
+ }
+ for(const side of [-1,1]){
+ add('hump',39,side*1.555);add('dip',51,side*1.88)
  }
  add('cover',span*.303,.86);add('cover',span*.723,-.7)
  }
@@ -399,9 +407,16 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  actor.sitting=!!r.sitting;actor.chat=!!r.chat;actor.phone=!!r.phone;
  if(r.walking>.4&&cam.userData.splash&&cam.position.distanceToSquared(actor.root.position)<115)
  cam.userData.splash(r,x,z,yaw,r.pace);
+ const accessory=!actor.phone&&!actor.sitting&&!actor.alert&&!r.courier&&!r.pet&&actor.fall===0&&cam.position.distanceToSquared(actor.root.position)<(cam.userData.light?81:210);
+ actor.held=accessory?(cam.userData.storm?'umbrella':i%4===0?'coffee':i%4===2?'bag':null):null;
  actor.phase=r.pace;actor.walking=r.walking;actor.run=r.run;actor.turn=r.turn;
  const far=cam.position.distanceToSquared(actor.root.position)>36;
  animateCitizen(actor,person,time,far);
+ if(actor.held){
+ actor.bones[5].getWorldPosition(palm);
+ const cover=actor.held==='umbrella';
+ stamp(actor.held,palm.x,cover?size*1.995:palm.y,palm.z,yaw,1,cover?0:.08*Math.sin(r.pace))
+ }
  if(actor.phone&&!actor.mobile){
  actor.mobile=new T.Mesh(new RoundedBoxGeometry(.081,.147,.016,1,.006),new T.MeshStandardMaterial({color:0x203147}));
  actor.mobile.position.set(0,.095,.024);actor.mobile.rotation.x=1.23;actor.bones[5].add(actor.mobile)
@@ -473,7 +488,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  r.goal=cross?(sign<0?start:end):Math.max(start,Math.min(end,r.u+sign*4.5));
  r.until=time+1.15;r.warn=time+.58
  }
- const wet=window.visuals?.raining&&!cross;
+ const wet=cam.userData.storm&&!cross;
  const panic=time<r.until,target=panic?r.goal:u;
  const advance=(a,b,v)=>a+Math.max(-v,Math.min(v,b-a));
  const before=r.u,prev=r.b;
@@ -602,9 +617,9 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  lights.car(c);
  const {x,z,yaw,model,hp=100}=c;
  const age=time-(c.hit??-3),jolt=Math.max(0,1-age*3);
- const tail=suspension(c,time,history.get(c.id));
  const detail=c.driver!=null&&hp>0&&Math.hypot(cam.position.x-x,cam.position.z-z)<(cam.userData.light?18:30);
- const drop=hp===0?-.17:0,pitch=hp===0?.082:.069*jolt*Math.sin(age*31)+(detail?tail.pitch:0);
+ const tail=suspension(c,time,history.get(c.id),detail?atlas.surface:null);
+ const drop=hp===0?-.17:detail?tail.heave:0,pitch=hp===0?.082:.069*jolt*Math.sin(age*31)+(detail?tail.pitch:0);
  if(detail){
  runningGear.draw(c,tail);
  tyres.car(c,tail)
@@ -689,6 +704,15 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  if(y>0)stamp('spark',e.x/16+Math.sin(angle)*speed*t,y,e.y/16+Math.cos(angle)*speed*t,angle,Math.max(.1,1-t*1.36),Math.atan2(22*t-3.2-i%5,speed))
  }
  }
+ for(const key in match.broken){
+ if(!key.startsWith('pane/'))continue;
+ const [start,x,z,side]=match.broken[key],t=time-start;
+ if(t<0||t>1||!near(x,z,pos,24))continue;
+ for(let i=0;i<(cam.userData.light?12:27);i++){
+ const y=1.43+t*(i%6*.58)-5.7*t*t;
+ if(y>0)stamp('splinter',x+t*2*Math.cos(i*4),y,z+side*t*(.5+i%5*.28),i+t*6,1.36,i+11*t)
+ }
+ }
  const fleet=atlas.fleet(match,actors);
  let reserved=null,best=5.25;
  if(player.gear?.model>=0&&!player.usedCar&&!player.auto&&!player.deck){
@@ -716,6 +740,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  if(!near(item.x,item.z,pos,item.id==='paper'?14:cam.userData.light?26:41))continue;
  templates.get(item.id)[0].material.userData.power.value=cam.userData.lamps||0
  }
+ if((item.id==='hump'||item.id==='dip')&&!near(item.x,item.z,pos,cam.userData.light?29:47))continue;
  const impact=item.key!=null&&match.broken?.[item.key];
  if(impact){
  const [when,heading,force]=impact,t=Math.max(0,time-when);
@@ -724,7 +749,13 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  const lift=item.id==='bin'?.323:item.id==='chevron'?.39:.13;
  const y=lift*roll+force*(.58*Math.sin(u*pi)+.09*Math.abs(Math.sin(3*pi*u)));
  const angle=roll*pi/2-.16*Math.abs(Math.sin(Math.max(0,t-.46)*16))*Math.exp(-7*Math.max(0,t-.46));
- if(item.id==='rail'&&force>.55){
+ if(item.id==='kiosk'){
+ stamp('kiosk',x,.19*roll,z,heading,1,angle);
+ if(t<.91)for(let j=0;j<(cam.userData.light?10:26);j++){
+ const a=j*2.4+t,b=1.54+t*(j%6*.55)-6.1*t*t;
+ if(b>0)stamp('splinter',x+Math.sin(a)*t*2.3,b,z+Math.cos(a)*t*2.3,a,1.4,t*13+j)
+ }
+ }else if(item.id==='rail'&&force>.55){
  for(const sign of [-1,1]){
  const spread=sign*u*force;
  stamp('half'+sign,x+Math.cos(item.yaw)*spread*.48,y+.18*(1+sign)*Math.sin(u*pi),z-Math.sin(item.yaw)*spread*.48,
@@ -741,7 +772,24 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  }
  continue
  }
- if(player.auto&&item.key==null&&item.id!=='curb'&&item.id!=='drain'&&item.id!=='cover'){
+ if(item.id==='kiosk'&&near(item.x,item.z,pos,23))stamp('glazing',item.x,.96,item.z,item.yaw);
+ if(item.id==='wicket'){
+ const d=Math.hypot(item.x-pos.x,item.z-pos.z);
+ const open=1-T.MathUtils.smoothstep(d,.83,2.34);
+ stamp('wicket',item.x,0,item.z,item.yaw+open*1.46);continue
+ }
+ if(item.id==='paper'){
+ const car=player.auto;
+ if(car&&Math.abs(car.v)>5&&Math.hypot(car.x-item.x,car.z-item.z)<5&&
+ (item.gust==null||time<item.gust||time-item.gust>1.24))item.gust=time;
+ const age=time-(item.gust??-5);
+ if(age<1.24&&age>=0){
+ const f=Math.sin(pi*age/1.24);
+ stamp('paper',item.x+f*.74,.69*f,item.z+f*.28,age*5,1,f*2.3);continue
+ }
+ }
+ if(item.id==='dip'){stamp('dip',item.x,.019,item.z,item.yaw);continue}
+ if(player.auto&&item.key==null&&item.id!=='hump'&&item.id!=='curb'&&item.id!=='drain'&&item.id!=='cover'){
  const dx=cam.position.x-pos.x,dz=cam.position.z-pos.z;
  const t=Math.max(0,Math.min(1,((item.x-pos.x)*dx+(item.z-pos.z)*dz)/(dx*dx+dz*dz||1)));
  if(Math.hypot(item.x-pos.x-t*dx,item.z-pos.z-t*dz)<3.4)continue

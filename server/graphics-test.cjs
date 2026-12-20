@@ -17,12 +17,14 @@ const site=process.argv[2]||pathToFileURL(path.join(__dirname,'../index.html')).
  await page.waitForFunction(()=>clock>.1);
  await page.tap('#advanced');
  await page.selectOption('#quality','eco');
+ await page.selectOption('#blurView','off');
  await page.selectOption('#weather','1');
  await page.selectOption('#seasonView','1');
  await page.tap('#applyVisual');
  await page.tap('#blue');
  await page.waitForFunction(()=>mode==='run'&&round.transit>.4);
  assert.equal(await page.evaluate(()=>rules.weather),1);
+ assert.equal(await page.evaluate(()=>visuals.blurView),'off');
  assert.ok(await page.evaluate(()=>view.width*view.height<=430000));
  await page.setViewportSize({width:844,height:390});
  await page.tap('#zoom');await page.tap('#zoom');

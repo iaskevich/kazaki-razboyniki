@@ -154,16 +154,28 @@ export function frontage(style){
  if(length(vViewPosition)<32.){
  // Intersect the refracted viewing ray with a recessed box. Back, side
  // walls and floor retain their own depth as the viewer passes the window.
- vec2 ray=-slope*vec2(shop?.35:.57,.54);
+ vec2 ray=-slope*(type==19.?vec2(1.23,.89):vec2(shop?.35:.57,.54));
  vec2 edge=abs(step(vec2(0.),ray)-uv)/max(abs(ray),vec2(.0001));
  float depth=clamp(min(edge.x,edge.y),0.,1.);
  vec2 back=uv+ray*depth;
- float tile=shop?unitSeed.y:floor(room*4.);
+ float tile=type==19.?8.:shop?unitSeed.y:floor(room*4.);
  vec2 tileUV=vec2(mod(tile,4.),1.+floor(tile*.25));
  vec3 roomColor=texture2D(interiors,(tileUV+clamp(vec2(back.x,1.-back.y),.012,.988))*.25).rgb;
  if(depth<.999)roomColor=mix(vec3(.22,.163,.117),vec3(.62,.5,.37),back.y)*(.44+.56*depth);
  inside=roomColor*mix(shop?vec3(.56,.56,.51):vec3(.27,.32,.4),vec3(1.34,1.11,.84),lit);
- if(type==19.)inside*=.24;
+ if(type==19.){
+ // Recessed lobby, tiled threshold and downlights behind the sliding panes.
+ if(depth<.999){
+ float seam=step(.954,fract(depth*5.));
+ if(back.y<.001){
+ float tileX=fract(back.x*3.);
+ inside=mix(vec3(.187,.128,.092),vec3(.064,.055,.045),max(seam,step(.95,tileX)));
+ }else if(back.y>.999){
+ inside=vec3(.135,.105,.074)+vec3(.91,.73,.52)*(1.-smoothstep(.041,.066,length(vec2(back.x-.5,fract(depth*3.)-.5))));
+ }else inside*=1.-.52*seam;
+ }
+ inside*=.65+.25*depth;
+ }
  // Mullion shadows, a ceiling valance and a second plane of glass.
  inside*=.61+.39*smoothstep(.0,.134,frame);
  inside+=vec3(.078,.082,.083)*smoothstep(.974,.998,cos(uv.x*4.-uv.y*2.1+slope.x*.76))*(1.-power);

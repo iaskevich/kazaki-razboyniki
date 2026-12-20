@@ -86,6 +86,20 @@ function bind(r,id){
 const other=new T.Quaternion(),limbVector=new T.Vector3(),tmp=new T.Quaternion(),globalQ=Array.from({length:15},()=>new T.Quaternion());
 const X=new T.Vector3(1,0,0),Y=new T.Vector3(0,1,0),Z=new T.Vector3(0,0,1);
 const rotate=(i,axis,a)=>globalQ[i].premultiply(tmp.setFromAxisAngle(axis,a));
+// Solve sagittal hip and knee angles for a planted ankle without scaling the rig.
+function plant(bones,i,rise){
+ const thigh=bones[i+1].position,shin=bones[i+2].position;
+ limbVector.copy(thigh).applyQuaternion(globalQ[i]);
+ const a=Math.hypot(limbVector.y,limbVector.z),ang=Math.atan2(-limbVector.z,-limbVector.y);
+ limbVector.copy(shin).applyQuaternion(globalQ[i+1]);
+ const b=Math.hypot(limbVector.y,limbVector.z),knee=Math.atan2(-limbVector.z,-limbVector.y);
+ if(a*b<.001)return;
+ const z=a*Math.sin(ang)+b*Math.sin(knee),y=a*Math.cos(ang)+b*Math.cos(knee)-rise;
+ const d=T.MathUtils.clamp(Math.hypot(y,z),Math.abs(a-b)+.0001,a+b-.0001);
+ const axis=Math.atan2(z,y);
+ rotate(i,X,axis-Math.acos(T.MathUtils.clamp((a*a+d*d-b*b)/(2*a*d),-1,1))-ang);
+ rotate(i+1,X,axis+Math.acos(T.MathUtils.clamp((b*b+d*d-a*a)/(2*b*d),-1,1))-knee)
+}
 export function animateCitizen(r,p,clock,far=false,seat=false){
  const gear=p.gear||{},id=gear.actor===1||gear.actor===2?gear.actor:0;
  if(r.actorId!==id)bind(r,id);
@@ -140,7 +154,15 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  if(sprint)rotate(leg+2,X,.38*run*Math.max(0,sprint[2+h*3]-.34))
  }
  rotate(leg,X,-duck*.99);rotate(leg+1,X,duck*.99);
- if(r.phone&&h===0){
+ if(!far&&!seat&&!brace&&!p.jump&&!p.slide&&!p.ride&&!p.dance&&!r.sitting){
+ const rise=h?r.rightStep:r.leftStep;
+ if(rise>.002)plant(bones,leg,rise)
+ }
+ if(r.held&&h===0){
+ const up=r.held==='umbrella';
+ const bend=r.held==='bag'?-.12:up?-1.79:-1.33;
+ rotate(arm,X,up?-.54:-.13);rotate(arm+1,X,bend);rotate(arm+2,X,bend)
+ }else if(r.phone&&h===0){
  rotate(arm,X,-.41);rotate(arm+1,X,-1.72);rotate(arm+2,X,-1.42);
  rotate(2,X,.34);rotate(2,Y,.17)
  }else if(r.chat&&h===1){
@@ -151,8 +173,10 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  rotate(arm,X,-.25);rotate(arm+1,X,-.89);rotate(arm+2,X,-.95)
  }
  if(seat||p.ride||p.jump||p.slide){
- const raised=p.slide?-.99:p.jump?-.6+s*.4:p.ride===1?l.leg.rotation.x:seat?l.leg.rotation.x:0;
- rotate(leg,X,raised);rotate(leg+1,X,seat?raised+l.boot.rotation.x:p.jump?.49:p.ride===1?.36:0);
+ const tuck=p.jump&&p.vault?Math.sin(Math.PI*Math.min(1,p.jump/.39)):0;
+ if(tuck){rotate(1,X,.18*tuck);rotate(leg,Z,s*.29*tuck)}
+ const raised=p.slide?-.99:p.jump?-.6+s*.4-.73*tuck:p.ride===1?l.leg.rotation.x:seat?l.leg.rotation.x:0;
+ rotate(leg,X,raised);rotate(leg+1,X,seat?raised+l.boot.rotation.x:p.jump?.49+.52*tuck:p.ride===1?.36:0);
  if(p.ride||seat)rotate(leg+2,X,.07)
  }
  if(p.dance||p.jump||seat||p.ride){
@@ -165,7 +189,7 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  }
  // Brace on one knee, bring both hands out and rise through the hips.
  if(brace>0){
- const side=(p.id%2?1:-1);
+ const side=Number.isFinite(p.fallYaw)?Math.sign(Math.sin(p.fallYaw-r.root.rotation.y))||1:p.id%2?1:-1;
  root.y-=brace*.485;
  rotate(1,X,brace*.88);rotate(1,Z,side*brace*.21);
  rotate(2,X,.44*brace);

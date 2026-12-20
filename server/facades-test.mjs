@@ -5,7 +5,7 @@ for(const style of ['old','court','glass']){
  for(let i=0;i<4;i++)assert.ok(kit[style+i]);
  assert.ok(kit[style+'Trim'])
 }
-for(const name of ['terrace','poster','works','repair','paper'])assert.ok(kit[name]);
+for(const name of ['slider','coffee','bag','umbrella','hump','wicket','kiosk','cone','terrace','poster','works','repair','paper'])assert.ok(kit[name]);
 let bytes=0;
 for(const [name,encoded] of Object.entries(kit)){
  const raw=Buffer.from(encoded,'base64');
@@ -21,7 +21,7 @@ for(const [name,encoded] of Object.entries(kit)){
  assert.equal(raw[j+6],type);
  assert.ok(raw[j+7]>100);
  assert.ok(Math.abs(raw.readInt16LE(j))<7000&&Math.abs(raw.readInt16LE(j+4))<7000);
- assert.ok(raw.readInt16LE(j+2)>=-200&&raw.readInt16LE(j+2)<30000)
+ assert.ok(raw.readInt16LE(j+2)>=(name==="umbrella"?-1000:name==="bag"?-510:-200)&&raw.readInt16LE(j+2)<30000)
  }
  if(type>=20&&type<=23){assert.ok(facade,name);signs++}
  if(type===16||type===17)rooms++;

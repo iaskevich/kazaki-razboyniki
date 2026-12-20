@@ -148,6 +148,13 @@ export function streetLighting(root,ground,cam,renderer,mirror){
  car(c){
  const {x,z,yaw,hp}=c;
  mark(x,z,3.9,7,yaw);
+ if((cam.position.x-x)**2+(cam.position.z-z)**2<169){
+ const u=Math.sin(yaw),v=Math.cos(yaw);
+ for(let i=0;i<4;i++){
+ const a=i<2?1.45:-1.36,b=i%2?.81:-.81;
+ mark(x+a*u+b*v,z+a*v-b*u,.61,.93,yaw)
+ }
+ }
  if((!night&&!cam.userData.storm)||hp===0)return;
  rig.car(c);
  const f=Math.sin(yaw),d=Math.cos(yaw);

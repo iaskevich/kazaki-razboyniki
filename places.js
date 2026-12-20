@@ -319,6 +319,23 @@ function outdoor(v){
  }
  if(style){
  save('detail',64,new T.Group().add(cityPart(p===6?'works':style+'Trim')));
+ if(p!==6){
+ // Irregular shards left around the opening, plus thin radial cracks.
+ const chips=[];
+ for(let j=0;j<24;j++){
+ const a=j*Math.PI/12,b=(j+1)*Math.PI/12;
+ const rim=t=>1/Math.max(Math.abs(Math.cos(t)),Math.abs(Math.sin(t)));
+ const push=(t,r)=>chips.push(Math.cos(t)*r*1.5,Math.sin(t)*r*.958,0);
+ push(a,rim(a));push(b,rim(b));push(a+(b-a)*(.47+.41*Math.sin(j*42)),.72+.231*Math.sin(j*2.49));
+ push(a,rim(a));push(a+.009,rim(a));push(a+.03,.34)
+ }
+ const paneGeo=new T.BufferGeometry();
+ paneGeo.setAttribute('position',new T.Float32BufferAttribute(chips,3));
+ save('fracture',32,new T.Group().add(new T.Mesh(paneGeo,new T.MeshBasicMaterial({color:0xb2deea,opacity:.41,transparent:true,depthWrite:false,side:T.DoubleSide}))));
+ const pane=new T.Mesh(new T.BoxGeometry(.76,2.22,.022),new T.MeshBasicMaterial({color:0xa1def5,transparent:true,opacity:.14,depthWrite:false}));
+ pane.position.y=1.24;pane.updateMatrix();
+ save('slider',32,new T.Group().add(cityPart('slider'),pane))
+ }
  if(p!==6)save('cafe',32,new T.Group().add(cityPart('terrace')))
  }
  function tree(v){
@@ -785,6 +802,17 @@ function outdoor(v){
  const range=(cam.position.x-u)**2+(cam.position.z-v)**2;
  if(range<(cam.light?400:1089)){
  stamp('detail',u,height,v);
+ if(p!==6&&range<(cam.light?121:324))for(const side of sides){
+ if((cam.position.z-v)*side<0)continue;
+ if(settings.sector&&round.broken){
+ const first=(settings.sector.y+y)*settings.atlas.width+settings.sector.x+x;
+ for(const k of sides)if(round.broken['pane/'+first+'/'+side+'/'+k])
+ stamp('fracture',u+2.55*k,1.48,v+side*2.983)
+ }
+ const z=v+side*3.124;
+ const open=1-T.MathUtils.smoothstep(Math.hypot(pos.x-u,pos.z-z),.85,2.84);
+ for(const k of sides)stamp('slider',u+k*(.397+open*.77),height,z,k===1?Math.PI:0)
+ }
  const glow=cam.lamps??(night&&!round.black?1:0);
  if(glow>0){
  const index=Math.floor(hash(n)*4);

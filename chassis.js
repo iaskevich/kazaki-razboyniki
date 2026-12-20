@@ -39,10 +39,11 @@ export function chassis(templates,root,paint){
  draw(c,state){
  const {m}=prepare(c.model),[track,r,f,b]=axles[c.model];
  const sn=Math.sin(c.yaw),cs=Math.cos(c.yaw);
+ let index=0;
  for(const axle of [f,b])for(const sign of [-1,1]){
  const x=c.x+sn*axle+sign*track*cs,z=c.z+cs*axle-sign*track*sn;
  const steer=axle===f?state.steer:0;
- dummy.position.set(x,r,z);
+ dummy.position.set(x,r+(state.contact?.[index++]||0),z);
  dummy.rotation.set(sign*state.distance/r,c.yaw+steer+(sign<0?Math.PI:0),0,'YXZ');
  dummy.updateMatrix();
  if(m.count<m.instanceMatrix.count)m.setMatrixAt(m.count++,dummy.matrix)
@@ -52,19 +53,33 @@ export function chassis(templates,root,paint){
 }
 
 // Damped body modes. Integrate in small steps even after a delayed network frame.
-export function suspension(c,time,s){
+export function suspension(c,time,s,surface){
  const v=c.v||0;
  if(!s||time<s.time||time-s.time>.3||Math.hypot(c.x-s.x,c.z-s.z)>5){
- return {x:c.x,z:c.z,time,v,angle:c.yaw,distance:0,pitch:0,roll:0,dp:0,dr:0,steer:0,blink:0,stop:0}
+ s={heave:0,velocity:0,x:c.x,z:c.z,time,v,angle:c.yaw,distance:0,pitch:0,roll:0,dp:0,dr:0,steer:0,blink:0,stop:0}
  }
+ let front=0,rear=0,bank=0;
+ if(surface){
+ const [track,,a,b]=axles[c.model],sn=Math.sin(c.yaw),cs=Math.cos(c.yaw);
+ const w=s.contact??=new Float32Array(4);
+ for(let i=0;i<4;i++){
+ const side=i%2?track:-track,long=i<2?a:b;
+ w[i]=surface(c.x+sn*long+side*cs,c.z+cs*long-side*sn)
+ }
+ front=(w[0]+w[1])*.5;rear=(w[2]+w[3])*.5;
+ bank=(w[1]+w[3]-w[0]-w[2])/(4*track)
+ }else s.contact=null;
  const dt=time-s.time;
  if(!dt)return s;
  const turn=Math.sin(c.yaw-s.angle),rate=turn/dt;
  const clamp=x=>Math.max(-1,Math.min(1,x));
- const pitch=-.036*clamp((v-s.v)/dt/19);
- const roll=.049*clamp(rate*v/18);
+ const stiffness=c.model===5?1.25:c.model===6?.8:1;
+ const pitch=(rear-front)/2.78-.036*clamp((v-s.v)/dt/19)/stiffness;
+ const roll=bank+.049*clamp(rate*v/18)/stiffness;
  const count=Math.ceil(dt*90),h=dt/count;
  for(let i=0;i<count;i++){
+ s.velocity+=h*(288*stiffness*((front+rear)*.5-s.heave)-18*s.velocity);
+ s.heave+=h*s.velocity;
  s.dp+=h*(215*(pitch-s.pitch)-19*s.dp);
  s.dr+=h*(164*(roll-s.roll)-16*s.dr);
  s.pitch+=h*s.dp;s.roll+=h*s.dr

@@ -453,6 +453,7 @@ function seatOffer(p){
  dist(a,p)<88&&crew(a.auto).length<capacity)
 }
 function sit(p,c){
+ p.strideSpeed=0;
  p.auto=c;p.engineTrail=null;p.brokenUntil=0;p.face=c.yaw;p.x=c.x*16;p.y=c.z*16;
  p.ride=p.dance=p.jump=p.slide=p.prop=p.silent=p.camo=p.scope=p.cover=p.charge=p.progress=0;
  p.sneak=p.hidden=p.dashing=false;p.noise=1;p.next=cell(p)
@@ -568,8 +569,8 @@ function installFurniture(city){
  const bucket=(x,z)=>Math.floor(x/12)+64*Math.floor(z/12);
  for(const axis of [0,1])for(let lane=0;lane<4;lane++)for(let block=0;block<3;block++)for(const side of [-1,1]){
  const span=axis?87:123,start=9+span*block,centre=9+(axis?123:87)*lane;
- for(const [id,u] of [['bollard',16],['rail',22],['bin',14+(span-24)/4],['chevron',span-17]]){
- const a=start+u,b=centre+side*(id==='bin'?4.93:4.42);
+ for(const [id,u] of [['bollard',16],['rail',22],['bin',14+(span-24)/4],['chevron',span-17],['cone',34],['kiosk',span-27],['wicket',span-35]]){
+ const a=start+u,b=centre+side*(id==='bin'?4.93:id==='cone'?3.69:id==='kiosk'?4.61:id==='wicket'?6.62:4.42);
  const x=axis?b:a,z=axis?a:b;
  if(city.garages.some(g=>Math.hypot(x-g.x,z-g.z)<11))continue;
  const item={key:list.length,id,x,z,axis,yaw:axis?Math.PI/2:0};
@@ -581,6 +582,18 @@ function installFurniture(city){
  }
  }
  }
+ // Road distances are in metres. Shared by the wheel solver and tyre contact.
+ city.surface=(x,z)=>{
+ const dx=Math.abs(x-9-123*Math.round((x-9)/123)),dz=Math.abs(z-9-87*Math.round((z-9)/87));
+ const axis=dx<dz,side=Math.min(dx,dz),span=axis?87:123;
+ const along=(axis?z:x)-9;
+ const u=along-span*Math.floor(along/span);
+ if(side>4.18)return side<9?.095*Math.min(1,(side-4.18)*5):0;
+ if(side>3.15)return 0;
+ const hump=Math.abs(u-39);
+ if(hump<.72)return .078*Math.min(1,(.72-hump)*2.3);
+ return -.054*Math.max(0,1-((u-51)/.79)**2-((side-1.88)/.46)**2)
+ };
  city.around=(x,z)=>cells.get(bucket(x,z))
 }
 function strikeFurniture(c){
@@ -589,22 +602,24 @@ function strikeFurniture(c){
  const f=Math.sin(c.yaw),d=Math.cos(c.yaw);
  for(const item of nearby){
  if(round.broken[item.key])continue;
- const rail=item.id==='rail',radius=item.id==='bin'?.31:.13;
+ const rail=item.id==='rail',radius=item.id==='bin'?.31:item.id==='kiosk'?.26:.13;
  const dx=item.x-c.x,dz=item.z-c.z;
- const u=rail?Math.max(-1.36,Math.min(1.36,item.axis?dz:dx)):0;
+ const reach=rail?1.36:item.id==='kiosk'?.61:0;
+ const u=Math.max(-reach,Math.min(reach,item.axis?dz:dx));
  const a=dx-(item.axis?0:u),b=dz-(item.axis?u:0);
  if(Math.abs(a*d-b*f)>.98+radius||Math.abs(a*f+b*d)>2.31+radius)continue;
  const force=Math.min(1,Math.abs(c.v)/16);
  round.broken[item.key]=[+round.transit.toFixed(3),+Math.atan2(f*c.v,d*c.v).toFixed(3),+force.toFixed(2)];
- c.v*=rail?.83:.93;c.bump=round.transit
+ c.v*=rail?.83:item.id==="kiosk"?.72:item.id==="cone"?.985:.93;c.bump=round.transit
  }
 }
 function balance(p,x,y,dt){
  if(p.auto||p.deck||p.caught||p.trip||p.lift||p.inside>=0||p.jump||p.slide||p.safe||p.prop||p.ride||p.balanceUntil>round.transit)return;
  const vx=(p.x-x)/dt/16,vz=(p.y-y)/dt/16;
  function trip(dx,dz,strength){
+ p.strideSpeed=0;
  const len=Math.hypot(dx,dz)||1;
- p.fall=.78;p.balanceUntil=round.transit+2.8;
+ p.fallYaw=Math.atan2(dx,dz);p.fall=.78;p.balanceUntil=round.transit+2.8;
  p.pushX=dx/len*strength;p.pushZ=dz/len*strength;
  p.dashing=false;p.dance=0;p.noise=1.2
  }
@@ -626,11 +641,15 @@ function balance(p,x,y,dt){
  return trip(dx,dz,3)
  }
  }
- if(!p.dashing||Math.hypot(vx,vz)<9)return;
+ if(!p.dashing||Math.hypot(vx,vz)<7)return;
  for(const o of atlas.around(p.x/16,p.y/16)||[]){
  if(round.broken[o.key])continue;
  const a=p.x/16-o.x,b=p.y/16-o.z;
- const extent=o.id==='rail'?1.39:0;
+ if(o.id==='wicket'||o.id==='cone')continue;
+ const extent=o.id==='rail'?1.39:o.id==='kiosk'?.62:0;
+ if(o.id==='rail'&&Math.abs(o.axis?b:a)<1.51&&Math.abs(o.axis?a:b)<1.26&&(o.axis?a*vx:b*vz)<0&&Math.abs(o.axis?vx:vz)>6&&p.energy>.06){
+ p.jump=.39;p.vault=true;p.energy-=.055;p.noise=.6;return
+ }
  if(Math.abs(o.axis?b:a)<extent+.43&&Math.abs(o.axis?a:b)<.45&&a*vx+b*vz<0)return trip(-vx,-vz,3.4)
  }
 }
@@ -644,16 +663,19 @@ function driveCar(p,a,dt){
  const stunned=c.stun>round.transit;
  const goal=stunned?c.v:a.sprint?0:gas*(gas<0?6:c.hp<35?11.5:17);
  // Traction is part of the match, independent of local visual settings.
- const grip=round.event==='Ливень'||rules.weather===1?.76:rules.weather===3?.56:1;
+ const van=c.model===6,sport=c.model===5,wagon=c.model===2||c.model===4;
+ const wet=round.event==='Ливень'||rules.weather===1;
+ const hydro=wet?Math.min(1,Math.max(0,(Math.abs(c.v)-11)/6))**2:0;
+ const grip=(1-.21*hydro)*(round.event==='Ливень'||rules.weather===1?.76:rules.weather===3?.56:1);
  const braking=a.sprint||gas*c.v<0;
- const rate=braking?(a.sprint?24:18)*grip:gas?8*Math.sqrt(grip):6;
+ const rate=braking?(a.sprint?24:18)*grip:gas?(van?6.85:sport?8.65:wagon?7.68:8)*Math.sqrt(grip):6;
  const speed=Math.abs(c.v);
  const command=stunned?0:steer;
  c.rack=(c.rack||0)+(command-(c.rack||0))*(1-Math.exp(-dt*(steer?13:21)));
  if(!steer&&Math.abs(c.rack)<.01)c.rack=0;
  // Limit lateral acceleration. Hard braking leaves less grip for turning.
  const demand=-c.rack*Math.sign(c.v)*Math.min(2.35,speed*.43);
- const limit=20*grip*(braking?.77:1)/Math.max(1,speed);
+ const limit=(van?17.6:sport?20.6:wagon?19.5:20)*grip*(braking?.77:1)/Math.max(1,speed);
  const yawRate=clamp(demand/limit)*limit;
  const slip=clamp((demand-yawRate)*.17);
  c.slip=((c.slip||0)+(slip-(c.slip||0))*(1-Math.exp(-dt*9*grip)))*Math.min(1,speed/3);
@@ -685,6 +707,8 @@ function driveCar(p,a,dt){
  const other=round.cars[base.id]??base;
  return other!==true&&carContact(c,other,x,z,yaw)
  }))break;
+ const road=atlas.surface(x,z);
+ if(road>.03&&Math.abs(c.v)>8)c.v*=Math.exp(-dt/n*(van?.26:sport?.64:.48));
  c.x=x;c.z=z;c.yaw=yaw;strikeFurniture(c)
  }
  p.x=c.x*16;p.y=c.z*16;p.face=c.yaw;p.next=cell(p);p.noise=2;p.hidden=false;syncRiders(c)
@@ -722,6 +746,7 @@ function platform(p){
  }
 }
 function board(p,o){
+ p.strideSpeed=0;
  if(!o.ready||p.inside>=0)return;
  p.charge=p.progress=p.jump=p.slide=0;p.trip={origin:o.origin,y:o.y,leg:o.leg,to:o.to};p.dashing=p.ride=p.prop=false;
  passenger(p)
@@ -813,7 +838,7 @@ function stunt(p,key){
  if(p.inside>=0&&!p.roof)return;
  if(!p.jump)p.double=false;else p.double=true;
  if(p.energy<.09)return;
- p.energy-=.09;p.jump=.55;
+ p.energy-=.09;p.jump=.55;p.vault=false;
  const o=context(p);if(o?.type==='vault')use(p,o);
  if(p.roof){const a=objects[p.inside],b=objects.filter(o=>o.type==='roof'&&o!==a&&dist(o,a)<490).sort((u,v)=>dist(p,u)-dist(p,v))[0];if(b){p.inside=b.id;p.x=b.hx;p.y=b.hy;p.locked=10}}
  }else if(key==='slide'&&!p.slide&&p.energy>.27){p.slide=.53;p.energy-=.27}
@@ -973,7 +998,7 @@ function populate(side){
  warp(player,point(rules.startAt===9?stop.exit:stop.entrance))
  }
  yaw=atlas&&!red?-.38:player.y<jpos.y&&red?Math.PI:0;
- $('hint').textContent=({10:'Гаражи отмечены ключом. В гараже остановись и нажми 4 для ремонта. F у стоящей машины — за руль или в салон к товарищу. WASD — ехать, Shift — тормоз, 1 — сигнал. Для выхода остановись и нажми F. Иди к знаку М и нажми F. На жёлтой полосе нажми F при открытых дверях. Выбери район кнопкой или клавишами 1–9. Клавиша M или нажатие на мини-карту откроет схему.',4:'Входи в классы через открытые двери. ',7:'Подойди к эскалатору и нажми F или шагни вперёд. ',9:'Подойди к жёлтой метке на платформе и нажми F, когда поезд остановится. Выбери выход кнопкой или клавишами 1–3. '}[rules.place]||'')+modes[kind][1];
+ $('hint').textContent=({10:'На бегу можно перепрыгнуть ограду. Разбойник может разбить витрину броском камня. Гаражи отмечены ключом. В гараже остановись и нажми 4 для ремонта. F у стоящей машины — за руль или в салон к товарищу. WASD — ехать, Shift — тормоз, 1 — сигнал. Для выхода остановись и нажми F. Иди к знаку М и нажми F. На жёлтой полосе нажми F при открытых дверях. Выбери район кнопкой или клавишами 1–9. Клавиша M или нажатие на мини-карту откроет схему.',4:'Входи в классы через открытые двери. ',7:'Подойди к эскалатору и нажми F или шагни вперёд. ',9:'Подойди к жёлтой метке на платформе и нажми F, когда поезд остановится. Выбери выход кнопкой или клавишами 1–3. '}[rules.place]||'')+modes[kind][1];
  $('results').replaceChildren();$('again').disabled=false;$('endExit').hidden=true;
 }
 function regroup(){cops=all.filter(a=>!a.r);gang=all.filter(a=>a.r)}
@@ -1027,6 +1052,7 @@ function context(p){
 }
 const verbs={joinCar:'В салон',car:'За руль',park:'Выйти',metro:'В метро',stairs:'Эскалатор',train:'Сесть в поезд',out:'Выйти',door:'Войти',roof:'Наверх',power:'Щиток',bin:'В бак',closet:'В шкаф',vault:'Перелезть',tunnel:'В тоннель'};
 function warp(p,o){
+ p.strideSpeed=0;
  if(p.auto)leaveCar(p);
  p.search=null;
  p.x=o.x;p.y=o.y;p.deck=o.deck||0;p.next=p.trail=cell(p);p.aim=p.next;p.cover=0;p.hidden=false;p.interact=.85
@@ -1043,7 +1069,7 @@ function use(p,o){
  if(o.type==='stairs')return takeStairs(p,cell(p));
  if(o.type==='train')return board(p,o);
  if(o.type==='out')return exitPlace(p);
- if(o.type==='vault'){warp(p,o);p.jump=.45;p.noise=1;return}
+ if(o.type==='vault'){warp(p,o);p.jump=.39;p.vault=true;p.noise=1;return}
  if(o.type==='power'){
  if(round.power>0)return;
  round.black=round.black?0:24;round.power=6;tell(round.black?'Свет отключён на 24 секунды':'Освещение восстановлено');effect('pulse',o,2,68);return
@@ -1059,6 +1085,36 @@ function use(p,o){
  if(o.hx){p.x=o.hx;p.y=o.hy}
 }
 const skills=[['Фонарик','Следы','Свисток','Бинокль'],['Дым','Ложный след','Камешек','Камуфляж']];
+// The first solid tile stops the stone. Only the two glazed frontages break.
+function hitWindow(p){
+ if(!atlas||p.deck||p.inside>=0||p.auto)return false;
+ const sn=Math.sin(p.face),cs=Math.cos(p.face);
+ for(let d=3;d<=215;d+=3){
+ const x=p.x+d*sn,y=p.y+d*cs,n=cell({x,y,deck:0});
+ if(map[n]!=='H'){
+ if(!walk(n))break;
+ continue
+ }
+ const sector=atlas.sectors[atlas.index(x/S,y/S)];
+ if(![0,1,3].includes(sector.place)||Math.abs(cs)<.06)break;
+ let first=n;
+ for(let k=0;k<2&&map[first-1]==='H';k++)first--;
+ if(map[first-W]==='H')first-=W;
+ const side=cs<0?1:-1;
+ const z=(Math.floor(first/W)+(side>0?2:0))*S;
+ const t=(z-p.y)/cs;
+ const hit=p.x+t*sn,local=(hit-(first%W+1.5)*S)/16;
+ if(t<=0||t>215||Math.abs(Math.abs(local)-2.55)>1.54)break;
+ const key='pane/'+first+'/'+side+'/'+Math.sign(local);
+ if(!round.broken[key]){
+ round.broken[key]=[round.transit,hit/16,z/16,side];
+ effect('stone',{x:hit,y:z,deck:0},4,90,'Звон стекла');
+ return true
+ }
+ break
+ }
+ return false
+}
 function action(p,key){
  if(!p||p.fall>0||p.lift||p.caught||round.wait>0&&!p.r)return;
  if(p.auto){
@@ -1094,7 +1150,7 @@ function action(p,key){
  let cur=n;for(let j=0;j<4;j++){const to=graph[cur].slice().sort((a,b)=>paths[n][b]-paths[n][a])[0];marks.push({n:cur,t:time,angle:Math.atan2(Y(to)-Y(cur),X(to)-X(cur))});cur=to}
  effect('decoy',point(cur),5,25)
  }}
- if(idx===2){const n=nearestFree(p.x+Math.sin(p.face)*215,p.y+Math.cos(p.face)*215,[],p.deck);effect('stone',point(n),4,75,'Шорох')}
+ if(idx===2&&!hitWindow(p)){const n=nearestFree(p.x+Math.sin(p.face)*215,p.y+Math.cos(p.face)*215,[],p.deck);effect('stone',point(n),4,75,'Шорох')}
  if(idx===3){p.camo=7;p.noise=0}
  }
 }
@@ -1126,7 +1182,12 @@ function driveHuman(p,a,dt){
  p.dashing=!!(a.sprint&&p.energy>.025&&(a.x||a.y));p.energy=Math.max(0,Math.min(1,p.energy+dt*(p.dashing?-.31:.115)));
  if(p.slide&&!a.x&&!a.y)a={...a,x:Math.sin(p.face),y:Math.cos(p.face)};
  const pace=p.slide?2.3:p.ride?1.48:p.speed?1.35:rules.kind==='solo9'&&!p.r?1.32:1;
- move(p,a.x,a.y,dt*pace*(p.dashing?(p.carry>=0?175:212):p.sneak?68:133));p.next=cell(p)
+ const len=Math.hypot(a.x,a.y);
+ const ramp=len?Math.max(.25,p.strideSpeed||0):0;
+ p.strideSpeed=len?Math.min(1,ramp+dt*9):Math.max(0,(p.strideSpeed||0)-dt*14);
+ if(len){p.travelX=a.x/len;p.travelY=a.y/len}
+ if(!len&&(p.slide||p.sneak||p.ride))p.strideSpeed=0;
+ move(p,len?a.x:p.travelX||0,len?a.y:p.travelY||0,dt*p.strideSpeed*pace*(p.dashing?(p.carry>=0?175:212):p.sneak?68:133));p.next=cell(p)
 }
 
 function targetCell(p){if(p.trip||p.lift)return p.next;return p.inside>=0?objects[p.inside].n:cell(p)}
@@ -1413,6 +1474,7 @@ function tick(dt){
  }
  for(const p of all){
  for(const k of ['scan','safe','scope','flash','camo','noise','interact','jump','emote','memory','locked'])p[k]=Math.max(0,(p[k]||0)-dt);
+ if(!p.jump&&p.vault)delete p.vault;
  p.cd=p.cd.map(t=>Math.max(0,t-dt));
  if(p.caught||(!p.r&&round.wait>0)||p.auto?.hp===0)continue;
  if(p.trip){passenger(p);continue}
@@ -1505,7 +1567,7 @@ function networkFrame(t){
  const actors=all.map(p=>{
  const full=p.r===viewer.r||p.caught||(!mall||p.deck===viewer.deck)&&(round.wait<=0&&p.prop&&dist(p,viewer)<300||round.wait<=0&&(viewer.r?(dist(p,viewer)<(dark()?245:395)||p.flash>0):cops.some(a=>canSee(p,a))));
  if(!full)return {id:p.id,r:p.r,x:-999,y:-999,name:p.name,score:p.score,safe:0,caught:false};
- const {next,aim,old,trail,last,memory,spy,motor,search,engineTrail,footUntil,...rest}=p;if(p.id===id)rest.spy=spy;
+ const {next,aim,old,trail,last,memory,spy,motor,search,engineTrail,footUntil,strideSpeed,travelX,travelY,...rest}=p;if(p.id===id)rest.spy=spy;
  if(p.privateCall&&viewer.r!==p.r){rest.emote=0;rest.emotion=''}
  return rest
  });

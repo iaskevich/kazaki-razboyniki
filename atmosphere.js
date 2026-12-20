@@ -39,7 +39,7 @@ export function breeze(shader,grass=false){
 }
 
 export function weatherRig(scene,sky){
- let exposure=1;
+ let exposure=1,previousInside,adaptation=0;
  const blue=new T.Color(0x91a8bd),cold=new T.Color(0xc7d4db),daySky=new T.Color(0xabc9e0);
  const rose=new T.Color(0xdf927b),nightSky=new T.Color(0x1a283f);
  const amber=new T.Color(0xffad68),noon=new T.Color(0xfff5de);
@@ -72,7 +72,12 @@ export function weatherRig(scene,sky){
  hemi.intensity=match.black?.36:1.49-.81*dim;
  rim.intensity=.64-.4*dim;
  }
- exposure=T.MathUtils.damp(exposure,inside?1.19:rain?.98:1.03,2.4,dt);
+ if(previousInside!==undefined&&previousInside!==inside){
+ adaptation=(inside?-.19:.24)*(1-.75*dim)*(rain?.63:1)
+ }
+ previousInside=inside;
+ adaptation*=Math.exp(-dt*2.9);
+ exposure=T.MathUtils.damp(exposure,(inside?1.19:rain?.98:1.03)+adaptation,4.2,dt);
  return exposure
  }
 }

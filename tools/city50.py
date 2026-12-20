@@ -106,7 +106,7 @@ for style in ['court','old','glass']:
     panel(j*1.52,1.46,4.46*s,2.32,2,18,s,True)
     box(j*.849,1.26,3*s,.115,2.55,.16,0)
    panel(0,1.26,2.954*s,1.63,2.47,19,s)
-   box(0,1.22,3*s,.07,2.43,.085,0)
+   box(0,2.485,3.095*s,1.82,.11,.3,0)
    box(0,2.78,3.04*s,8.49,.55,.24,24+v)
    panel(0,2.78,3.17*s,5.92,.49,20+v,s)
    if not modern:
@@ -145,7 +145,19 @@ for style in ['court','old','glass']:
   for k in [-1,1]:
    box(k*2.55,2.48,3.39*s,3.19,.078,.95,24 if style=='old' else 0)
    for i in range(-4,5):box(k*2.55+i*.35,2.385,3.855*s,.348,.16,.051,1 if i%2 else 25 if style=='old' else 24)
-  for k in [-1,1]:box(k*.112,1.27,s*3.04,.032,.56,.042,5)
+  # Planters, fan grille, recessed brass entry, rain canopy and tie rods.
+  if style!='glass':
+   box(x,4.16,3.817*s,1.32,.222,.21,6)
+   for j in range(9):
+    tube(x-.54+j*.135,4.262,3.84*s,.086,.09+.08*sin(4*j),30+j%2,.044,5)
+   for j in [-1,1]:box(x+.88*j,4.49,3.36*s,.05,.05,.84,0)
+  for k in [-1,1]:
+   box(k*.94,1.22,s*3.064,.071,2.45,.16,5)
+   box(k*.82,2.51,s*3.37,.038,.076,.84,2)
+  box(0,2.546,s*3.445,2.03,.043,.923,9)
+  box(0,2.55,s*3.916,2.055,.076,.042,5)
+  box(0,.045,s*3.243,2.02,.083,.66,2)
+  box(0,.093,s*3.352,1.48,.012,.363,0)
  for y in [1.56,4.56]:
   box(-4.76,y,.47,.86,.089,2.3,0)
   box(-5.16,y+.71,.47,.042,.042,2.3,0)
@@ -220,6 +232,51 @@ for j in range(10):
  x=sin(j*64)*1.1;z=cos(j*11)*.24
  box(x,.025,z,.112+.068*sin(j),.017,.12,1 if j%3 else 3)
 module('paper')
+# Movable shop hardware. Panels share the baked palette.
+for a in [-1,1]:
+ box(.39*a,1.23,0,.034,2.41,.058,0)
+ box(0,1.23+1.134*a,0,.79,.095,.057,2)
+box(0,1.17,0,.78,.047,.05,1)
+box(.29,1.2,.052,.033,.54,.045,5)
+module('slider')
+box(0,.042,0,.4,.08,.4,0)
+tube(0,.08,0,.183,.594,34,.042)
+tube(0,.31,0,.134,.136,1,.103)
+module('cone')
+for k in range(-5,6):
+ box(k*.555,.035,0,.55,.07,.45,0 if k%2 else 29)
+ for a in [-1,1]:box(k*.555,.02,a*.39,.55,.041,.34,0 if k%2 else 29)
+module('hump')
+for k in [-1,1]:
+ box(.61*k,.96,0,.066,1.92,.36,0)
+ box(0,.95+k*.869,0,1.25,.123,.373,2)
+ for i in range(3):
+  box(0,.36+i*.46,k*.154,1.16,.033,.07,5)
+  for j in range(-2,3):tube(.209*j,.383+i*.46,k*.079,.066,.16+.033*cos(j+i),[3,4,6,10,1][j+2],.051,4)
+box(0,1,0,1.16,1.61,.02,7)
+module('kiosk')
+for j in range(12):
+ a=j*pi/6;b=a+pi/6
+ def rib(t,r,h):return (r*sin(t),h,r*cos(t))
+ for r,h,q,y in [(.001,.29,.45,.21),(.45,.21,.72,0)]:
+  pts=[rib(a,r,h),rib(a,q,y),rib(b,q,y),rib(b,r,h)]
+  quad(pts,4 if j%3 else 9)
+  quad(pts[::-1],0)
+tube(0,-.83,0,.014,1.18,2)
+module('umbrella')
+box(0,-.225,0,.306,.333,.17,3)
+for j in [-1,1]:box(.09*j,-.057,0,.016,.133,.016,7)
+box(0,.008,0,.181,.017,.016,7)
+module('bag')
+tube(0,-.092,0,.043,.166,1,.057)
+tube(0,.074,0,.06,.018,7)
+tube(0,-.052,0,.05,.083,3,.055)
+module('coffee')
+box(.59,.55,0,1.18,.064,.06,0)
+box(.59,.12,0,1.18,.054,.06,0)
+for j in range(10):box(.05+j*.12,.42,0,.03,.8,.03,2)
+box(.59,.86,0,1.18,.046,.061,5)
+module('wicket')
 out.write_text('// Generated in Blender by tools/city50.py\nexport const palette='+json.dumps(palette)+';\nexport default '+json.dumps(kit,separators=(',',':'))+';\n')
 if '--' in sys.argv:
  bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[-1]).resolve()),compress=True)

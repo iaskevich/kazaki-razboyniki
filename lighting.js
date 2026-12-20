@@ -110,6 +110,17 @@ export function finishFrame(renderer){
  halo+=max(c-.62,vec3(0.))+max(d-.62,vec3(0.));
  dir=mat2(.362,.932,-.932,.362)*dir;
  }
+ // Extra contact occlusion with a short world-space radius.
+ if(z<16.){
+ vec2 r=px*clamp(.042/(px.y*z),1.2,7.);
+ float crossShade=0.;
+ for(int i=0;i<2;i++){
+ vec2 offset=i==0?vec2(r.x,0.):vec2(0.,r.y);
+ vec2 dz=z-vec2(distAt(at+offset),distAt(at-offset));
+ crossShade+=max(0.,dot(clamp(dz*14.,-1.,1.)*(1.-smoothstep(vec2(.06),vec2(.32),abs(dz))),vec2(1.)));
+ }
+ base*=1.-.051*crossShade*(1.-smoothstep(9.,16.,z));
+ }
  base*=1.-min(.47,shade*.14)*(1.-smoothstep(26.,52.,z));
  base+=halo*mix(.029,.081,night);
  // Integrate an exponential ground layer along the visible ray up to scene depth.
@@ -138,7 +149,10 @@ export function finishFrame(renderer){
  base=mix(vec3(lum),base,mix(1.025,.947,night));
  base=max(vec3(0.),base*1.055-vec3(.019,.013,.005)*(1.-night*.68));
  base+=vec3(.002,.003,.004)*exp(-lum*6.);
- base*=exposure;
+ // Keep the sky neutral while gently warming sunlit masonry.
+ vec3 curve=base*base*(3.-2.*clamp(base,0.,1.));
+ base=mix(base,curve,.097*(1.-night*.57));
+ base*=exposure*mix(vec3(.971,1.,1.034),vec3(1.032,1.008,.984),smoothstep(.08,.69,lum));
  float rim=dot(at-.5,at-.5);
  if(speed>.04&&rim>.09){
  vec2 delta=(at-.5)*speed*(rim-.09)*.055;
