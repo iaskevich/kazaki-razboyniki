@@ -153,8 +153,23 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const facades=[];
  if(atlas)for(const s of atlas.sectors)if([0,1,3].includes(s.place)){
  for(let i=0;i<s.w*s.h;i++)if(s.data[i]==='H'&&s.data[i-1]!=='H'&&s.data[i-s.w]!=='H'){
- facades.push({x:(s.x+i%s.w)*3+4.5,z:(s.y+Math.floor(i/s.w))*3+3})
+ facades.push({sector:s,n:i,x:(s.x+i%s.w)*3+4.5,z:(s.y+Math.floor(i/s.w))*3+3})
  }
+ }
+ // One batch fills the gap between full buildings and the skyline.
+ const skyline80=atlas?new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial(),facades.length):null;
+ const matrix80=new T.Matrix4(),tint80=new T.Color();
+ if(skyline80){
+ const sheet=document.createElement('canvas');sheet.width=sheet.height=128;
+ const ctx=sheet.getContext('2d');ctx.fillStyle='#ded8ce';ctx.fillRect(0,0,128,128);
+ for(let j=0;j<3;j++)for(let i=0;i<5;i++){
+ const x=6+25*i,y=6+42*j;
+ ctx.fillStyle='#515e6c';ctx.fillRect(x,y,15,25);
+ ctx.fillStyle='#95a4ae';ctx.fillRect(x+1,y+2,6,21);ctx.fillRect(x+8,y+2,6,21);
+ ctx.fillStyle='#ab9e91';ctx.fillRect(x-2,y+25,19,3)
+ }
+ const texture=new T.CanvasTexture(sheet);texture.colorSpace=T.SRGBColorSpace;
+ skyline80.material.map=texture;skyline80.count=0;skyline80.frustumCulled=false;scene.add(skyline80)
  }
  const masks=[];
  const streetVisible=(x,y,z,r)=>{
@@ -171,6 +186,18 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const drawTraffic=atlas&&streets({onScreen:streetVisible,doors,scene,ground,mirror,atlas,settings,box,ball,shape,flush,cylinder,renderer,cam});
  const drawPlace=atlas?drawAtlas:themed?makePlace({scene,cam,layout,W,H,settings,box,ball,shape,flush,cylinder,cone,orb,lit,ground,sun,renderer,rim}):null;
  let current=null;
+ let pending80=0,closed80=false;
+ function loadSector(s){
+ const x=s.x*3,z=s.y*3;
+ const group=new T.Group();group.position.set(x,0,z);scene.add(group);
+ group.fog=scene.fog;group.hemi=scene.children[0];
+ const plane=new T.Mesh(new T.PlaneGeometry(s.w*3,s.h*3),new T.MeshLambertMaterial({map:new T.Texture()}));
+ plane.rotation.x=-Math.PI/2;plane.receiveShadow=true;plane.position.set(s.w*1.5,.01,s.h*1.5);group.add(plane);
+ const local={position:new T.Vector3(),inView:(u,v,r)=>onScreen(x+u,r*.5,z+v,r),light:false};
+ const update=makePlace({scene:group,cam:local,layout:s.data,W:s.w,H:s.h,settings:{...settings,place:s.place,sector:s},box,ball,shape,flush,cylinder,cone,orb,lit,ground:plane,sun,renderer,rim});
+ cache.set(s,{group,update,local})
+ group.visible=false
+ }
  function drawAtlas(pos,match,clock,room,railway,player,all,effects,visible){
  cam.updateMatrixWorld();
  bounds.setFromProjectionMatrix(projector.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
@@ -187,25 +214,44 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const x=s.x*3,z=s.y*3;
  const dx=Math.max(0,x-pos.x,pos.x-x-s.w*3),dz=Math.max(0,z-pos.z,pos.z-z-s.h*3);
  const reach=cam.userData.low75?28:cam.userData.light?44:53;
- if(dx*dx+dz*dz>reach*reach)continue;
- if(cam.userData.light&&s!==current&&!onScreen(x+s.w*1.5,5,z+s.h*1.5,Math.hypot(s.w*1.5,s.h*1.5,19)))continue;
- if(!cache.has(s)){
- const group=new T.Group();group.position.set(x,0,z);scene.add(group);
- group.fog=scene.fog;group.hemi=scene.children[0];
- const plane=new T.Mesh(new T.PlaneGeometry(s.w*3,s.h*3),new T.MeshLambertMaterial({map:new T.Texture()}));
- plane.rotation.x=-Math.PI/2;plane.receiveShadow=true;plane.position.set(s.w*1.5,.01,s.h*1.5);group.add(plane);
- const local={position:new T.Vector3(),inView:(u,v,r)=>onScreen(x+u,r*.5,z+v,r),light:false};
- const update=makePlace({scene:group,cam:local,layout:s.data,W:s.w,H:s.h,settings:{...settings,place:s.place,sector:s},box,ball,shape,flush,cylinder,cone,orb,lit,ground:plane,sun,renderer,rim});
- cache.set(s,{group,update,local})
+ if(dx*dx+dz*dz>reach*reach){
+ const c=player.auto;
+ if(c&&!pending80&&!cache.has(s)&&!cam.userData.low75&&window.requestIdleCallback){
+ const px=pos.x+Math.sin(c.yaw)*c.v*1.65,pz=pos.z+Math.cos(c.yaw)*c.v*1.65;
+ if(Math.hypot(Math.max(0,x-px,px-x-s.w*3),Math.max(0,z-pz,pz-z-s.h*3))<reach){
+ pending80=requestIdleCallback(deadline=>{
+ pending80=0;
+ if(!closed80&&!cache.has(s)&&deadline.timeRemaining()>8)loadSector(s)
+ })
  }
+ }
+ continue
+ }
+ if(cam.userData.light&&s!==current&&!onScreen(x+s.w*1.5,5,z+s.h*1.5,Math.hypot(s.w*1.5,s.h*1.5,19)))continue;
+ if(!cache.has(s))loadSector(s);
  const {group,local,update}=cache.get(s);
  group.visible=true;group.main=s===current;
+ local.shoppers80=cam.userData.shoppers80;
  local.low75=cam.userData.low75;local.scatter=cam.userData.scatter;local.lamps=cam.userData.lamps;local.light=cam.userData.light;local.position.copy(cam.position).sub(group.position);
  const top=room?.top,tx=top%W-s.x,ty=Math.floor(top/W)%H-s.y;
  const localRoom=tx>=0&&tx<s.w&&ty>=0&&ty<s.h?{...room,top:ty*s.w+tx+(room.deck||0)*s.w*s.h}:null;
  update(pos.clone().sub(group.position),match,clock,localRoom,railway,player);
  if(group.main)cam.position.y=local.position.y
  }
+ skyline80.count=0;
+ if(!under)for(const {x,z,sector:s,n} of facades){
+ const d=(x-pos.x)**2+(z-pos.z)**2;
+ if(d>10000||!onScreen(x,7,z,17))continue;
+ const span=cam.userData.low75?11:18;
+ if(cache.get(s)?.group.visible&&d<=2600&&Math.abs(Math.floor(pos.x/3)-s.x-n%s.w)<=span&&Math.abs(Math.floor(pos.z/3)-s.y-Math.floor(n/s.w))<=span)continue;
+ const k=Math.imul(n^settings.key,0x45d9f3b),v=Math.floor(((k^(k>>>16))>>>0)%10007/10007*4);
+ const h=s.place===3?11+4*v:6.12;
+ matrix80.makeScale(8.94,h,5.94).setPosition(x,h/2,z);
+ skyline80.setMatrixAt(skyline80.count,matrix80);
+ skyline80.setColorAt(skyline80.count++,tint80.setHex(s.place===3?0x83a4bb:s.place===1?0xc58f78:0xddcdb8))
+ }
+ skyline80.visible=skyline80.count>0;
+ if(skyline80.visible)skyline80.instanceMatrix.needsUpdate=skyline80.instanceColor.needsUpdate=true
  }
  if(!themed)for(let n=0;n<layout.length;n++){
  const x=(n%W+.5)*3,z=(Math.floor(n/W)+.5)*3,t=layout[n];
@@ -469,6 +515,9 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  }
  box(0,2.52,-2.66,1.8,.073,.081,'#ffde93');
  const floor=flush();
+ if(office){
+ const desk=rideMesh('counter800');desk.position.set(0,.11,1.94);floor.add(desk)
+ }
  if(!office){
  const parked=new T.Mesh(vehicleShape(5,'#3b677e'),enamel());
  parked.position.set(-3,.093,.09);floor.add(parked)
@@ -847,6 +896,16 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  q.position.set(p.x/16,0,p.y/16);q.visible=r.cast.visible=false
  }
  if(q.visible)r.reduced=p!==player&&Math.hypot(x-player.x/16,z-player.y/16)>(touch?4:6);
+ r.support80=null;
+ if(q.visible&&atlas&&p===player&&!movingSeat&&!p.auto&&!p.deck&&!p.jump&&!p.ride&&p.inside<0&&p.moving){
+ for(const b of facades){
+ const u=Math.max(-4.48,Math.min(4.48,x-b.x)),v=Math.max(-3,Math.min(3,z-b.z));
+ const dx=b.x+u-x,dz=b.z+v-z,a=q.rotation.y,side=dx*Math.cos(a)-dz*Math.sin(a);
+ if(Math.abs(side)<.22||dx*dx+dz*dz>.57||Math.abs(v)>2.98&&Math.abs(u)<1.28)continue;
+ r.support80={side:Math.sign(side),handleX:b.x+u,handleZ:b.z+v,handleY:1.09,grip:Math.min(.78,(.76-Math.hypot(dx,dz))*3)};
+ break
+ }
+ }
  if(q.visible)animateCitizen(r,p,clock,active&&p!==player&&Math.hypot(x-player.x/16,z-player.y/16)>(touch?7:11),!!movingSeat);
  r.wasSeated=!!p.auto;
  r.justMoved=!!movingSeat;
@@ -927,7 +986,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(detail<.8&&cam.userData.mist&&!photo){
  scene.fog.density*=1+cam.userData.mist*4.5*Math.exp(-Math.max(0,cam.position.y)*.18)
  }
- tracks(active&&!insideVenue&&!player.deck&&(rules.weather===3||+options.seasonView===2),player);
+ const snowy=rules.weather===3||+options.seasonView===2;
+ tracks(active&&!insideVenue&&!player.deck&&(snowy||air.wetFilm.value>.18&&!player.auto&&!player.jump),player,!snowy,round.transit);
  dashboard(cam.userData.cabin?player.auto:null,clock,shower.visible,dt);
  if(photo||cinema)for(const a of arrows)a.visible=false;
  if(photo||cinema)for(const r of runners)r.ring.visible=r.label.visible=r.marker.visible=false;
@@ -968,6 +1028,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  }
  }
  draw.dispose=()=>{
+ closed80=true;if(pending80)cancelIdleCallback(pending80);
  const resources=new Set();
  scene.traverse(part=>{
  if(part.isSpotLight)part.shadow.dispose();

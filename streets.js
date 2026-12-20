@@ -1,4 +1,5 @@
 import {boulevard} from './boulevard.js';
+import {blocks,startImpacts} from './block80.js';
 import {frontage} from './fronts.js';
 import {chassis,suspension} from './chassis.js';
 import {tyreEffects} from './tyre-effects.js';
@@ -149,6 +150,11 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  // Build a private mesh only for damaged cars. The undamaged traffic shares
  // instanced models. Always start from the pristine shape, including on replay.
  const spoiler=new T.MeshStandardMaterial({color:0x172839}),neon=new T.MeshBasicMaterial({color:0x55fff7});
+ const wiperMat=new T.MeshBasicMaterial({color:0x14181c});
+ let sweep80=0;
+ const glazing=enamel();
+ glazing.transparent=true;glazing.depthWrite=false;glazing.opacity=.53;glazing.side=T.FrontSide;
+ glazing.userData= lacquer.userData;
  const damaged=new Map();
  function crush(mesh,panels){
  const geo=mesh.geometry,vert=geo.attributes.position,color=geo.attributes.color;
@@ -194,6 +200,27 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  if(c.panels)crush(m,c.panels);m.castShadow=!m.material.isMeshBasicMaterial;m.receiveShadow=true
  }
  if(open.some(Boolean))splitDoors(group,c.model,open);
+ else if(detail){
+ const solid=[],windows=[],idx=geo.index.array;
+ for(let i=0;i<idx.length;i+=3){
+ const target=geo.attributes.surface.getX(idx[i])===2?windows:solid;
+ target.push(idx[i],idx[i+1],idx[i+2])
+ }
+ if(windows.length){
+ const panes=geo.clone();panes.setIndex(windows);geo.setIndex(solid);
+ group.add(new T.Mesh(panes,glazing))
+ }
+ }
+ if(detail&&!c.panels?.[0]?.broken){
+ const [belt,top,front,nose]=[[.925,1.493,1.22,.68],[.97,1.54,1.25,.661],[.998,1.665,1.21,.59],[1.07,1.81,1.21,.49],[1.09,1.8,1.24,.554],[.826,1.32,1.12,.72],[1.21,2.19,2.11,.21]][c.model];
+ for(const side of [-1,1]){
+ const g=new T.BoxGeometry(.526,.022,.021);g.translate(.267,0,0);
+ const blade=new T.Mesh(g,wiperMat);
+ blade.position.set(side*.312-.245,belt+.047,front+.016);
+ blade.userData.blade=true;blade.rotation.x=-Math.atan2(nose*.806,top-belt-.137);
+ group.add(blade)
+ }
+ }
  if(c.model!==6&&(c.repair||c.hp===0)){
  const front=c.hp!==0||!c.panels?.[1],sign=front?1:-1;
  const length=front?.86:.52;
@@ -211,6 +238,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  entry={key,group};damaged.set(c.id,entry)
  }
  for(const m of entry.group.children){
+ if(m.userData.blade)m.rotation.z=.026+sweep80;
  if(m.userData.hinge)m.rotation.x=-m.userData.hinge*(c.repair?1.05*Math.min(1,c.repair*3,(3-c.repair)*3):.32);
  const side=m.userData.side;if(side)m.rotation.y=-side*1.13*open[side>0?1:0]
  }
@@ -382,6 +410,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  }}
  }}
  // Cars on each axis start in waves. Braking and acceleration share the same ramp.
+ const district=blocks({X,Z,atlas,cam,root,items,save,stamp,streetPart,onScreen});
  const extras=boulevard({atlas,cam,save,stamp,lights,onScreen});
  const cycle=26,pedestrians=[];
  for(let axis=0;axis<=1;axis++){
@@ -433,10 +462,14 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  cam.userData.splash(r,x,z,yaw,r.pace);
  const accessory=!actor.phone&&!actor.sitting&&!actor.alert&&!r.courier&&!r.pet&&actor.fall===0&&cam.position.distanceToSquared(actor.root.position)<(cam.userData.light?81:210);
  actor.held=accessory?(cam.userData.storm?'umbrella':i%4===0?'coffee':i%4===2?'bag':null):null;
+ if(!r.pet&&!actor.fall)district.breath(x,z,yaw,(r.sitting?1.11:1.56)*size);
  actor.phase=r.pace;actor.walking=r.walking;actor.run=r.run;actor.turn=r.turn;
  const distance=cam.position.distanceToSquared(actor.root.position),far=distance>49;
  actor.reduced=distance>(far?196:16);
- animateCitizen(actor,person,time,far);
+ const bucket=Math.floor(time*(cam.userData.low75?12:20));
+ if(!far||!cam.userData.light||actor.pose80!==r||actor.tick80!==bucket){
+ animateCitizen(actor,person,time,far);actor.pose80=r;actor.tick80=bucket
+ }
  if(actor.held){
  actor.bones[5].getWorldPosition(palm);
  const cover=actor.held==='umbrella';
@@ -471,7 +504,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  // Keep each walker on its own pavement or crossing. Remember the retreat
  // target briefly so the walker does not oscillate when the danger passes.
  const walkers=new Map();
- const errands=[];
+ const motorists=new Map(),errands=[],shoppers80=cam.userData.shoppers80=[];
  // Find actual shop entrances with a clear approach on both sides of a trip.
  for(const s of atlas.sectors){
  if(![0,2,3,5].includes(s.place))continue;
@@ -518,13 +551,13 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  const advance=(a,b,v)=>a+Math.max(-v,Math.min(v,b-a));
  const before=r.u,prev=r.b;
  r.u=advance(r.u,target,dt*(r.down>time?.72:panic?5.4:2.65));
- r.b=advance(r.b,panic&&!cross?side:b,dt*3.4);
+ r.b=advance(r.b,panic&&!cross?side:b+(wet&&motion?district.avoid(axis,u,b):0),dt*3.4);
  const du=r.u-before,db=r.b-prev,walk=Math.hypot(du,db);
  if(walk>.0001)r.angle=Math.atan2(axis?db:du,axis?du:db);
  else if(!panic&&(motion||!cross))r.angle=yaw;
  const da=r.angle-(r.facing??r.angle);
  r.facing=(r.facing??r.angle)+Math.atan2(Math.sin(da),Math.cos(da))*(1-Math.exp(-13*dt));
- r.pace+=walk*(panic?2.22:4.2);
+ r.pace+=walk*(panic?2.22:4.2)*(.927+.025*(i%7));
  let a=axis?r.b:r.u,d=axis?r.u:r.b;
  if(!cross)for(const g of atlas.garages){
  if(g.axis!==axis||Math.abs((axis?g.x:g.z)-r.b)>3)continue;
@@ -642,11 +675,17 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  }
  }
  const history=new Map();
- function vehicle(c,time){
+ function vehicle(c,time,crew){
+ const pickup=c.hp===0?Math.min(1,Math.max(0,time-c.hit-20)):0;
+ if(pickup){
+ const travel=3.49*pickup+Math.max(0,time-c.hit-21)**2*3.2;
+ c={...c,x:c.x+travel*Math.sin(c.yaw),z:c.z+travel*Math.cos(c.yaw)}
+ }
  lights.car(c);
  const {x,z,yaw,model,hp=100}=c;
  const age=time-(c.hit??-3),jolt=Math.max(0,1-age*3);
- const detail=c.driver!=null&&hp>0&&Math.hypot(cam.position.x-x,cam.position.z-z)<(cam.userData.light?18:30);
+ district.vehicle(c,age,crew);
+ const detail=(c.driver!=null||crew>0)&&hp>0&&Math.hypot(cam.position.x-x,cam.position.z-z)<(cam.userData.light?18:30);
  const tail=suspension(c,time,history.get(c.id),detail?atlas.surface:null);
  const wreck=hp===0&&(c.panels?.[2]?.depth>=49||c.panels?.[3]?.depth>=49);
  const u=wreck?T.MathUtils.clamp(age/.93,0,1):0;
@@ -655,7 +694,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  const angle=a?T.MathUtils.lerp(a[0],b[0],frame%1):u*(2-u)*Math.PI;
  const roll=angle*(c.panels?.[2]?.depth>=49?1:-1);
  const height=[1.55,1.57,1.63,1.81,1.8,1.32,2.65][model];
- const drop=a?T.MathUtils.lerp(a[1],b[1],frame%1)*Math.max(1,height/1.54)-height*.5*Math.cos(roll):wreck?height*(1-Math.cos(roll))*.5+Math.abs(Math.sin(roll))*1.23:hp===0?-.17:detail?tail.heave:0,pitch=hp===0?.082:.069*jolt*Math.sin(age*31)+(detail?tail.pitch:0);
+ const drop=pickup?1.04*pickup+(wreck?height:-.17):a?T.MathUtils.lerp(a[1],b[1],frame%1)*Math.max(1,height/1.54)-height*.5*Math.cos(roll):wreck?height*(1-Math.cos(roll))*.5+Math.abs(Math.sin(roll))*1.23:hp===0?-.17:detail?tail.heave:0,pitch=hp===0?.082:.069*jolt*Math.sin(age*31)+(detail?tail.pitch:0);
  if(detail){
  runningGear.draw(c,tail);
  tyres.car(c,tail)
@@ -701,6 +740,9 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  if(below)return;
  const wet=settings.weather===1||match.event==='Ливень'||window.visuals?.raining;
  lacquer.userData.wet.value=cam.userData.film||0;
+ sweep80=wet?.68*(1-Math.cos(time*7.9)):0;
+ district.begin(pos,time,settings.weather===3,wet);
+ if(!player.auto&&!player.deck&&player.inside<0)district.breath(player.x/16,player.y/16,player.face||0,1.56);
  tyres.begin(time,wet);
  lights.begin(match,pos,player.auto);lacquer.userData.dark.value=match.dark||match.black>0?1:0;
  for(const pool of crowd){
@@ -717,7 +759,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  const c=p.auto;
  if(c.driver!==p.id)continue;
  if(near(c.x,c.z,pos,65)){
- if(!cam.userData.cabin||player.auto?.id!==c.id)vehicle(c,time);else lights.car(c);
+ if(!cam.userData.cabin||player.auto?.id!==c.id)vehicle(c,time,actors.filter(q=>q.auto?.id===c.id).length);else lights.car(c);
  if(!window.visuals?.photo)stamp(player.auto?.id===c.id?'driver':p.r===player.r?'ally':'other',c.x,2.88+.09*Math.sin(time*4),c.z,time*2);
  if(c.chasing){
  const side=Math.floor(time*5)%2;
@@ -737,8 +779,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  // Separate download and heap. Thin clients keep the existing ballistic effects.
  if(!window.physicsLoading&&!window.createDebris70&&!window.inlinePhysics70&&navigator.deviceMemory!==2&&time>2){
  window.physicsLoading=true;
- const script=document.createElement('script');script.async=true;script.src='physics70.min.js';
- document.head.append(script)
+ startImpacts()
  }
  if(!debris&&window.createDebris70&&effects.some(e=>e.type==='crash'))debris=window.createDebris70(cam.userData.light?8:20);
  debris?.(time,effects,pos,stamp);
@@ -785,7 +826,26 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  stamp('blue65',x+Math.cos(yaw)*k+Math.sin(yaw)*1.84,2.65,z+Math.cos(yaw)*1.84-Math.sin(yaw)*k,yaw);
  lights.car(car);continue
  }
- vehicle(car===reserved?{...car,model:player.gear.model,paint:player.gear.paint,kit:player.gear.kit}:car,time)
+ // Meet the same parked car as it manoeuvres on the shared 68 s schedule.
+ let boarded=false;
+ if(car.bay&&car===base&&near(x,z,pos,18)){
+ const t=mod(time+car.id*3+6,68)-6;
+ boarded=t>=-.42&&t<=8.42;
+ const step=t<0?-t:t-8;
+ if((t<0||t>8)&&step<3.8){
+ const f=T.MathUtils.clamp((step-.39)/.86,0,1);
+ const side=.41+f*.99+Math.max(0,step-1.25)*1.31;
+ const door=Math.max(0,Math.min(1,(1.84-step)*2,step*2.6));
+ if(door>0&&!doors.has(car.id))doors.set(car.id,[door,0]);
+ if(!boarded){
+ if(!motorists.has(car.id))motorists.set(car.id,{turn:0,run:0});
+ const person=motorists.get(car.id);
+ person.pace=step*5;person.walking=f;person.sitting=f<.58;
+ pedestrian(x-side*Math.cos(yaw)+.18*Math.sin(yaw),z+side*Math.sin(yaw)+.18*Math.cos(yaw),yaw+(t<0?1:-1)*pi/2,car.id%combinations,1,person,time)
+ }
+ }
+ }
+ vehicle(car===reserved?{...car,model:player.gear.model,paint:player.gear.paint,kit:player.gear.kit}:car,time,boarded?1:0)
  }
  for(const original of items)if(near(original.x,original.z,pos,cam.userData.low75?34:57)){
  const moved=match.pushes?.[original.key];
@@ -886,6 +946,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  if(near(x,z,pos,radius))
  react(p,x,z,p.angle,p.model,p.size,(time*p.speed+(p.phase||0))*4,p.moving?1:0,p.axis,p.origin,p.origin+p.length,p.refuge,false,time,hazards)
  }
+ shoppers80.length=0;
  for(const resident of errands){
  const {x,z,dir,seed}=resident;
  if(!near(x,z,pos,cam.userData.light?17:28))continue;
@@ -893,12 +954,13 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  const t=mod(time-seed%25-(courier?6:32),DAY);
  if(t>12)continue;
  const out=t<6,walk=Math.min(t,12-t,4);
- if(walk<.49)continue;
+ if(walk<1.73)shoppers80.push({x,z:z+dir*(1.96+1.55*walk)});
+ if(walk<.61)continue;
  resident.pace=(out?walk:8-walk)*5.1;resident.walking=walk<4?1:0;
  resident.courier=out&&courier;resident.phone=!resident.walking&&!courier;
  pedestrian(x,z+dir*(1.96+1.55*walk),out===(dir>0)?0:pi,courier?3+12*(seed%8):seed%combinations,1,resident,time)
  }
- tyres.end();lights.end();
+ district.end();tyres.end();lights.end();
  for(const [id,d] of damaged)if(!d.group.visible)discard(id,d);
  for(const group of templates.values())for(const mesh of group){
  mesh.visible=mesh.count>0;

@@ -820,7 +820,9 @@ function outdoor(v){
  stamp('fracture',u+2.55*k,1.48,v+side*2.983)
  }
  const z=v+side*3.124;
- const open=1-T.MathUtils.smoothstep(Math.hypot(pos.x-u,pos.z-z),.85,2.84);
+ let distance80=Math.hypot(pos.x-u,pos.z-z);
+ if(cam.shoppers80)for(const a of cam.shoppers80)distance80=Math.min(distance80,Math.hypot(a.x-scene.position.x-u,a.z-scene.position.z-z));
+ const open=1-T.MathUtils.smoothstep(distance80,.85,2.84);
  for(const k of sides)stamp('slider',u+k*(.397+open*.77),height,z,k===1?Math.PI:0)
  }
  const glow=cam.lamps??(night&&!round.black?1:0);

@@ -23,11 +23,17 @@ export function bakeImpact(R,car){
  const chest=body(0,1.2,.169,.298,.12,38),parts=[];
  for(const s of [-1,1])for(const arm of [true,false]){
  const l=arm?.256:.426,x=s*(arm?.265:.113),y=arm?1.413:.893;
- const limb=body(x,y-l,arm?.055:.079,l,.08,arm?4:13);
- const joint=R.JointData.spherical({x,y:y-1.2,z:0},{x:0,y:l,z:0});
- w.createImpulseJoint(joint,chest,limb,true);
- parts.push(limb)
+ const radius=arm?.054:.078;
+ const limb=body(x,y-l*.5,radius,l*.5,.077,arm?2.5:8);
+ const tip=body(x,y-1.5*l,radius*.84,l*.5,.069,arm?1.6:5);
+ w.createImpulseJoint(R.JointData.spherical({x,y:y-1.2,z:0},{x:0,y:l*.5,z:0}),chest,limb,true).setContactsEnabled(false);
+ const hinge=w.createImpulseJoint(R.JointData.revolute({x:0,y:-l*.5,z:0},{x:0,y:l*.5,z:0},{x:1,y:0,z:0}),limb,tip,true);
+ hinge.setContactsEnabled(false);hinge.setLimits(arm?-2.2:-.05,arm?.05:2.3);
+ parts.push(limb,tip)
  }
+ const head=body(0,1.657,.092,.132,.102,5);
+ w.createImpulseJoint(R.JointData.spherical({x:0,y:.30,z:0},{x:0,y:-.157,z:0}),chest,head,true).setContactsEnabled(false);
+ parts.push(head);
  chest.setLinvel({x:3.1,y:1.3,z:-1.5},true);
  chest.setAngvel({x:2.7,y:0,z:-3.2},true);
  for(let i=0;i<=36;i++){

@@ -88,7 +88,12 @@ export function snowTrail(scene){
  const mesh=new T.InstancedMesh(new T.CircleGeometry(1,9),new T.MeshBasicMaterial({color:0x889bad,transparent:true,opacity:.52,depthWrite:false}),120);
  mesh.frustumCulled=false;mesh.count=0;scene.add(mesh);
  const dummy=new T.Object3D();let x,z,index=0;
- return (on,p)=>{
+ let last=0,wasWet=false;
+ return (on,p,wet=false,time=0)=>{
+ if(wasWet!==wet||time<last){mesh.count=index=0;x=z=undefined;wasWet=wet}
+ mesh.material.color.setHex(wet?0x16202b:0x889bad);
+ mesh.material.opacity=wet?.34*Math.max(0,1-(time-last)/4):.52;
+ if(wet&&time-last>=4){mesh.count=index=0;x=z=undefined;last=time}
  mesh.visible=on;if(!on){mesh.count=index=0;x=z=undefined;return}
  const a=p.auto?.x??p.x/16,b=p.auto?.z??p.y/16;
  if(x===undefined){x=a;z=b;return}
@@ -96,12 +101,13 @@ export function snowTrail(scene){
  if(d<.53)return;
  const yaw=Math.atan2(a-x,b-z);x=a;z=b;
  if(d>4)return;
+ last=time;
  for(const side of p.auto?[-1,1]:[index%2?1:-1]){
  const delta=side*(p.auto?.79:.107);
  dummy.position.set(x+delta*Math.cos(yaw),.044,z-delta*Math.sin(yaw));
  dummy.rotation.set(-Math.PI/2,yaw,0,'YXZ');dummy.scale.set(p.auto?.12:.077,p.auto?d*.81:.152,1);
- dummy.updateMatrix();mesh.setMatrixAt(index++%120,dummy.matrix);
- mesh.count=Math.min(120,index);mesh.instanceMatrix.needsUpdate=true
+ dummy.updateMatrix();mesh.setMatrixAt(index++%(wet?12:120),dummy.matrix);
+ mesh.count=Math.min(wet?12:120,index);mesh.instanceMatrix.needsUpdate=true
  }
  }
 }

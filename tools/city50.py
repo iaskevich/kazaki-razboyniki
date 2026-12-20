@@ -59,6 +59,13 @@ def module(name):
     if normal.dot(direction)<0:direction.negate()
     dist=tree.ray_cast(origin,direction,.62)[3]
     if dist is not None:ao-=.115*(1-dist/.62)
+   if name.startswith("counter80"):
+    illumination=0
+    for side in (-1,1):
+     ray=Vector((side*.86,.32,1.98))-origin
+     if tree.ray_cast(origin,ray.normalized(),max(.001,ray.length-.23))[0] is None:
+      illumination+=max(0,normal.dot(ray.normalized()))/(.28+ray.length_squared)
+    ao=max(.45,min(1,ao*.81+.25*illumination))
    buf+=struct.pack('<hhhBB',round(a.x*1200),round(a.z*1200),round(-a.y*1200),p.material_index,round(ao*255))
  kit[name]=base64.b64encode(buf).decode()
  verts.clear();faces.clear();slots.clear()
@@ -284,6 +291,8 @@ exec(compile(detail.read_text(encoding="utf8"),str(detail),"exec"))
 detail=Path(__file__).with_name("metro70.py")
 exec(compile(detail.read_text(encoding="utf8"),str(detail),"exec"))
 detail=Path(__file__).with_name("avenue75.py")
+exec(compile(detail.read_text(encoding="utf8"),str(detail),"exec"))
+detail=Path(__file__).with_name("block80.py")
 exec(compile(detail.read_text(encoding="utf8"),str(detail),"exec"))
 out.write_text('// Generated in Blender by tools/city50.py\nexport const palette='+json.dumps(palette)+';\nexport default '+json.dumps(kit,separators=(',',':'))+';\n')
 if '--' in sys.argv:

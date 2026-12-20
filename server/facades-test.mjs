@@ -6,6 +6,7 @@ for(const style of ['old','court','glass']){
  assert.ok(kit[style+'Trim'])
 }
 for(const name of ['slider','coffee','bag','umbrella','hump','wicket','kiosk','cone','terrace','poster','works','repair','paper'])assert.ok(kit[name]);
+assert.equal(Object.keys(kit).filter(id=>/80[0-5]?$/.test(id)).length,30);
 let bytes=0;
 for(const [name,encoded] of Object.entries(kit)){
  const raw=Buffer.from(encoded,'base64');

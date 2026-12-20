@@ -20,10 +20,12 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  await p.evaluate(()=>{exitPlace(player);player.nextRide=4;action(player,'ride')});
  await p.waitForFunction(()=>player.ride===4);
  await p.waitForFunction(()=>window.createDebris70!==undefined);
- const result=await p.evaluate(()=>{
+ const result=await p.evaluate(async()=>{
  const f=window.createDebris70(8),pos={x:0,z:0},e=[{id:41,type:'crash',x:0,y:0}];
  let max=0,count=0;
+ // Worker replies are delivered between render frames.
  for(let j=0;j<150;j++){
+ if(j<10)await new Promise(resolve=>setTimeout(resolve,30));
  count=0;f(j/45,j<32?e:[],pos,(key,x,y,z)=>{if(!Number.isFinite(x+y+z))throw Error('position');count++});max=Math.max(count,max)
  }
  f.dispose();return [max,count]

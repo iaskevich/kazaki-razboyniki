@@ -49,6 +49,8 @@ export function horizon(){
  vec2 uv=d.xz/(.14+h)*vec2(1.45,3.2)+drift;
  float high=noise(uv*vec2(1.15,3.5)-drift*.65);
  float f=noise(uv)*.51+noise(uv*2.25+drift*.38)*.28+noise(uv*5.)*.14+noise(uv*11.)*.07;
+ float front80=smoothstep(-.48,.59,sin(phase*.075)+.29*uv.x+.36*high);
+ f+=storm*(front80-.44)*.24;
  float clouds=smoothstep(.41-.075*storm,.69,f)*smoothstep(.01,.19,h);
  float edge=smoothstep(.35,.73,f-noise(uv+vec2(.12,.06))*.38+.18);
  vec3 vapor=mix(vec3(.61,.35,.4),vec3(1.,.82,.72),edge);

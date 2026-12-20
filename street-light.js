@@ -33,6 +33,12 @@ function paving(material,mirror){
  float grain=texture2D(grit,street.xz*.123).r-.5;
  float wear=texture2D(grit,street.xz*.008).r-.5;
  vec3 asphalt=texture2D(roadMap,street.xz*.21).rgb;
+ float along80=mod(uv.x-9.,blocks.x>blocks.y?123.:87.);
+ float shoulder80=smoothstep(3.23,3.43,edge+.17*grain);
+ float grass80=1.-smoothstep(4.24,4.68,abs(along80-20.5)+grain);
+ float gravel80=1.-smoothstep(5.73,6.18,abs(along80-49.)+grain);
+ asphalt=mix(asphalt,vec3(.102,.147,.068)+grain*.12,grass80*shoulder80);
+ asphalt=mix(asphalt,vec3(.21,.193,.17)+grain*.24,gravel80*shoulder80);
  float track=abs(abs(edge-2.03)-.79);
  float rub=1.-smoothstep(.017,.31,track+.042*wear);
  float gutter=exp(-abs(edge-4.17)*4.6);

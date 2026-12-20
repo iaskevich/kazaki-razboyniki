@@ -47,7 +47,7 @@ export function chassis(templates,root,paint){
  const loss=damaged?.depth>=28&&axle*damaged.pos>=0?.076:0;
  dummy.scale.set(1,1-loss/r,1-loss/r);
  dummy.position.set(x,r-loss+(state.contact?.[index++]||0),z);
- dummy.rotation.set(sign*state.distance/r,c.yaw+steer+(sign<0?Math.PI:0),0,'YXZ');
+ dummy.rotation.set(sign*(state.travel?.[index-1]??state.distance)/r,c.yaw+steer+(sign<0?Math.PI:0),0,'YXZ');
  dummy.updateMatrix();
  if(m.count<m.instanceMatrix.count)m.setMatrixAt(m.count++,dummy.matrix)
  }
@@ -96,7 +96,13 @@ export function suspension(c,time,s,surface){
  const rack=c.rack??0;
  const target=Math.abs(v)>.9?Math.atan(2.7*rate/v):-.49*rack;
  s.steer+=(clamp(target/.49)*.49-s.steer)*(1-Math.exp(-dt*18));
- s.distance+=(c.x-s.x)*Math.sin(c.yaw)+(c.z-s.z)*Math.cos(c.yaw);
+ const step=(c.x-s.x)*Math.sin(c.yaw)+(c.z-s.z)*Math.cos(c.yaw);
+ s.distance+=step;
+ const travel=s.travel??=[0,0,0,0];
+ for(let i=0;i<4;i++){
+ if(c.handbrake&&i>=2)continue;
+ travel[i]+=step+(i%2?-1:1)*axles[c.model][0]*turn
+ }
  if(c.braking||(Math.abs(s.v)-Math.abs(v))/dt>8)s.stop=time+.25;
  if(Math.abs(rate)>.28){s.side=Math.sign(rate);s.blink=time+.84}
  s.time=time;s.angle=c.yaw;s.v=v;s.x=c.x;s.z=c.z;

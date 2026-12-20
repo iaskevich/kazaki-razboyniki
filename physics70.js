@@ -1,8 +1,10 @@
 // Cosmetic rigid bodies only. Match state always comes from the shared engine.
 import R from '@dimforge/rapier3d-compat';
 import {bakeImpact} from './impact75.js';
+const host=typeof window==='undefined'?self:window;
 R.init().then(()=>{
- const later=window.requestIdleCallback||((fn)=>setTimeout(fn,150));
+ const window=host;
+ const later=typeof self!=='undefined'&&typeof document==='undefined'?fn=>fn():window.requestIdleCallback||((fn)=>setTimeout(fn,150));
  later(()=>{window.fall75=bakeImpact(R,false);later(()=>{window.roll75=bakeImpact(R,true)})});
  window.createDebris70=limit=>{
  const w=new R.World({x:0,y:-9.81,z:0}),pool=[],seen=new Map();
@@ -41,4 +43,16 @@ R.init().then(()=>{
  }
  frame.dispose=()=>w.free();return frame
  }
-}).catch(()=>{window.physicsUnavailable=true})
+ if(typeof document==='undefined'&&typeof self!=='undefined'){
+ const frames=new Map();
+ self.onmessage=({data})=>{
+ const {id,reset,time,events,pos,limit}=data;
+ if(reset){frames.get(id)?.dispose();frames.delete(id);return}
+ if(!frames.has(id))frames.set(id,window.createDebris70(limit));
+ const draws=[];
+ frames.get(id)(time,events,pos,(...args)=>draws.push(args));
+ self.postMessage({id,draws})
+ }
+ self.postMessage({fall:window.fall75,roll:window.roll75})
+ }
+}).catch(()=>{host.physicsUnavailable=true;if(typeof window==="undefined")self.postMessage({error:true})})

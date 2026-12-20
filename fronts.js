@@ -193,6 +193,12 @@ export function frontage(style){
  vec2 tileUV=vec2(mod(tile,4.),1.+floor(tile*.25));
  vec3 roomColor=texture2D(interiors,(tileUV+clamp(vec2(back.x,1.-back.y),.012,.988))*.25).rgb;
  if(depth<.999)roomColor=mix(vec3(.22,.163,.117),vec3(.62,.5,.37),back.y)*(.44+.56*depth);
+ if(lit>.3&&room>.58){
+ vec2 q=uv+ray*.49-vec2(.5+.61*sin(phase*1.9),.59+.013*sin(phase*23.));
+ float head=length(q*vec2(1.37,1.))-.068;
+ float body=length((q+vec2(0.,.264))*vec2(2.21,1.))-.215;
+ roomColor*=.24+.76*smoothstep(-.009,.016,min(head,body));
+ }
  inside=roomColor*mix(shop?vec3(.56,.56,.51):vec3(.27,.32,.4),vec3(1.34,1.11,.84),lit);
  if(type==19.){
  // Recessed lobby, tiled threshold and downlights behind the sliding panes.

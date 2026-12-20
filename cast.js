@@ -294,10 +294,14 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  const joints=window.fall75?.[Math.min(36,Math.floor(age*45))];
  if(joints){
  const weight=brace*impulse;
+ rotate(2,X,joints[9]*.36*weight);
  rotate(1,Z,side*joints[0]*.44*weight);
  for(let j=0;j<2;j++){
- rotate(3+3*j,X,joints[1+2*j]*weight*.76);
- rotate(9+3*j,X,joints[2+2*j]*weight*.63)
+ const k=1+4*j;
+ rotate(3+3*j,X,joints[k]*weight*.76);
+ rotate(4+3*j,X,(joints[k+1]-joints[k])*weight*.55);
+ rotate(9+3*j,X,joints[k+2]*weight*.63);
+ rotate(10+3*j,X,(joints[k+3]-joints[k+2])*weight*.48)
  }
  }
  rotate(1,Z,side*spring(17,0)*.51);rotate(2,Z,side*spring(19,.043)*.69);
@@ -316,6 +320,7 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  rotate(arm,Z,-sign*brace*.42)
  }
  }
+ if(!seat&&!brace&&r.support80)reachDoor(r,bones,r.support80);
  if(seat&&r.transfer?.grip>0)reachDoor(r,bones,r.transfer);
  // Convert world-axis adjustments back to parent space, preserving bind lengths.
  for(let i=1;i<15;i++)bones[i].quaternion.copy(globalQ[data.bones[i].parent]).invert().multiply(globalQ[i]);

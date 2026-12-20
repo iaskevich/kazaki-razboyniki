@@ -165,7 +165,10 @@ export function enamel(){
  env+=dark*block*vec3(.72,.52,.24)*step(.62,fract(st.x*340.))*step(.65,fract(ray.y*21.));
  env=mix(env,env*vec3(.041,.071,.12)+vec3(.006,.013,.029)*max(ray.y,0.),dark);
  float fres=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
- if(finish>1.5&&length(vViewPosition)<8.&&mod(gl_FragCoord.x+gl_FragCoord.y*2.,4.)<.5)discard;
+ if(finish<1.5&&local.y<.69){
+ float dirt=smoothstep(.18,.66,texture2D(rubber,local.xz*1.1+local.y).r);
+ outgoingLight=mix(outgoingLight,vec3(.109,.078,.049)*(1.-.83*dark),.38*dirt*(1.-smoothstep(.19,.69,local.y)));
+ }
  if(finish>1.5)outgoingLight=reflectedLight.directSpecular+vec3(.008,.016,.025)*(1.-.66*dark)+env*(.31+.47*fres)+smoothstep(.35,.37,vColor.g)*vec3(.17,.29,.31);
  else outgoingLight+=env*(.082+.32*fres);
  if(wet>.01){

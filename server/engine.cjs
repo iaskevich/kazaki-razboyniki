@@ -583,7 +583,7 @@ function leaveCar(p){
 // Each body uses two circles. Compare relative speed along the contact
 // normal, so a glancing scrape costs less than a head-on collision.
 function carContact(c,o,x,z,yaw){
- if(!o||o.id===c.id||Math.abs(o.x-x)>5||Math.abs(o.z-z)>5)return false;
+ if(!o||o.hp===0&&round.transit-o.hit>20||o.id===c.id||Math.abs(o.x-x)>5||Math.abs(o.z-z)>5)return false;
  const ux=Math.sin(yaw),uz=Math.cos(yaw),vx=Math.sin(o.yaw),vz=Math.cos(o.yaw);
  let best=null;
  for(const a of [-1.22,1.22])for(const b of [-1.22,1.22]){
@@ -752,6 +752,27 @@ function balance(p,x,y,dt){
  if(Math.abs(o.axis?b:a)<extent+.43&&Math.abs(o.axis?a:b)<.45&&a*vx+b*vz<0)return trip(-vx,-vz,3.4)
  }
 }
+// Normalised contact forces. All four patches use the same road coordinates as the shader.
+function contact80(c,braking,gas){
+ const sn=Math.sin(c.yaw),cs=Math.cos(c.yaw);
+ const mass=[1460,1190,1570,1930,1840,1350,2490][c.model];
+ const front=[1,1,.5,.5,0,0,0][c.model];
+ const transfer=(braking?.134:-.064*Math.abs(gas))*Math.min(1,Math.abs(c.v)/5);
+ const lateral=Math.min(1,Math.abs(c.v)/10)*(c.rack||0)*.133;
+ let total=0,power=0;
+ for(let i=0;i<4;i++){
+ const side=(i%2?1:-1),axle=i<2?1.46:-1.35;
+ const x=c.x+sn*axle+side*.817*cs,z=c.z+cs*axle-side*.817*sn;
+ const dx=Math.abs(x-9-123*Math.round((x-9)/123)),dz=Math.abs(z-9-87*Math.round((z-9)/87));
+ const edge=Math.min(dx,dz),along=(dx<dz?z:x)-9,span=dx<dz?87:123;
+ const u=along-span*Math.floor(along/span);
+ const patch=edge<3.29?1:edge>4.22?.79:u>16&&u<25?.68:u>43&&u<55?.81:1;
+ const load=(.5+(i<2?transfer:-transfer))*(.5+side*lateral);
+ const contact=load*patch*(atlas.surface(x,z)<-.016?.75:1);
+ total+=contact;power+=contact*(i<2?front:1-front)*2
+ }
+ return {grip:total,drive:Math.min(1.055,Math.sqrt(power)*(1+(1500-mass)*.000049))}
+}
 function driveCar(p,a,dt){
  const c=p.auto,clamp=x=>Math.max(-1,Math.min(1,x));
  const steer=clamp(a.x),gas=-clamp(a.y);
@@ -767,9 +788,10 @@ function driveCar(p,a,dt){
  const van=c.model===6,sport=c.model===5,wagon=c.model===2||c.model===4;
  const wet=round.event==='Ливень'||rules.weather===1;
  const hydro=wet?Math.min(1,Math.max(0,(Math.abs(c.v)-11)/6))**2:0;
- const grip=(damagedTyre?.71:1)*(1-.21*hydro)*(round.event==='Ливень'||rules.weather===1?.76:rules.weather===3?.56:1);
+ const contact=contact80(c,a.sprint||gas*c.v<0,gas);
+ const grip=contact.grip*(damagedTyre?.71:1)*(1-.21*hydro)*(round.event==='Ливень'||rules.weather===1?.76:rules.weather===3?.56:1);
  const braking=a.sprint||gas*c.v<0;
- const rate=braking?(a.sprint?24:18)*grip:gas?(van?6.85:sport?8.65:wagon?7.68:8)*Math.sqrt(grip):6;
+ const rate=braking?(a.sprint?24:18)*grip:gas?(van?6.85:sport?8.65:wagon?7.68:8)*contact.drive*Math.sqrt(grip):6;
  const speed=Math.abs(c.v);
  const command=stunned?0:clamp(steer+flat*.09*Math.min(1,speed/5));
  c.rack=(c.rack||0)+(command-(c.rack||0))*(1-Math.exp(-dt*(steer?13:21)));
