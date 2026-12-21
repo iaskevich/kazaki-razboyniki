@@ -824,7 +824,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const anchor=cx-1.75+(portrait?-.46:ratio*.51);
  for(const tree of grove)tree.visible=!menu||tree.position.z<cz+4;
  if(menu)showroom(all[0]?.gear,anchor+(portrait?.69:1.02));
- if(displayCar)displayCar.visible=menu;
+ if(displayCar)displayCar.visible=menu&&document.body.dataset.mode!=='lobby';
  const pace=player.auto?Math.min(1,Math.abs(player.auto.v||0)/19):runners[player.id]?.run||0;
  const dynamic=active&&!photo&&!cinema&&!eye&&!player.scope&&options.motionView!=='still'&&
  (options.motionView==='film'||!reduce.matches);
@@ -866,9 +866,10 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
 
  r.cast.visible=true;
  r.cloth.color.set(!menu&&inShade(p)?'#adbffd':'#ffffff');
- const hero=menu&&p.id===0;
- const x=hero?anchor:p.x/16,z=hero?cz+7.85+(p.r?.17:-.06):p.y/16;
- q.visible=!(menu&&p.id!==0)&&(!(p.inside>=0&&p.inside===player.inside)||(p.floor70||0)===(player.floor70||0)&&(p.floor70!==-1||!!p.lower90===!!player.lower90));
+ const party=menu&&document.body.dataset.mode==='lobby'?window.team124:null;
+ const hero=menu&&(party?p.id<party.length:p.id===0);
+ const x=hero?party?cx-1.75+(p.id-(party.length-1)/2)*.90:anchor:p.x/16,z=hero?cz+7.85+(p.r?.17:-.06):p.y/16;
+ q.visible=!(menu&&!hero)&&(!(p.inside>=0&&p.inside===player.inside)||(p.floor70||0)===(player.floor70||0)&&(p.floor70!==-1||!!p.lower90===!!player.lower90));
  r.throw70=Math.max(0,(p.throw70||0)-round.transit);
  if(!q.visible){r.cast.visible=false;continue}
 
@@ -1097,6 +1098,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  prevId=-1;
  if(menu){
  cam.position.set(cx-1.75+Math.sin(clock*.28)*.08,portrait?1.48:1.18,cz+7.85+(portrait?Math.max(3.8,3.12/ratio):Math.max(3.86,5.15/ratio)));
+ if(document.body.dataset.mode==='lobby')cam.position.z=cz+7.85+Math.max(3.1,(window.team124?.length||1)*1.22/ratio);
  cam.lookAt(cx-1.75,portrait?1.23:1.13,cz+7.85);
  }else{
  cam.position.set(cx+4,13,cz+19);cam.lookAt(cx,1,cz)

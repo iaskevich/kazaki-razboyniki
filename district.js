@@ -156,6 +156,9 @@ function store(k){
  preview=null;save();updateProfile();draw();note(has?'Сохранено':name+' · покупка за '+cost+' монет')
  },grid,selected||preview===key);
  node('span',has?(selected?k==='decor'?'✓ Убрать':'✓ Выбрано':k==='decor'?'Поставить':'Выбрать'):(preview===key?'Купить · ':'')+cost+' 🪙',b);
+ if(k==='paint'&&!has&&life.catalogue.paint[i][3]){
+ b.disabled=true;b.lastChild.textContent=i===9?'5 командных целей':life.catalogue.paint[i][3]+' м за рулём'
+ }
  if(k==='paint'&&i)b.style.borderBottom='5px solid '+life.catalogue.paint[i][2];
  if(tab===1&&k!=='car'&&!profile.car)b.disabled=true
  })

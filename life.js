@@ -4,7 +4,7 @@ const life=(()=>{
  home:[['Комната',0],['Студия',260],['Лофт',2400],['Дом у парка',7600],['Пентхаус',18400]],
  car:[['Городской транспорт',0],['Седан',480,0],['Такси',1300,1],['Универсал',2900,2],['Фургон',5200,6],['Гран Тур',11200,5],['Внедорожник',9200,3],['Пикап',7400,4]],
  decor:[['Диван',90],['Фикус',65],['Проигрыватель',210],['Картина',180],['Аквариум',690],['Рояль',1850]],
- paint:[['Заводская',0],['Бирюза',135,'#10b899'],['Янтарь',220,'#ff9312'],['Аметист',510,'#7437cf'],['Полночь',980,'#26324b'],['Золото',3100,'#dfad49']],
+ paint:[['Заводская',0],['Бирюза',135,'#10b899'],['Янтарь',220,'#ff9312'],['Аметист',510,'#7437cf'],['Полночь',980,'#26324b'],['Золото',3100,'#dfad49'],['Ледник',0,'#86d9fa',2000],['Коралл',0,'#ff535c',6000],['Северное сияние',0,'#50eeb1',14000],['Команда',0,'#b893ff',5]],
  kit:[['Стандарт',0],['Спойлер',350],['Неон',920]],
  hair:[['Своя причёска',0],['Кудри',230],['Пучок',370]],
  face:[['Без грима',0],['Полосы',145],['Борода',260]],
@@ -19,11 +19,26 @@ const life=(()=>{
  const weekend=()=>[0,6].includes(new Date(Date.now()).getUTCDay());
  const num=x=>Number.isSafeInteger(x)&&x>=0&&x<=1e9?x:0;
  const keys=Object.keys(catalogue),goods=keys.flatMap(k=>catalogue[k].map((a,i)=>[k+i,a[1]])).filter(a=>a[1]);
- const owned=(p,k,i)=>!!catalogue[k]?.[i]&&(!catalogue[k][i][1]||p.items?.includes(k+i));
+ const owned=(p,k,i)=>k==='paint'&&catalogue.paint[i]?.[3]?num(i===9?p.coop125:p.roadXP)>=catalogue.paint[i][3]:!!catalogue[k]?.[i]&&(!catalogue[k][i][1]||p.items?.includes(k+i));
+ // Same three tasks for everyone on a given UTC date. Keep reward flags stable.
+ function missions(date){
+ const pool=[['Пройди 35 м пешком',m=>m.steps>=35],['Набери 150 очков',m=>m.score>=150],
+ ['Выполни цель, спаси или поймай',m=>m.jobs+m.caps+m.saves>0],['Проедь 40 м',m=>m.km>=40],
+ ['Набери 200 очков',m=>m.score>=200],['Пройди 60 м пешком',m=>m.steps>=60]];
+ let seed=(date^0x9e3779b9)>>>0;
+ for(let i=pool.length-1;i;i--){
+ seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+ const j=seed%(i+1);[pool[i],pool[j]]=[pool[j],pool[i]]
+ }
+ return [['Заверши матч',()=>true],...pool.slice(0,2)]
+ }
+ const tracks=['hero0','hero1','hero2','roadXP','coop125'];
  function read(p){
  const s={actor:[1,2].includes(p.actor)?p.actor:0,items:goods.map(x=>x[0]).filter(k=>Array.isArray(p.items)&&p.items.includes(k))};
+ s.coop125=num(p.coop125);s.roadXP=num(p.roadXP);
  for(const k of keys)s[k]=owned(s,k,p[k])&&Number.isInteger(p[k])?p[k]:0;
- for(const k of ['shift','pass','passXP','guideBits','winsDay','festival','costume'])s[k]=num(p[k]);
+ for(const k of [...tracks,'shift','pass','passXP','guideBits','winsDay','festival','costume'])s[k]=num(p[k]);
+ s.best125=num(p.best125);s.stars125=num(p.stars125)&15;
  if(Number.isSafeInteger(p.xp))s.xp=num(p.xp);
  if(p.baseLevel)s.baseLevel=num(p.baseLevel);
  s.shift%=4;s.skip=!!p.skip;s.guideBits&=255;
@@ -33,6 +48,7 @@ const life=(()=>{
  }
  function buy(p,k,i){
  if(!keys.includes(k)||!Number.isInteger(i)||!catalogue[k][i])return false;
+ if(k==='paint'&&catalogue.paint[i][3]&&!owned(p,k,i))return false;
  if(!owned(p,k,i)){
  const price=catalogue[k][i][1];if(p.coins<price)return false;
  p.coins-=price;p.items=[...p.items||[],k+i];
@@ -62,6 +78,8 @@ const life=(()=>{
  function merge(n,b,l,rank){
  const a=read(n),base=read(b),local=read(l);
  const xp=p=>rank.progress(p).xp;
+ for(const k of tracks)a[k]+=Math.max(0,local[k]-base[k]);
+ a.best125=Math.max(a.best125,local.best125);a.stars125|=local.stars125;
  a.baseLevel=a.baseLevel||local.baseLevel||rank.progress(b).level;
  // If the devices reached the same weekly or daily goal, keep the match
  // rewards but pay the goal once. New combined thresholds also count.
@@ -105,6 +123,6 @@ const life=(()=>{
  const car=catalogue.car[p.car||0]?.[2];
  return {actor:[1,2].includes(p.actor)?p.actor:0,model:car??-1,paint:catalogue.paint[p.paint||0]?.[2]||'',kit:p.kit||0,style:p.style||0,hair:p.hair||0,face:p.face||0,shoes:p.shoes||0,dance:p.dance||0}
  }
- return {validSave,catalogue,shift,mission,day,season,weekend,owned,read,buy,loadout,reward,merge,tier,prize,passCoins}
+ return {missions,validSave,catalogue,shift,mission,day,season,weekend,owned,read,buy,loadout,reward,merge,tier,prize,passCoins}
 })();
 if(typeof module!=='undefined')module.exports=life;

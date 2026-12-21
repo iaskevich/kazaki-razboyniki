@@ -6,6 +6,7 @@ const cloud=(()=>{
  const note=s=>{$('clubStatus').textContent=s};
  const hint=s=>{$('syncHint').textContent=s;$('syncHint').hidden=!s};
  async function api(op,data){
+ if(op==='social')op+='?state='+(localStorage.getItem('private124')==='1'?'private':mode);
  const r=await fetch('/api/'+op,{method:data?'POST':'GET',headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined,signal:AbortSignal.timeout(12000),cache:'no-store',keepalive:op==='save'});
  const body=await r.json().catch(()=>({}));
  if(!r.ok)throw Object.assign(Error(body.error||'Не удалось связаться с сервером'),{status:r.status});
@@ -14,6 +15,8 @@ const cloud=(()=>{
  function label(){
  const count=contacts.filter(x=>x.visit||x.code||x.status==='received').length;
  $('account').textContent=user?'Друзья'+(count?' · '+count:''):'Войти';
+ const friends=document.querySelector('#dock121 button:nth-child(3)');
+ if(friends)friends.textContent=user?(count?'Зовут · '+count:'В сети · '+contacts.filter(x=>x.online).length):'Друзья';
  $('entry').hidden=!!user;$('community').hidden=!user;
  $('inviteFriends').hidden=!user||!net?.host;
  $('nick').disabled=!!user;
@@ -81,6 +84,14 @@ const cloud=(()=>{
  function paint(){
  const box=$('contacts');box.replaceChildren();
  if(!contacts.length){const p=document.createElement('p');p.textContent='Назови другу свой логин или введи его логин выше.';box.append(p)}
+ const private124=localStorage.getItem('private124')==='1';
+ btn(box,private124?'Показывать статус':'Скрыть статус',async()=>{
+ localStorage.setItem('private124',private124?'0':'1');stamp='';await social()
+ });
+ if(recent.length){
+ const h=document.createElement('h3');h.textContent='Недавние игроки';box.append(h);
+ for(const name of recent)btn(box,'+ @'+name,()=>social('request',{name}))
+ }
  const group=contacts.filter(x=>x.squad),inRoom=net?.host&&mode==='lobby';
  $('groupCount').textContent='Моя группа · '+group.length+'/9   ·   В сети '+group.filter(x=>x.online).length;
  $('groupTip').textContent=!group.length?'Добавь друзей в группу, чтобы приглашать всех сразу.':inRoom?'Приглашение действует 2 минуты.':'Создай комнату и нажми «Позвать друзей», чтобы пригласить группу.';
@@ -89,10 +100,15 @@ const cloud=(()=>{
  for(const x of [...contacts].sort((a,b)=>priority(b)-priority(a))){
  const row=document.createElement('div');row.className='contact';
  const title=document.createElement('span'),line=document.createElement('small');title.textContent='@'+x.name;
- line.textContent=x.visit?'Зовёт в гости':x.code?'Приглашает в игру':x.status==='received'?'Входящая заявка':x.status==='sent'?'Заявка отправлена':x.online?'● В сети':'Не в сети';
+ line.textContent=x.visit?'Зовёт в гости':x.code?'Приглашает в игру':x.status==='received'?'Входящая заявка':x.status==='sent'?'Заявка отправлена':x.muted?'Связь ограничена':x.online?'● '+({menu:'В меню',lobby:'В комнате',city:'В городе',guest:'В матче',run:'В матче',result:'Итоги'}[x.state]||'В сети'):'Не в сети';
  if(x.online||x.code)line.style.color='#77f3ca';title.append(line);row.append(title);
  const act=op=>social(op,{name:x.name});
  if(x.status==='friend'){
+ btn(row,x.muted?'Разблокировать':'Блокировать',async()=>{
+ await api('town',{cmd:x.muted?'allow':'block',who:x.name});await social()
+ });
+ }
+ if(x.status==='friend'&&!x.muted){
  row.classList.toggle('inSquad',!!x.squad);
  btn(row,x.squad?'✓ В группе':'+ В группу',()=>social('squad',{name:x.name,add:!x.squad}));
  row.lastChild.setAttribute('aria-pressed',String(!!x.squad))
@@ -103,7 +119,7 @@ const cloud=(()=>{
  btn(row,'Играть',async()=>{await act('dismiss');$('club').close();connect(x.code)});
  btn(row,'Позже',()=>act('dismiss'))
  }
- if(x.status==='friend'&&net?.host&&mode==='lobby')btn(row,'Позвать',async()=>{
+ if(!x.muted&&x.status==='friend'&&net?.host&&mode==='lobby')btn(row,'Позвать',async()=>{
  await social('invite',{name:x.name,code:$('link').value.split('#')[1]});note('Приглашение для @'+x.name+' действует 2 минуты')
  });
  if(!x.code||net)btn(row,x.status==='sent'?'Отменить':x.status==='received'?'Отклонить':'Убрать',async()=>{
@@ -112,13 +128,13 @@ const cloud=(()=>{
  box.append(row)
  }
  }
- let seq=0;
+ let seq=0,recent=[];
  async function social(op='social',body){
  if(!user)return;
  const n=++seq,r=await api(op,body?{...body,id:user.id}:undefined);
  if(r.id!==user.id)throw Error('Аккаунт сменился. Обнови страницу');
  if(n!==seq)return;
- const key=JSON.stringify([r.list,mode,net?.host]);
+ const key=JSON.stringify([r.list,r.recent,mode,net?.host]);recent=r.recent||[];
  if(key!==stamp){
  const old=contacts;contacts=r.list;stamp=key;label();paint();
  if(!dirty&&!$('club').open&&mode==='menu'&&contacts.some(x=>x.code&&!old.some(y=>y.code===x.code))){

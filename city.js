@@ -56,6 +56,13 @@ function careerPanel(){
 window.matchProgress=(old,me,won,party,receipt)=>{
  const p=career.progress(profile),before=career.progress(old);
  const box=$('xpReport');box.hidden=false;box.replaceChildren();
+ box.classList.toggle('promotion125',p.level>before.level);
+ for(let i=6;i<=9;i++)if(life.owned(profile,'paint',i)&&!life.owned(old,'paint',i))text('strong','Открыта окраска «'+life.catalogue.paint[i][0]+'» · Гараж',box);
+ if(me.score>(old.best125||0))text('strong','Личный рекорд · '+me.score+' очк.',box);
+ if(profile.coop125>(old.coop125||0))text('div','Командная цель · оба набрали очки ✓',box);
+ const tasks=(profile.daily||0)-(profile.today===old.today?old.daily||0:0);
+ if(tasks)text('div','Задания дня +'+tasks*30+' монет',box);
+ if(profile.stars125!==(old.stars125||0))text('div','Новое достижение · смотри карьеру',box);
  const line=text('div','',box);line.className='pathLine';
  text('strong',p.level>before.level?'↑ Новый уровень '+p.level:p.rank+' · Ур. '+p.level,line);
  text('b','+'+(p.xp-before.xp)+' XP',line);
@@ -95,7 +102,7 @@ function page(i){
  if(i===0){
  careerPanel();
  const n=profile.today===today()?profile.daily||0:0;
- text('p','Сегодня · '+n+' из 3　/　Сыграй матч, победи и набери 200 очков за раунд. За каждое новое задание +30 монет.');
+ text('p','Сегодня · '+n+' из 3　/　'+life.missions(today()).map(x=>x[0]).join(' · ')+'. За каждое новое задание +30 монет.');
  text('h3','Испытание дня · '+zones[today()%10]);text('p','Одинаковая карта для всех на сутки. Доставь три кристалла на сложности «Эксперт».');
  btn('Играть сегодня',()=>play({size:'large',kind:'heist',key:today(),daily:true,place:10,startAt:today()%10,diff:2,weather:today()%4},true),panel,true);
  btn('Город',()=>openArena('city'));btn('Открытый матч',()=>openArena('quick'));
@@ -171,7 +178,14 @@ function editor(){
 }
 window.afterGame=(won,me)=>{
  if(profile.today!==today()){profile.today=today();profile.streak=0}
- const before=profile.streak||0;profile.streak=before|1|(won?2:0)|(me.score>=200?4:0);
+ const before=profile.streak||0;profile.streak=life.missions(today()).reduce((mask,[,ok],i)=>ok(me)?mask|1<<i:mask,before);
+ const hero='hero'+(profile.actor||0);
+ profile[hero]=(profile[hero]||0)+Math.min(300,50+me.score);
+ profile.roadXP=(profile.roadXP||0)+Math.min(500,Math.floor(me.km||0));
+ profile.best125=Math.max(profile.best125||0,me.score);
+ const duo=!!net&&seats.some(i=>i!==me.id&&all[i]?.r===me.r&&all[i]?.score>0)&&me.score>0;
+ if(duo)profile.coop125=(profile.coop125||0)+1;
+ profile.stars125=(profile.stars125||0)|(me.jobs>=2?1:0)|(me.caps>=3?2:0)|(me.saves>=2?4:0)|(duo&&won?8:0);
  const count=x=>x.toString(2).split('1').length-1;
  profile.daily=count(profile.streak);const earned=(profile.daily-count(before))*30;
  if(won&&rules.chapter!=null)profile.chapter=Math.max(profile.chapter||0,rules.chapter+1);

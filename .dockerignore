@@ -26,3 +26,4 @@ server/*
 !server/homes.cjs
 !life.js
 !district.js
+!interface.js

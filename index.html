@@ -659,9 +659,125 @@ body[data-mode=result] #cover section{width:min(92vw,760px);max-width:92vw;displ
 #cover :is(#xpReport,#results){grid-column:2;grid-row:2/5}
 #actions120{grid-column:1/-1;grid-row:5}
 }
+body[data-mode=lobby] main{display:flex;flex-direction:column;align-items:center}
+body[data-mode=lobby] #field{display:block;width:min(94vw,850px);height:clamp(112px,22vh,200px);order:-1;margin:10px auto 0;border-radius:16px;overflow:hidden}
+body[data-mode=lobby] #field #world{display:block;width:100%;height:100%;max-height:none;pointer-events:none}
+body[data-mode=lobby] #field>*:not(#world){display:none!important}
+body[data-mode=lobby] #launch{max-width:100%}
+body[data-mode=lobby] #room{margin-top:8px}
+#talk124{touch-action:none;user-select:none}
+#partyTools span{font-size:12px;color:#93f3d2;align-self:center}
+@media(max-width:500px){#room #partyTools button{font-size:12px;flex:auto}}
+.chip125{padding:8px 12px;background:#17263c;border-radius:7px}
+@media(max-height:360px) and (orientation:landscape){
+body.hero main{min-height:100dvh}
+body.hero #launch{top:50%;bottom:auto;gap:3px}
+body.hero #launch #pick{gap:4px}
+body.hero #launch #pick button{font-size:11px;min-height:36px;line-height:1.1;padding:3px}
+body.hero #launch #pick button:before{width:13px;height:13px}
+body.hero #launch #dock121 button{min-height:32px}
+body.hero #castPicker{bottom:8px}
+#hub121 .top121{position:static}
+#hub121 .start121{position:static}
+}
+@media(max-width:400px){#mapActions:not([hidden]){gap:2px!important}#mapActions button{min-width:35px;font-size:10px;padding:4px}}
+#calls .radio124{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:grid;width:114px;gap:4px}
+#calls .radio124 span{display:none}
+#calls .radio124 button{border:1px solid #6b8799;background:#142740;color:#f3f7ff;border-radius:12px;font-size:12px;min-height:41px;padding:4px;text-align:center}
+#calls .radio124 #talk124{background:#caff67;color:#08172a}
+#calls .radio124 #talk124:active{background:#ffba9d}
+/* Домашний экран */
+#dock121,#wheel122,#ring122{display:none}
+.hero #launch>#config{display:none}
+.hero #launch #pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.hero #launch #pick button{grid-row:auto;grid-column:auto;min-height:44px;font-size:clamp(12px,1.2vw,16px);font-weight:700;border-radius:13px}
+.hero #launch #pick button#play121{background:var(--acid);color:#121823;font-weight:950;font-size:22px;grid-row:1;grid-column:1;min-height:56px;justify-content:center}
+.hero #launch #pick button#go125{grid-row:1;grid-column:2;color:#dcff7c;background:#17253ce8;border:1px solid #899d6185;justify-content:center}
+.hero #launch #pick button#friends{color:#edf7ff;background:#182337ed;box-shadow:none;border:1px solid #727e94}
+.hero #launch #pick :is(#friends,#joinButton){grid-row:2}
+.hero #launch #pick :is(#blue,#red){grid-row:3}
+.hero #launch #pick :is(#city,#quick){grid-row:4}
+.hero #launch #pick :is(#lessons,#residence){grid-row:5}
+.hero #launch #pick #friends{grid-column:1}
+.hero #launch #pick #joinButton{grid-column:2}
+.hero #dock121{display:flex;padding:4px;border:1px solid #56647b80;border-radius:15px;background:#080f1dec;gap:2px}
+.hero #dock121 button{flex:1;padding:2px;font-size:clamp(11px,1vw,14px);color:#d4e0f7;background:none;border:0;box-shadow:none;min-height:43px}
+.hero #dock121 button:hover{background:#25354b}
+#hub121{width:min(94vw,630px);max-height:92dvh;border:1px solid #42506a;background:#0b1425;color:#f5f8ff;border-radius:22px;padding:0;text-align:left;overflow:auto;overscroll-behavior:contain}
+#hub121::backdrop{background:#050a16bb}
+#hub121 button,#hub121 select,#partyTools button{background:#20304a;color:white;box-shadow:none;border:1px solid #475b79;border-radius:12px;padding:10px;min-height:44px;margin:0;font-size:14px}
+#hub121 .main121{background:var(--acid);color:#0b1720}
+.top121,.choice121,#content121 label,.track125{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#content121 label{background:#15223a;border-radius:12px;padding:13px}
+#content121 input{accent-color:#c8fe51;max-width:40%;width:122px}
+#content121 input[type=checkbox]{width:23px;height:23px}
+.top121{position:sticky;top:0;z-index:3;background:#0d182b;padding:10px 14px}
+.top121 h2{font-size:22px;letter-spacing:-.04em;margin:0}
+#hub121 #close121{font-size:22px;width:44px;padding:0}
+#content121{display:grid;gap:9px;padding:10px 15px 15px;font-weight:500}
+#content121 h3{margin:10px 0 1px;color:#a5bbd7;font-size:15px}
+#content121 p{margin:0;font-size:14px}
+.track125{flex-wrap:wrap;font-size:14px;background:#16253d;padding:12px;border-radius:12px}
+.track125 progress{width:100%;height:6px;accent-color:#c5ff58}
+.track125 b,.done125{color:#83f4cf}
+.cards121{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+#hub121 .cards121 button{min-width:0;text-align:left;display:grid;gap:4px;position:relative;overflow:hidden;isolation:isolate;background:linear-gradient(115deg,#193b54,#16515c)}
+#hub121 .cards121 button:nth-child(3n+2){background:linear-gradient(110deg,#302550,#494680)}
+#hub121 .cards121 button:nth-child(3n){background:linear-gradient(100deg,#4c253c,#823e43)}
+#hub121 .cards121 b{position:absolute;right:2px;top:-15px;font-size:70px;transform:rotate(12deg);opacity:.22;z-index:-1}
+#hub121 .cards121 button[aria-pressed=true]{border-color:var(--acid);box-shadow:inset 0 0 0 1px var(--acid);color:#e4ff9d}
+.cards121 small{color:#cfddee;font-weight:500}
+.start121{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;position:sticky;bottom:0;padding:12px 0;background:#0b1425}
+.start121 small{grid-column:1/-1;line-height:1.4;color:#d7e9ff}
+#content121 .start121 button{padding:6px;font-size:13px}
+#content121 .start121 button:first-of-type{color:#98cbff}
+#content121 .start121 button:nth-of-type(2){color:#ffb2b6}
+#retry124:not([hidden]){position:fixed;top:24%;left:50%;transform:translateX(-50%);border-radius:16px;background:#233857;color:#f2ffb6;padding:14px;z-index:70}
+#partyTools{display:flex;flex-wrap:wrap;gap:6px}
+#partyTools:empty{display:none}
+#room #roomHead{order:-1}
+#partyTools button[aria-pressed=true]{background:#1a664e}
+@media(prefers-reduced-motion:no-preference){
+.promotion125 .pathLine{animation:level125 .65s ease-out}
+@keyframes level125{from{transform:translateY(6px);opacity:.35;color:#ebff56}to{transform:none}}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(max-width:500px),(max-height:560px){
+.hero #launch #pick{gap:5px}
+.hero #launch #pick button{padding:4px 7px;gap:5px;font-size:clamp(11px,3.2vw,13px)}
+.hero #launch #pick button#play121{min-height:46px;font-size:19px}
+#hub121 .cards121 button{padding:9px;font-size:13px}
+#hub121 .choice121>*{max-width:48%;font-size:13px;padding:6px}
+#mapActions button{padding:4px;font-size:11px}
+}
+@media(max-height:470px) and (orientation:landscape){
+.hero #launch #pick button,.hero #dock121 button{min-height:38px}
+.hero #launch #pick button#play121{min-height:40px}
+.hero #launch #stamp{display:none}
+.hero #launch{gap:5px}
+.cards121{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(pointer:coarse){
+.match #tools,.match #moves,.match footer{zoom:var(--size122)}
+.match.compact122 #moves button:not(:first-child),.match.compact122 #tools button:is(#acta,#actb,#actc,#actd),.match.compact122 footer #zoom{display:none}
+.match.compact122 #tools,.match.compact122 #moves{display:flex;flex-wrap:nowrap;width:auto}
+.match.compact122 :is(#tools,#moves) button{min-width:62px;min-height:46px}
+.match.compact122 #tools{bottom:calc(var(--base) + var(--lift122))}
+.match.compact122 #moves{bottom:calc(var(--base) + 54px + var(--lift122))}
+.match.compact122 #wheel122:not([hidden]){display:block;position:absolute;z-index:5;bottom:calc(var(--base) + (54px + var(--lift122))*var(--size122));right:calc(var(--edge) + 78px * var(--size122));height:46px;width:62px;color:#dfff95;background:#17263beb;border:1px solid #839aaf;border-radius:14px;font-size:13px}
+.match.compact122 #ring122:not([hidden]){display:block;position:absolute;z-index:14;top:50%;left:50%;transform:translate(-50%,-50%);width:min(97vw,340px);height:min(88dvh,304px);background:radial-gradient(ellipse,#0c182cfa 55%,#0e192200 72%);box-shadow:0 0 0 120vmax #070f1a85;border-radius:50%}
+#ring122 button{position:absolute;width:24%;padding:3px;min-height:52px;transform:translate(-50%,-50%);font-size:12px;border-radius:16px;line-height:1.18;color:white;background:#192d48;border:1px solid #69849c;overflow-wrap:anywhere}
+#ring122 .exit122{top:50%;left:50%;background:var(--acid);color:#0d182c;font-size:23px}
+.left122.match :is(#tools,#moves){left:var(--edge);right:auto}
+.left122.match footer,.left122.match #speedo{left:auto;right:var(--edge)}
+.left122.match.compact122 #wheel122{left:calc(var(--edge) + 78px * var(--size122));right:auto}
+.left122.match #stick:not([style*="left:"]){left:calc(100% - 75px)}
+}
 </style>
+<dialog id="hub121"><div class="top121"><h2 id="name121"></h2><button id="close121" aria-label="Закрыть">×</button></div><div id="content121"></div></dialog>
+<div id="retry124" hidden role="status"></div>
 <div id="menuIssue" hidden role="alert"></div><main><nav id="castPicker" aria-label="Выбрать персонажа"><button>Илья</button><button>Ника</button><button>Марк</button></nav><div id="launch"><span id="stamp">Сезон 01　 /　 Лето во дворе</span><header><h1><b>Казаки</b><span>-</span><i>разбойники</i></h1><div> <button id="pause" hidden>Пауза</button> <button id="home" hidden>В меню</button></div></header>
-<div id="room" hidden>
+<div id="room" hidden><div id="partyTools"><button id="lead124">Лидер</button><button id="listen124">Включить связь</button><button id="talk124" hidden>Держи, чтобы говорить</button><span id="audio124"></span></div>
 <div id="roomHead"><div><span>КОМНАТА ДРУЗЕЙ</span><strong id="status" role="status"></strong></div><button id="leave">Выйти</button></div>
 <div id="roundPreview"></div>
 <div id="invite" hidden><input readonly id="link" aria-label="Ссылка для друзей"> <button id="inviteFriends" hidden>Позвать друзей</button><button id="copy">Скопировать ссылку</button><button id="shareRoom" hidden>Поделиться</button></div>
@@ -677,7 +793,7 @@ body[data-mode=result] #cover section{width:min(92vw,760px);max-width:92vw;displ
 </div>
 <p id="brief"></p><button id="advanced">Графика и погода ⚙</button>
 </div>
-<div id="pick"><button id="residence">Дом и гараж</button><button id="lessons">Обучение</button><button id="city">Город онлайн</button><button id="quick">Матч онлайн</button><button id="friends">Создать комнату</button><button id="joinButton">По ссылке</button><button id="blue">Казаки · соло</button><button id="red">Разбойники · соло</button></div>
+<div id="pick"><button id="play121">Играть</button><button id="go125">Задания дня</button><button id="residence">Дом и гараж</button><button id="lessons">Обучение</button><button id="city">Город онлайн</button><button id="quick">Матч онлайн</button><button id="friends">Создать комнату</button><button id="joinButton">По ссылке</button><button id="blue">Казаки · соло</button><button id="red">Разбойники · соло</button></div>
 <button id="contract" onclick="$('season').click()"></button><div id="online">До 10 игроков · Один город · Девять станций</div></div>
 <nav id="topTools"><button id="season">Сезон</button><button id="account">Войти</button><button id="who"></button><button id="sound">Звук</button><button id="help">Правила</button></nav>
 <dialog id="estate"><button id="estateClose" aria-label="Закрыть">×</button><small id="estateFunds"></small><h2 id="estateTitle"></h2><nav id="estateTabs"></nav><canvas id="interior" hidden></canvas><div id="estateMain"></div><div id="estateNote" role="status"></div></dialog>
@@ -726,10 +842,10 @@ body[data-mode=result] #cover section{width:min(92vw,760px);max-width:92vw;displ
 <button id="closeGuide">Понятно</button></dialog>
 
 <div id="bar" hidden><span id="team"></span><span id="timer"></span><span id="jail"></span><span><span id="goalName">Пароль</span> <strong id="key"></strong></span><span>Бег <span id="track"><div id="power"></div></span></span></div>
-<div id="field"><aside id="coach" hidden><button id="skipLesson" aria-label="Скрыть обучение">×</button><b id="stepNumber"></b><span id="stepTip"></span><progress id="stepProgress" max="8" value="0" aria-label="Завершено шагов"></progress></aside><div id="stops" hidden aria-label="Станция выхода"><strong>Где выйти?</strong><button>1 · Парк</button><button>2 · Центр</button><button>3 · Речная</button></div><div id="cinema" hidden>Повтор · момент матча</div><div id="district" hidden></div><canvas id="world" aria-label="Трёхмерный двор" width="1140" height="660"></canvas><canvas id="mini" title="Карта и метки · М" tabindex="0" role="button" aria-label="Открыть или свернуть карту" onkeydown="if(event.key==='Enter')this.click()" width="304" height="176" hidden></canvas><nav id="mapActions" hidden aria-label="Навигация"><button id="nearest117">Метро</button><button id="target117">К цели</button><button id="guide118">Подсказки</button><button id="close117" aria-label="Закрыть карту">×</button></nav><div id="state" hidden></div>
+<div id="field"><aside id="coach" hidden><button id="skipLesson" aria-label="Скрыть обучение">×</button><b id="stepNumber"></b><span id="stepTip"></span><progress id="stepProgress" max="8" value="0" aria-label="Завершено шагов"></progress></aside><div id="stops" hidden aria-label="Станция выхода"><strong>Где выйти?</strong><button>1 · Парк</button><button>2 · Центр</button><button>3 · Речная</button></div><div id="cinema" hidden>Повтор · момент матча</div><div id="district" hidden></div><canvas id="world" aria-label="Трёхмерный двор" width="1140" height="660"></canvas><canvas id="mini" title="Карта и метки · М" tabindex="0" role="button" aria-label="Открыть или свернуть карту" onkeydown="if(event.key==='Enter')this.click()" width="304" height="176" hidden></canvas><nav id="mapActions" hidden aria-label="Навигация"><button id="nearest117">Метро</button><button id="target117">К цели</button><button id="guide118">Подсказки</button><button id="pins123">Метки</button><button id="close117" aria-label="Закрыть карту">×</button></nav><div id="state" hidden></div>
 <div id="stick"><div></div></div><div id="speedo" hidden></div><div id="ambience" hidden></div><div id="ticker"></div><div id="curtain" hidden></div><div id="compass"></div><div id="comms" aria-live="polite"></div>
 <div id="calls" hidden><form id="radio" hidden><input id="phrase" maxlength="80" placeholder="Написать команде…" autocomplete="off"><button>Отправить</button></form></div><div id="cover" hidden><section><h2 id="title"></h2><p id="summary"></p><div id="stats120" hidden></div><nav id="pages120" hidden><button id="showXP">Награды</button><button id="showTable">Игроки</button></nav><div id="xpReport" hidden></div><div id="results"></div><div id="votes119" hidden role="status"></div><div id="actions120"><button id="clip" hidden>Повтор</button><button id="photoMode">Фоторежим</button> <button id="again"></button> <button id="keep119" hidden>Те же команды</button><button id="endExit" hidden>В меню</button></div></section></div></div>
-<div id="moves" hidden></div><div id="tools" hidden><button id="acta"></button><button id="actb"></button><button id="actc"></button><button id="actd"></button><button id="actuse"></button><button id="call">T · Связь</button></div><footer><span id="controls">WASD / стрелки — идти · Shift — бег · C — тихий шаг · Q/E или перетаскивание — камера · Esc — пауза</span><div id="actions"><button id="sneak" hidden>Тихий шаг</button><button id="dash">Бег</button><button title="Сменить камеру · J" id="zoom">Дальше</button></div></footer>
+<button id="wheel122" hidden>Ещё</button><div id="ring122" hidden></div><div id="moves" hidden></div><div id="tools" hidden><button id="acta"></button><button id="actb"></button><button id="actc"></button><button id="actd"></button><button id="actuse"></button><button id="call">T · Связь</button></div><footer><span id="controls">WASD / стрелки — идти · Shift — бег · C — тихий шаг · Q/E или перетаскивание — камера · Esc — пауза</span><div id="actions"><button id="sneak" hidden>Тихий шаг</button><button id="dash">Бег</button><button title="Сменить камеру · J" id="zoom">Дальше</button></div></footer>
 <div id="hint"></div><div id="note"></div></main>
 <style>
 #visuals{width:min(420px,92vw);max-height:88dvh;border:1px solid #45576c;color:#f3f7ff;background:#101c2e;border-radius:21px;padding:clamp(14px,3vw,26px);text-align:left;overflow:auto}
@@ -1001,7 +1117,7 @@ function axes(){
  let v=+(keys.KeyS||keys.ArrowDown||0)-(keys.KeyW||keys.ArrowUp||0);
  if(pointer){u=pointer.x;v=pointer.y}
  const a=player?.auto?0:yaw;
- return {type:'input',x:u*Math.cos(a)+v*Math.sin(a),y:v*Math.cos(a)-u*Math.sin(a),sprint:!!(keys.ShiftLeft||keys.ShiftRight),sneak:!!(keys.KeyC||stealth)}
+ return {type:'input',x:u*Math.cos(a)+v*Math.sin(a),y:v*Math.cos(a)-u*Math.sin(a),sprint:!!(keys.ShiftLeft||keys.ShiftRight||pointer?.full&&window.pad122?.auto&&!stealth&&!player?.auto),sneak:!!(keys.KeyC||stealth)}
 }
 
 const view=$('world'),mini=$('mini'),mg=mini.getContext('2d');
@@ -1020,13 +1136,13 @@ function bindSurface(el){
  if(!activeGame())return;
  el.setPointerCapture(e.pointerId);
  const r=el.getBoundingClientRect();
- if((e.pointerType==='mouse'||e.clientX>r.left+r.width*.56))drag={id:e.pointerId,x:e.clientX,y:e.clientY};
+ if((e.pointerType==='mouse'||(window.pad122?.left?e.clientX<r.left+r.width*.44:e.clientX>r.left+r.width*.56)))drag={id:e.pointerId,x:e.clientX,y:e.clientY};
  else pointer={id:e.pointerId,ox:e.clientX,oy:e.clientY,x:0,y:0}
  };
  el.onpointermove=e=>{
- if(drag?.id===e.pointerId){yaw-=(e.clientX-drag.x)*.009;tilt=Math.max(.17,Math.min(.99,tilt+(e.clientY-drag.y)*.006));drag.x=e.clientX;drag.y=e.clientY}
+ if(drag?.id===e.pointerId){const sense=window.pad122?.sense||1;yaw-=(e.clientX-drag.x)*.009*sense;tilt=Math.max(.17,Math.min(.99,tilt+(e.clientY-drag.y)*.006*sense));drag.x=e.clientX;drag.y=e.clientY}
  if(pointer?.id===e.pointerId){
- let x=e.clientX-pointer.ox,y=e.clientY-pointer.oy,l=Math.hypot(x,y);pointer.x=l>5?x/l:0;pointer.y=l>5?y/l:0}
+ let x=e.clientX-pointer.ox,y=e.clientY-pointer.oy,l=Math.hypot(x,y);pointer.full=l>44;pointer.x=l>5?x/l:0;pointer.y=l>5?y/l:0}
  };
  el.onlostpointercapture=e=>{if(pointer?.id===e.pointerId)pointer=null;if(drag?.id===e.pointerId)drag=null}
 }
@@ -1112,4 +1228,4 @@ onkeydown=e=>{if(e.target.tagName==='SELECT'||e.target.tagName==='INPUT')return;
 $('dash').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);keys.ShiftLeft=1};$('dash').onlostpointercapture=()=>keys.ShiftLeft=0;
 if(matchMedia('(pointer:coarse)').matches)$('controls').textContent='Веди пальцем слева для движения, справа — для поворота камеры.';
 
-</script><script src="life.js"></script><script src="career.js"></script><script src="play.js"></script><script src="accounts.js"></script><script src="city.js"></script><script src="district.js"></script></html>
+</script><script src="life.js"></script><script src="career.js"></script><script src="play.js"></script><script src="accounts.js"></script><script src="city.js"></script><script src="district.js"></script><script src="interface.js"></script></html>

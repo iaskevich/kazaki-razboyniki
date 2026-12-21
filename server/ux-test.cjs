@@ -20,9 +20,12 @@ const {pathToFileURL}=require('node:url'),path=require('node:path');
  await p.tap('#mini');await p.tap('#guide118');
  await p.waitForSelector('#coach',{state:'hidden'});
  await p.tap('#mini');await p.tap('#guide118');await p.waitForSelector('#coach');
+ await p.waitForFunction(()=>nav123?.path.length>1);
+ await p.tap('#wheel122');await p.tap('#ring122 button:first-child');
+ await p.waitForFunction(()=>$('ring122').hidden);
  for(const a of [0,Math.PI/2,Math.PI,3*Math.PI/2]){
  const [label,arrow]=await p.evaluate(async a=>{
- yaw=a;destination={x:player.x+Math.cos(a)*640,y:player.y-Math.sin(a)*640,name:'Тест'};
+ window.gps123=()=>null;yaw=a;destination={x:player.x+Math.cos(a)*640,y:player.y-Math.sin(a)*640,name:'Тест'};
  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
  return [$('compass').textContent,Array.from(mg.getImageData(339,182,27,20).data).some((v,i,data)=>i%4===0&&v===104&&data[i+1]===255&&data[i+2]===226)]
  },a);

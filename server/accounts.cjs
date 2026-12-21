@@ -31,7 +31,7 @@ module.exports=(app,srv)=>{
  const token=req=>digest((req.headers.cookie||'').split(/; */).find(x=>x.startsWith(cookie+'='))?.split('=')[1]||'');
  const identify=req=>get('SELECT uid FROM sessions WHERE token=? AND expires>?',token(req),Date.now())?.uid;
  const rooms=require('./rooms.cjs')(srv,identify,db);
- const limits=new Map(),seen=new Map(),invites=new Map();
+ const limits=new Map(),seen=new Map(),invites=new Map(),presence=new Map();
  function limit(key,max){
  const n=(limits.get(key)||0)+1;limits.set(key,n);return n>max
  }
@@ -108,10 +108,11 @@ module.exports=(app,srv)=>{
  if(!run('UPDATE users SET profile=?,rev=rev+1 WHERE id=? AND rev=?',sanitize(b.profile),id,b.rev).changes)return fail('Есть сохранение с другого устройства',409);
  return res.json({rev:b.rev+1})
  }
+ const blocked=friend=>get('SELECT 1 FROM muted WHERE (src=? AND dst=?) OR (src=? AND dst=?)',id,friend,friend,id);
  if(op==='inviteSquad'){
  if(b.id!==id||rooms.get(b.code)?.owner!==id)return fail('Создай комнату для друзей');
  if(limit('squad:'+id,4))return fail('Подожди минуту перед новым приглашением',429);
- const group=db.prepare('SELECT member FROM squad119 WHERE owner=?').all(id);
+ const group=db.prepare('SELECT member FROM squad119 WHERE owner=?').all(id).filter(x=>!blocked(x.member));
  for(const {member} of group)invites.set(member+'-'+id,{code:b.code,until:now+120000});
  return res.json({count:group.length})
  }
@@ -122,6 +123,7 @@ module.exports=(app,srv)=>{
  const friend=get('SELECT id FROM users WHERE name=?',other)?.id;
  if(!friend||friend===id)return fail(friend?'Это твой логин':'Игрок не найден');
  const relation=get('SELECT * FROM links WHERE (a=? AND b=?) OR (a=? AND b=?)',id,friend,friend,id);
+ if(op!=='remove'&&op!=='dismiss'&&blocked(friend))return fail('Игрок недоступен');
  if(op==='request'){
  if(relation)return fail('Заявка или дружба уже есть');
  if(get('SELECT count(*) AS n FROM links WHERE a=? OR b=?',id,id).n>=150)return fail('Слишком много заявок и друзей');
@@ -141,12 +143,16 @@ module.exports=(app,srv)=>{
  }else if(op==='dismiss')invites.delete(id+'-'+friend);
  else return fail('Открой свою комнату заново')
  }
+ const state=req.query.state;
+ if(op==='social'&&['menu','city','run','guest','lobby','result','private'].includes(state))presence.set(id,state);
  seen.set(id,now);
  const list=db.prepare('SELECT id,name,a,accepted FROM links JOIN users ON users.id=CASE WHEN a=? THEN b ELSE a END WHERE a=? OR b=? ORDER BY name').all(id,id,id);
  const group=new Set(db.prepare('SELECT member FROM squad119 WHERE owner=?').all(id).map(x=>x.member));
- res.json({id,list:list.map(x=>{
- const invitation=invites.get(id+'-'+x.id);
- return {name:x.name,squad:group.has(x.id),visit:!!x.accepted&&rooms.invited(x.id,id),status:x.accepted?'friend':x.a===id?'sent':'received',online:!!x.accepted&&seen.get(x.id)>now-35000,
+ const hidden=uid=>presence.get(uid)==='private';
+ const recent=(rooms.recent.get(id)||[]).filter(uid=>!hidden(uid)&&!blocked(uid)&&!list.some(x=>x.id===uid)).map(uid=>get('SELECT name FROM users WHERE id=?',uid)?.name).filter(Boolean);
+ res.json({id,recent,list:list.map(x=>{
+ const muted=!!blocked(x.id),invitation=muted?null:invites.get(id+'-'+x.id);
+ return {name:x.name,squad:group.has(x.id),visit:!!x.accepted&&!muted&&rooms.invited(x.id,id),status:x.accepted?'friend':x.a===id?'sent':'received',muted,online:!!x.accepted&&!muted&&!hidden(x.id)&&seen.get(x.id)>now-35000,state:x.accepted&&!muted&&!hidden(x.id)?presence.get(x.id):undefined,
  code:x.accepted&&invitation?.until>now&&rooms.has(invitation.code)?invitation.code:undefined}
  })})
  }catch(e){if(!res.headersSent)fail('Сервер временно недоступен',503)}
