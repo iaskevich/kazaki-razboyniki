@@ -2123,14 +2123,14 @@ let radioLines=[];
 let net=null,seats=[],members=new Map(),sent=0;
 const roomId=/^kr8-[a-f0-9]{24}$/;
 function initInvite(){
- if(roomId.test(location.hash.slice(1))){$('friends').textContent='Войти в комнату друга';$('pick').prepend($('friends'))}
+ if(roomId.test(location.hash.slice(1))){$('friends').textContent='Войти к другу';$('pick').prepend($('friends'))}
 }
 function leave(msg=''){
  window.dropCity?.();const old=net;net=null;old?.socket.close();
  if(location.hash)history.replaceState(null,'',location.pathname+location.search);
- members.clear();seats=[];$('pick').prepend($('friends'));$('friends').textContent='Играть с друзьями';
+ members.clear();seats=[];$('pick').prepend($('friends'));$('friends').textContent='Создать комнату';
  $('launch').insertBefore($('config'),$('pick'));$('room').hidden=true;$('messages').replaceChildren();
- setup(null);$('note').textContent=msg
+ setup(null);$('note').textContent=msg;menuNotice(msg)
 }
 function wire(packet){
  if(net?.socket.readyState===1&&net.socket.bufferedAmount<262144)net.socket.send(JSON.stringify(packet))
@@ -2164,34 +2164,60 @@ $('radio').onsubmit=e=>{
  if(net.host)radio(members.get(net.id),msg);else send(0,{type:'radio',msg});
  $('phrase').value='';$('phrase').blur();$('calls').hidden=true
 };
-function lobby(id,list){
+let noticeTimer116;
+function menuNotice(msg){
+ clearTimeout(noticeTimer116);
+ $('menuIssue').hidden=!msg;$('menuIssue').textContent=msg;
+ if(msg)noticeTimer116=setTimeout(()=>$('menuIssue').hidden=true,5500)
+}
+function lobby(id,list,settings={}){
+ const kind=settings.kind;
+ const ready=list.filter(m=>m.ready&&!m.host).length;
+ const self=list.find(m=>m.id===id);
+ const invalid=kind==='solo9'&&list.filter(m=>!isRed(m.id)).length!==1;
+ const labels=['kind','diff','weather'].map(k=>Array.from($(k).options).find(o=>o.value===settings[k])?.text);
+ $('roundPreview').textContent=labels.every(Boolean)?labels.join(' · '):'';
+ if(!net.host&&labels[0])$('roundPreview').textContent+=' — '+modes[kind][1];
+ $('markReady').hidden=net.host;
+ $('markReady').setAttribute('aria-pressed',String(!!self?.ready));
+ $('markReady').textContent=self?.ready?'✓ Готов · отменить':'Я готов';
+ $('shareRoom').hidden=!navigator.share;
+ $('start').textContent='Начать раунд';
+
  mode='lobby';net.id=id;seats=list.map(x=>x.id);
  $('room').hidden=false;$('sides').hidden=false;$('start').hidden=!net.host;
  $('pick').hidden=$('cover').hidden=$('bar').hidden=$('home').hidden=$('pause').hidden=true;
  $('roomSetup').append($('config'));$('config').hidden=!net.host;
- $('start').disabled=list.length<2;
- $('status').textContent='Друзья · '+list.length+'/10 · '+(isRed(id)?'Ты в команде разбойников':'Ты в команде казаков');
+ $('start').disabled=invalid||list.length<2;
+ $('status').textContent=(isRed(id)?'Ты за разбойников':'Ты за казаков')+' · '+list.length+'/10';
  $('roster').replaceChildren();
  for(const r of [false,true]){
  const team=document.createElement('div');team.className=r?'reds':'blues';
  const mates=list.filter(m=>isRed(m.id)===r);
  team.textContent=(r?'Разбойники':'Казаки')+' · '+mates.length+'/5';
- for(const m of mates){const row=document.createElement('p');row.textContent=(m.host?'★ ':'')+m.name+(m.id===id?' (ты)':'')+' · '+m.wins+' 🏆';team.append(row)}
+ for(const m of mates){const row=document.createElement('p');row.textContent=m.name+(m.id===id?' (ты)':'')+(m.wins?' · 🏆 '+m.wins:'');
+ const state=document.createElement('em');state.textContent=m.host?'Ведущий':m.ready?'✓ Готов':'В подготовке';
+ if(!m.ready&&!m.host)state.style.color='#b9c4da';
+ row.append(state);team.append(row)}
  $('roster').append(team)
  }
  $('cop').disabled=!isRed(id)||blueIds.every(i=>seats.includes(i));$('rob').disabled=isRed(id)||redIds.every(i=>seats.includes(i));
- $('info').textContent=net.host?'Отправь ссылку друзьям. Боты займут свободные места. Не закрывай вкладку.':'Выберите команду и дождитесь ведущего.';
+ $('info').textContent=invalid?'Для режима «Один против 9» в команде казаков должен быть один игрок. Смени команду или попроси друга перейти.':
+ list.length===1?'Отправь ссылку другу. Для старта нужен ещё один игрок. Боты займут свободные места.':
+ 'Готовность гостей · '+ready+' из '+(list.length-1)+'. '+(net.host?'Ты решаешь, когда начать. Оставь вкладку открытой.':self?.ready?'Ждём старта от ведущего.':'Выбери команду и отметь готовность.');
  $('hint').textContent='После каждого матча команды меняются сторонами.';
  $('invite').hidden=!net.host;cloud.label();$('groupQueue').hidden=!net.host||!cloud.current()||list.length<2||list.length>5;
 }
-function updateLobby(){
- const list=Array.from(members.values(),m=>({id:m.id,name:m.profile.name,host:!m.conn,wins:m.wins}));
- for(const m of members.values())if(m.conn)send(m.conn,{type:'lobby',id:m.id,list});else lobby(m.id,list)
+function updateLobby(reset=false){
+ const settings={kind:$('kind').value,diff:$('diff').value,weather:$('weather').value};
+ if(reset)for(const m of members.values())m.ready=false;
+ const list=Array.from(members.values(),m=>({id:m.id,name:m.profile.name,host:!m.conn,wins:m.wins,ready:!!m.ready}));
+ for(const m of members.values())if(m.conn)send(m.conn,{type:'lobby',id:m.id,list,settings});else lobby(m.id,list,settings)
 }
 function change(m,r){
  if(mode!=='lobby'||isRed(m.id)===r)return;
  const slot=(r?redIds:blueIds).find(id=>!members.has(id));if(slot==null)return;
- members.delete(m.id);m.id=slot;members.set(slot,m);updateLobby()
+ members.delete(m.id);m.id=slot;m.ready=false;members.set(slot,m);updateLobby()
 }
 function swap(){
  const next=new Map();
@@ -2231,7 +2257,7 @@ function receive(d){
  if(d.type==='party'){if(mode==='lobby'&&cloud.current()&&confirm('Ведущий зовёт в открытый матч. Перейти в очередь?'))window.partyMatch(d.key);return}
  if(d.type==='chat')return chatLine(clean(d.line,125));
  if(d.type==='lobby'&&Number.isInteger(d.id)&&d.id>=0&&d.id<10){
- if(mode!=='lobby')setup(null);lobby(d.id,d.list)
+ if(mode!=='lobby')setup(null);lobby(d.id,d.list,d.settings)
  }else if(d.type==='begin'&&mode==='lobby')begin(d.plan);
  else if(d.type==='frame'&&mode==='guest'&&d.actors?.length===10){
  all=d.actors;player=all[net.id];regroup();seats=d.seats;
@@ -2243,6 +2269,7 @@ function receive(d){
  }
 }
 function incoming(m,d){
+ if(d.type==='ready'&&mode==='lobby'&&typeof d.value==='boolean'&&!!m.ready!==d.value){m.ready=d.value;updateLobby()}
  if(d.type==='identity'&&mode==='lobby'){m.profile=validate(d.profile);updateLobby()}
  if(d.type==='side'&&typeof d.r==='boolean')change(m,d.r);
  if(d.type==='chat'&&mode==='lobby')chat(m,d.msg);
@@ -2257,7 +2284,8 @@ function incoming(m,d){
 }
 function connect(code){
  if(net)return;
- if(location.protocol==='file:')return say('Для игры с друзьями открой сайт.');
+ if(location.protocol==='file:')return menuNotice('Для игры с друзьями открой kazaki-razboiniki.com');
+ menuNotice('');$('msg').value='';
  const baseURL=location.hostname==='iaskevich.github.io'?'wss://kazaki-razboiniki.com':(location.protocol==='https:'?'wss://':'ws://')+location.host;
  const socket=new WebSocket(baseURL+'/party'),n=net={host:!code,id:0,socket};
  mode='waiting';$('room').hidden=false;$('status').textContent='Подключаемся…';
@@ -2293,16 +2321,26 @@ function connect(code){
  }
 }
 function input(){return {...axes(),face:yaw+Math.PI}}
+$('markReady').onclick=()=>{if(mode==='lobby'&&!net.host)send(0,{type:'ready',value:$('markReady').getAttribute('aria-pressed')!=='true'})};
+$('joinButton').onclick=()=>{$('joinIssue').textContent='';$('joinLink').value='';$('joinBox').showModal();$('joinLink').focus()};
+$('joinCancel').onclick=()=>$('joinBox').close();
+$('joinForm').onsubmit=e=>{
+ e.preventDefault();
+ const raw=$('joinLink').value.trim(),code=raw.slice(raw.lastIndexOf('#')+1);
+ if(!roomId.test(code)){$('joinIssue').textContent='Проверь приглашение. В конце ссылки должен быть код комнаты с #kr8-.';return}
+ $('joinBox').close();connect(code)
+};
+$('shareRoom').onclick=async()=>{try{await navigator.share({title:'Казаки-разбойники',url:$('link').value})}catch(e){if(e.name!=='AbortError')$('copy').click()}};
 $('friends').onclick=()=>{const code=location.hash.slice(1);connect(roomId.test(code)?code:null)};
 $('leave').onclick=$('endExit').onclick=$('home').onclick=()=>leave();
-$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('link').value);$('copy').textContent='Ссылка скопирована'}catch{$('link').select()}};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('link').value);$('copy').textContent='Ссылка скопирована'}catch{$('link').select();$('copy').textContent='Выделено · скопируй'}};
 for(const r of [true,false])$(r?'rob':'cop').onclick=()=>net.host?change(members.get(net.id),r):send(0,{type:'side',r});
 $('start').onclick=()=>{if(!net?.host||members.size<2||mode!=='lobby')return;
  for(const m of members.values())m.input=null;
  const plan=choose();if(plan.kind==='solo9'&&blueIds.filter(i=>members.has(i)).length!==1)return $('info').textContent='Для этого режима оставьте ровно одного казака';broadcast({type:'begin',plan});begin(plan)};
 $('again').onclick=()=>{
  if(net?.arena){leave();setTimeout(()=>window.quickGame(),300);return}
- if(net?.host){swap();setup(null);updateLobby()}
+ if(net?.host){swap();setup(null);updateLobby(true)}
  else if(!net){if(mode==='pause')pause();else if(rules.chapter!=null||rules.daily)setup(red,{...rules});else setup(red)}
 };
 $('chat').onsubmit=e=>{e.preventDefault();if(mode!=='lobby')return;
@@ -2391,7 +2429,17 @@ $('who').onclick=()=>$('profile').showModal();
 $('saveNick').onclick=()=>{profile.name=clean($('nick').value)||profile.name;save();updateProfile();$('profile').close()};
 $('help').onclick=()=>$('guide').showModal();
 $('closeGuide').onclick=()=>$('guide').close();
-$('kind').onchange=()=>{$('brief').textContent=modes[$('kind').value][1]};
+for(const key of ['kind','diff']){
+ const el=$(key);
+ try{const saved=localStorage.getItem('yard.round.'+key);if(Array.from(el.options).some(o=>o.value===saved))el.value=saved}catch{}
+ el.onchange=()=>{
+ $('brief').textContent=modes[$('kind').value][1];
+ try{localStorage.setItem('yard.round.'+key,el.value)}catch{}
+ };
+}
+for(const key of ['kind','diff','weather'])$(key).addEventListener('change',()=>{
+ if(mode==='lobby'&&net?.host)updateLobby(true)
+});
 $('kind').onchange();
 const visuals=window.visuals={photo:false,angle:0,tilt:.25};
 for(const id of ['quality','lens','seasonView','motionView','blurView','haptic65']){

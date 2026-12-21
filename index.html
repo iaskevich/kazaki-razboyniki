@@ -536,22 +536,81 @@ body[data-mode=pause] main header{z-index:16}
 .hero #launch #contract{display:none}
 #castPicker button{min-width:54px;padding:4px 7px}
 }
+.hero #pick button#friends{grid-column:1;font-size:clamp(13px,1.3vw,17px);padding:0 10px;gap:6px;min-height:46px}
+.hero #pick #friends:after{content:none}
+.hero #pick button#joinButton{grid-row:1;grid-column:2;background:#19232dec;color:var(--acid);border:1px solid #d4fb5680}
+.hero #joinButton:before{content:'↗';font-size:20px}
+.hero #pick button:focus-visible,#room button:focus-visible{outline:3px solid white;outline-offset:2px}
+#menuIssue{background:#33182b;color:white;border:1px solid #ff9292;border-radius:10px;padding:12px;position:fixed;inset:auto 5vw 12px;z-index:20}
+#joinBox{width:min(92vw,430px);text-align:left}
+#joinLink{width:100%;margin:9px 0;font-size:16px}
+#joinIssue{color:#ffb1ad}
+#joinSubmit,#room #start,#room #markReady{background:var(--acid);color:#101706;border:none}
+body:is([data-mode=lobby],[data-mode=waiting]){background:radial-gradient(ellipse at 20% 0,#253252,#0b1020 60%);min-height:100dvh;margin:0}
+body:is([data-mode=lobby],[data-mode=waiting]) main{margin:auto;width:100%}
+body:is([data-mode=lobby],[data-mode=waiting]) :is(header,#hint,#note,#stamp,#contract,#online,#castPicker){display:none!important}
+#room:not([hidden]){display:grid;gap:12px;text-align:left;background:#111929ee;border:1px solid #39475e;border-radius:20px;color:#f7f9ff;width:min(94vw,850px);margin:3vh auto;font:500 15px/1.4 "Segoe UI",sans-serif}
+#roomHead,#room #invite:not([hidden]),#room #sides:not([hidden]),#room #chat{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0}
+#roomHead{justify-content:space-between}
+#roomHead span{color:var(--acid);font-size:11px;font-weight:900;letter-spacing:.14em}
+#room #status{display:block;font-size:clamp(16px,2vw,23px)}
+#room #roundPreview{background:#232e45;padding:11px 15px;border-radius:12px;font-weight:700}
+#room #roundPreview:empty,#room #roomSetup:empty,body[data-mode=waiting] #room>:not(#roomHead){display:none}
+#room button,#room input,#room select{margin:0;padding:10px 14px;border:1px solid #404e66;background:#202c42;border-radius:10px;color:white;box-shadow:none;min-height:44px}
+#room #msg,#room #link{min-width:0;flex:1 1 130px;font-size:16px;background:#0b1220}
+#room #roster{margin:0;gap:8px}
+#room #roster>div{background:#172c49;color:#94cdff;border-top:3px solid currentColor;overflow-wrap:anywhere;font-weight:750}
+#room #roster .reds{background:#382135;color:#ffa7ab}
+#room #roster p{font-weight:500}
+#room #roster em{display:block;color:var(--acid);font:700 12px/1.5 "Segoe UI",sans-serif}
+#room #sides button{flex:auto}
+#room #markReady[aria-pressed=true]{color:var(--acid);background:#293925;border:1px solid #9ba941;transition:none}
+#room #markReady{transition:none}
+#room #roomSetup #config{max-width:none;width:100%;margin:0;text-align:left}
+#room #roster>div:only-child{grid-column:1/-1}
+body:not(.hero) #menuIssue{display:none}
+#room #sides #cop,#room #sides #rob{flex:1 1 35%}
+@media(min-width:700px){#room #sides #cop,#room #sides #rob{flex:1 1 20%}}
+#room #info,#room #brief{color:#c5d1e6;margin:0;font-size:14px}
+#room #roomSetup{margin:0}
+#room #config:not([hidden]){display:grid;gap:8px;grid-template-columns:1fr auto;align-items:end}
+#room #brief{grid-column:1/-1;grid-row:2}
+#room .picks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#room .picks label{display:grid;gap:4px;min-width:0}
+#room select{width:100%}
+#room #messages{background:#090f1c;height:85px}
+#room #messages:empty{height:auto}
+#room #messages:empty:before{content:'Чат комнаты';color:#98a7bf}
+@media(max-width:600px){
+.hero #pick button#friends,.hero #pick button#red,.hero #pick button#blue,.hero #pick button#city,.hero #pick button#quick{font-size:clamp(11px,3.3vw,14px);padding:0 5px;gap:4px}
+#room:not([hidden]){gap:9px;margin:10px auto;padding:12px}
+#room button,#room input,#room select{padding:8px;font-size:13px}
+#room #roomHead>div{max-width:74%}
+#room #config:not([hidden]){grid-template-columns:1fr}
+#room #link{flex-basis:100%}
+#room #invite button{flex:auto}
+#room #roster>div{padding:8px}
+}
+@media(max-height:460px){.hero #pick button#friends{min-height:40px}}
 </style>
-<main><nav id="castPicker" aria-label="Выбрать персонажа"><button>Илья</button><button>Ника</button><button>Марк</button></nav><div id="launch"><span id="stamp">Сезон 01　 /　 Лето во дворе</span><header><h1><b>Казаки</b><span>-</span><i>разбойники</i></h1><div> <button id="pause" hidden>Пауза</button> <button id="home" hidden>В меню</button></div></header>
+<div id="menuIssue" hidden role="alert"></div><main><nav id="castPicker" aria-label="Выбрать персонажа"><button>Илья</button><button>Ника</button><button>Марк</button></nav><div id="launch"><span id="stamp">Сезон 01　 /　 Лето во дворе</span><header><h1><b>Казаки</b><span>-</span><i>разбойники</i></h1><div> <button id="pause" hidden>Пауза</button> <button id="home" hidden>В меню</button></div></header>
 <div id="room" hidden>
-<strong id="status" role="status"></strong>
-<div id="invite" hidden><input readonly id="link" aria-label="Ссылка для друзей"> <button id="inviteFriends" hidden>Позвать друзей</button><button id="copy">Скопировать ссылку</button></div>
+<div id="roomHead"><div><span>КОМНАТА ДРУЗЕЙ</span><strong id="status" role="status"></strong></div><button id="leave">Выйти</button></div>
+<div id="roundPreview"></div>
+<div id="invite" hidden><input readonly id="link" aria-label="Ссылка для друзей"> <button id="inviteFriends" hidden>Позвать друзей</button><button id="copy">Скопировать ссылку</button><button id="shareRoom" hidden>Поделиться</button></div>
 <div id="roster"></div>
-<div id="sides" hidden><button id="cop"><b>За казаков</b></button><button id="rob"><i>За разбойников</i></button> <button id="groupQueue" hidden>В лигу группой</button><button id="start">Начать раунд</button></div>
+<div id="sides" hidden><button id="cop"><b>За казаков</b></button><button id="rob"><i>За разбойников</i></button> <button id="groupQueue" hidden>В лигу группой</button><button id="markReady" hidden>Я готов</button><button id="start">Начать раунд</button></div>
 <small id="info">До десяти игроков</small>
-<div id="roomSetup"></div><div id="messages" aria-live="polite"></div><form id="chat"><input id="msg" autocomplete="off" maxlength="100" placeholder="Написать друзьям…"><button>Отправить</button></form><button id="leave">Выйти из комнаты</button></div>
+<div id="roomSetup"></div><div id="messages" aria-live="polite"></div><form id="chat"><input id="msg" autocomplete="off" maxlength="100" placeholder="Написать друзьям…"><button>Отправить</button></form></div>
+<dialog id="joinBox"><form id="joinForm"><h2>Войти к друзьям</h2><label>Ссылка на комнату<input id="joinLink" required autocomplete="off" maxlength="512" placeholder="Вставь приглашение" spellcheck="false"></label><p id="joinIssue" role="alert"></p><button type="button" id="joinCancel">Назад</button> <button id="joinSubmit">Войти</button></form></dialog>
+
 <div id="config">
 <div class="picks"><label>Режим<select id="kind"><option value="heist">Ограбление</option><option value="night">Ночная охота</option><option value="escape">Побег</option><option value="virus">Заражение</option><option value="hide">Прятки</option><option value="classic">Классика</option><option value="prop">Маскировка</option><option value="solo9">Один против 9</option><option value="mole">Предатель</option><option value="vault">Большое дело</option></select></label>
 <label>Сложность<select id="diff"><option value="0">Новичок</option><option value="1">Обычная</option><option value="2" selected>Эксперт</option></select></label>
 </div>
 <p id="brief"></p><button id="advanced">Графика и погода ⚙</button>
 </div>
-<div id="pick"><button id="residence">Дом и гараж</button><button id="lessons">Обучение</button><button id="city">В город</button><button id="quick">Быстрый матч</button><button id="friends">Играть с друзьями</button><button id="blue">За казаков</button><button id="red">За разбойников</button></div>
+<div id="pick"><button id="residence">Дом и гараж</button><button id="lessons">Обучение</button><button id="city">Город онлайн</button><button id="quick">Матч онлайн</button><button id="friends">Создать комнату</button><button id="joinButton">По ссылке</button><button id="blue">Казаки · соло</button><button id="red">Разбойники · соло</button></div>
 <button id="contract" onclick="$('season').click()"></button><div id="online">До 10 игроков · Один город · Девять станций</div></div>
 <nav id="topTools"><button id="season">Сезон</button><button id="account">Войти</button><button id="who"></button><button id="sound">Звук</button><button id="help">Правила</button></nav>
 <dialog id="estate"><button id="estateClose" aria-label="Закрыть">×</button><small id="estateFunds"></small><h2 id="estateTitle"></h2><nav id="estateTabs"></nav><canvas id="interior" hidden></canvas><div id="estateMain"></div><div id="estateNote" role="status"></div></dialog>
