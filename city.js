@@ -58,6 +58,7 @@ window.matchProgress=(old,me,won,party,receipt)=>{
  const box=$('xpReport');box.hidden=false;box.replaceChildren();
  box.classList.toggle('promotion125',p.level>before.level);
  for(let i=6;i<=9;i++)if(life.owned(profile,'paint',i)&&!life.owned(old,'paint',i))text('strong','Открыта окраска «'+life.catalogue.paint[i][0]+'» · Гараж',box);
+ if(me.errands)text('div','События · +'+me.errands*60+' XP · +'+me.errands*30+' монет',box);
  if(me.score>(old.best125||0))text('strong','Личный рекорд · '+me.score+' очк.',box);
  if(profile.coop125>(old.coop125||0))text('div','Командная цель · оба набрали очки ✓',box);
  const tasks=(profile.daily||0)-(profile.today===old.today?old.daily||0:0);
@@ -69,6 +70,7 @@ window.matchProgress=(old,me,won,party,receipt)=>{
  const bar=text('progress','',box);bar.max=p.cost;bar.value=p.cost-p.rest;
  bar.setAttribute('aria-label','До уровня '+(p.level+1)+' осталось '+p.rest+' XP');
  const parts=['Матч +50','Очки +'+Math.min(600,me.score)];
+ if(me.errands)parts.push('События +'+me.errands*60);
  if(won)parts.push('Победа +75');
  if(party)parts.push('Сеть +40');
  if(receipt.first)parts.push('Первая победа +60');
@@ -179,6 +181,9 @@ function editor(){
 window.afterGame=(won,me)=>{
  if(profile.today!==today()){profile.today=today();profile.streak=0}
  const before=profile.streak||0;profile.streak=life.missions(today()).reduce((mask,[,ok],i)=>ok(me)?mask|1<<i:mask,before);
+ const rep='rep'+Math.min(9,Math.max(0,me.area||0));
+ profile[rep]=(profile[rep]||0)+10+(won?5:0)+20*(me.errands||0);
+ profile.finds=(profile.finds||0)|(me.finds||0);
  const hero='hero'+(profile.actor||0);
  profile[hero]=(profile[hero]||0)+Math.min(300,50+me.score);
  profile.roadXP=(profile.roadXP||0)+Math.min(500,Math.floor(me.km||0));
@@ -189,7 +194,7 @@ window.afterGame=(won,me)=>{
  const count=x=>x.toString(2).split('1').length-1;
  profile.daily=count(profile.streak);const earned=(profile.daily-count(before))*30;
  if(won&&rules.chapter!=null)profile.chapter=Math.max(profile.chapter||0,rules.chapter+1);
- profile.history=[(won?'Победа':'Поражение')+' · '+modes[rules.kind][0]+' · '+me.score+' · '+zones[rules.place],...profile.history||[]].slice(0,8);return earned
+ profile.history=[(won?'Победа':'Поражение')+' · '+modes[rules.kind][0]+' · '+me.score+' · '+zones[me.area??rules.place]+' · +'+earned+' за день',...profile.history||[]].slice(0,8);return earned
 };
 $('season').onclick=()=>page(0);$('exitAtlas').onclick=()=>atlas.close();
 $('city').onclick=()=>openArena('city');$('quick').onclick=window.quickGame=()=>openArena('quick');
@@ -203,7 +208,7 @@ window.partyMatch=key=>{
 };
 $('groupQueue').onclick=()=>{
  const key=Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,'0')).join('');
- broadcast({type:'party',key});setTimeout(()=>window.partyMatch(key),350)
+ if(net.private129)send(0,{type:'party',key});else broadcast({type:'party',key});setTimeout(()=>window.partyMatch(key),350)
 };
 function openArena(type,name){
  if(!login())return;
@@ -324,7 +329,7 @@ window.cityUI=dt=>{
  if($('district').textContent!==label)$('district').textContent=label;
  if(round.ballot&&player.r&&!balloted){
  balloted=true;const list=$('suspects');list.replaceChildren();
- for(const p of gang)if(p!==player)btn(p.name,()=>{if(net&&!net.host)send(0,{type:'vote',id:p.id});else vote(player,p.id);$('ballot').close()},list);
+ for(const p of gang)if(p!==player)btn(p.name,()=>{if(net&&(!net.host||net.private129))send(0,{type:'vote',id:p.id});else vote(player,p.id);$('ballot').close()},list);
  $('ballot').showModal()
  }
  if(!round.ballot&&$('ballot').open)$('ballot').close();

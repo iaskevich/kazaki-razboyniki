@@ -1113,6 +1113,7 @@ function clearView(a,b){
 
 let tilt=.48,yaw=0,wide=false,stealth=false,drag=null;
 function axes(){
+ if(window.phoneOpen)return {type:"input",x:0,y:0,sprint:false,sneak:false};
  let u=+(keys.KeyD||keys.ArrowRight||0)-(keys.KeyA||keys.ArrowLeft||0);
  let v=+(keys.KeyS||keys.ArrowDown||0)-(keys.KeyW||keys.ArrowUp||0);
  if(pointer){u=pointer.x;v=pointer.y}
@@ -1228,4 +1229,4 @@ onkeydown=e=>{if(e.target.tagName==='SELECT'||e.target.tagName==='INPUT')return;
 $('dash').onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);keys.ShiftLeft=1};$('dash').onlostpointercapture=()=>keys.ShiftLeft=0;
 if(matchMedia('(pointer:coarse)').matches)$('controls').textContent='Веди пальцем слева для движения, справа — для поворота камеры.';
 
-</script><script src="life.js"></script><script src="career.js"></script><script src="play.js"></script><script src="accounts.js"></script><script src="city.js"></script><script src="district.js"></script><script src="interface.js"></script></html>
+</script><script src="life.js"></script><script src="career.js"></script><script src="play.js"></script><script src="accounts.js"></script><script src="city.js"></script><script src="district.js"></script><script src="interface.js"></script><script src="phone.js"></script></html>

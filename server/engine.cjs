@@ -201,7 +201,7 @@ const modes={
 const places=['Двор','Старый город','Парк','Мегаполис'],weatherNames=['Ясно','Дождь','Туман','Снег'];
 const skins=['Искра','Ветер','Лис · янтарные очки','Север'],tints=['#ffd36a','#72e9da','#fa9ccc','#b498ff','#9cdc52'];
 const clean=(s,max=16)=>String(s||'').replace(/[<>\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,max);
-const identity=()=>({name:profile.name,look:profile.look,tint:profile.tint,job:+profile.job||0,gear:life.loadout(profile),boost:profile.boost});
+const identity=()=>({name:profile.name,title:profile.title130||0,look:profile.look,tint:profile.tint,job:+profile.job||0,gear:life.loadout(profile),boost:profile.boost});
 const fit=g=>({actor:[1,2].includes(g?.actor)?g.actor:0,model:[0,1,2,3,4,5,6].includes(g?.model)?g.model:-1,paint:/^#[0-9a-f]{6}$/i.test(g?.paint)?g.paint:'',kit:[1,2].includes(g?.kit)?g.kit:0,style:[1,2,3,4,5].includes(g?.style)?g.style:0,...Object.fromEntries(['hair','face','shoes','dance'].map(k=>[k,[1,2,3].includes(g?.[k])?g[k]:0]))});
 const validate=u=>({name:clean(u?.name)||'Гость',gear:fit(u?.gear),look:[0,1,2,3,4,5,6,7].includes(u?.look)?u.look:0,tint:tints[u?.tint]?Number(u.tint)||0:0,job:[0,1,2,3,4].includes(u?.job)?u.job:0,boost:!!u?.boost});
 const jobNames=[['Следопыт','Спринтер','Наблюдатель','Капитан','Искатель'],['Ниндзя','Акробат','Хамелеон','Иллюзионист','Спасатель']];
@@ -1616,8 +1616,122 @@ function overpass95(p,dt){
  p.moving=true;p.dashing=a<6.2;p.hidden=false;
  if(b.u>=27.8){p.bridge95=null;p.interact=.75;p.next=p.trail=cell(p);p.dashing=false}
 }
+// Match-local equipment and contracts. Timers run on the simulation clock.
+function kit128(p){
+ return p.pack??={bag:[0,1,2,3],boot:[4,5],home:[0,1,2,3,4,5],cd:0,done:0,bits:0,points:[],offer:-1}
+}
+const contracts127=['Тайная доставка','По следам машины','Уличная гонка','Операция вдвоём','Капсула времени','Дело в банке','Погоня по кольцу','Просьба прохожего'];
+const equip128=['Дым','Фонарь','Бинокль','Отмычка','Маячок','Ремкомплект'];
+function jobs127(p,k){
+ const seed=rules.key>>>0,slot=Math.floor(round.transit/90);
+ const stations=atlas.stops.map(s=>({...point(s.entrance),name:s.name}));
+ const pick=(arr,i)=>arr[(seed+slot*7+i)%arr.length];
+ const at=(v,name)=>({x:v.x*16,y:v.z*16,name,deck:0});
+ const cars=atlas.fleet(round,all).filter(c=>!c.route&&!c.medic&&!round.cars[c.id]);
+ const doors=objects.filter(o=>o.type==='door');
+ const base=pick(stations,0),last=pick(stations,3);
+ const street=i=>at(pick(atlas.shelters,i),'Контрольная точка');
+ const door=doors.length?pick(doors,2):base;
+ if(k===1&&cars.length){const c=pick(cars,0);return [{...at(c,'Пропавшее авто'),missing:c.id},at(pick(atlas.garages,1),'Гараж')]}
+ if(k===2)return [street(0),street(1),street(2)];
+ if(k===3)return [base,last];
+ if(k===4)return [base,pick(stations,1),last];
+ if(k===5)return [{x:door.x,y:door.y,name:'Сейф · нужна отмычка'},last];
+ if(k===6){const c=atlas.fleet(round,all).find(c=>c.route&&!c.medic&&!round.cars[c.id]);if(c)return [{...at(c,'Перехвати машину'),followCar:c.id},street(2)]}
+ if(k===7)return [at(pick(atlas.shelters,3),'Прохожий'),last];
+ return [base,last]
+}
+function event127(p){
+ if(!atlas||!human(p)||rules.public||rules.custom||rules.kind==='hub')return;
+ const b=kit128(p),now=round.transit;
+ if(b.next>now)return;b.next=now+.2;
+ if(b.tag!=null&&b.tagUntil>now){
+ const c=all.find(a=>a.auto?.id===b.tag)?.auto||atlas.fleet(round,all).find(c=>c.id===b.tag);
+ if(c)b.location={x:16*c.x,y:16*c.z,name:'Маячок'}
+ }else delete b.location;
+ if(b.live&&b.until<=now){b.live=false;b.tip='Время вышло';b.points=[]}
+ const slot=Math.floor(now/90);
+ if(!b.live&&b.offer!==slot&&b.done<2&&time>20){
+ b.offer=slot;b.tip='';b.step=0;b.open=false;
+ b.kind=((rules.key>>>0)+slot*3)%contracts127.length;
+ if(b.kind===3&&(!net||![...members.keys()].some(i=>p.id!==i&&all[i].r===p.r)))b.kind=7;
+ b.points=jobs127(p,b.kind);b.until=Math.min((slot+1)*90,now+time)
+ }
+ if(p.caught||p.deck||p.trip||p.inside>=0)return;
+ const npc=atlas.shelters.find(s=>Math.hypot(p.x/16-s.x,p.y/16-s.z)<6);
+ if(!b.live&&npc&&b.npc!==npc.id&&b.done<2&&time>25&&b.kind!==7){
+ b.npc=npc.id;b.kind=7;b.points=jobs127(p,7);b.points[0]={x:npc.x*16,y:npc.z*16,name:'Прохожий'};b.tip='Прохожий просит помочь'
+ }
+ if(!b.live)return;
+ const o=b.points[b.step];if(!o)return;
+ if(o.followCar!=null||o.missing!=null){
+ const id=o.followCar??o.missing;
+ const c=all.find(a=>a.auto?.id===id)?.auto||round.cars[id]!==true&&round.cars[id]||atlas.fleet(round,all).find(c=>c.id===id);
+ if(c){o.x=16*c.x;o.y=16*c.z}
+ }
+ const r=b.kind===2||b.kind===6?14:7;
+ if(Math.hypot(p.x-o.x,p.y-o.y)>r*16)return;
+ if(b.kind===2&&(!p.auto||isRider(p))){b.tip='Нужно быть за рулём';return}
+ if(b.kind===1&&b.step===1&&(!p.auto||b.points[0].missing!=null&&p.auto.id!==b.points[0].missing)){b.tip='Приедь на пропавшей машине';return}
+ if(b.kind===3&&![...members.keys()].some(i=>i!==p.id&&all[i].r===p.r&&!all[i].caught&&dist(all[i],p)<160)){b.tip='Дождись напарника в радиусе 10 м';return}
+ if(b.kind===5&&!b.step&&!b.open){b.tip='Открой сейф отмычкой';return}
+ if(b.kind===1&&b.step===0&&o.missing!=null&&p.auto?.id!==o.missing){b.tip='Сядь в пропавшую машину';return}
+ if(b.kind===4)b.bits|=1<<Math.min(9,district(p));
+ b.step++;b.tip='';
+ if(b.step===b.points.length){
+ b.done++;b.live=false;b.place=Math.min(9,district(p));b.points=[];b.tip='Выполнено · +30 монет и 60 XP в конце матча';
+ effect('pulse',p,1,45)
+ }
+}
+function kitAction128(p,key){
+ if(!atlas||!human(p)||rules.public||rules.custom||rules.kind==='hub')return;
+ const b=kit128(p),now=round.transit;
+ const [,op,n,id]=key.split('/'),i=+n;
+ if(op==='accept'&&!b.live&&b.points.length&&b.until>now&&b.done<2){
+ b.live=true;b.until=now+Math.min(time,b.kind===2?75:135);b.tip='';return
+ }
+ if(op==='cancel'&&b.live){b.live=false;b.points=[];b.tip='Отменено';return}
+ if(op==='car'&&!p.auto&&!p.usedCar&&p.gear?.model>=0&&!p.deck&&p.inside<0&&!p.trip){
+ const parked=atlas.fleet(round,all).filter(c=>!c.route&&!round.cars[c.id]&&!c.medic).sort((a,c)=>Math.hypot(p.x/16-a.x,p.y/16-a.z)-Math.hypot(p.x/16-c.x,p.y/16-c.z))[0];
+ if(parked){round.cars[parked.id]={...parked,model:p.gear.model,paint:p.gear.paint,kit:p.gear.kit,hp:100,ownerTag:p.id+1};p.usedCar=true;b.car={x:parked.x*16,y:parked.z*16,name:'Личная машина'}}
+ return
+ }
+ if(!Number.isInteger(i)||i<0||i>5)return;
+ const stash=p.auto?b.boot:p.inside>=0?b.home:null;
+ if(op==='take'||op==='store'){
+ if(!stash)return;
+ const [from,to]=op==='take'?[stash,b.bag]:[b.bag,stash];
+ if(from.includes(i)&&to.length<(to===b.bag?4:6)){from.splice(from.indexOf(i),1);to.push(i)}
+ return
+ }
+ if(!b.bag.includes(i))return;
+ if(op==='give'){
+ const a=all[+id];
+ if(!a||a===p||!human(a)||a.r!==p.r||a.caught||dist(a,p)>96||a.inside!==p.inside||kit128(a).bag.length>=4)return;
+ kit128(a).bag.push(i)
+ }else if(op==='use'&&b.cd<=now){
+ if(i===0)effect('smoke',p,5,85);
+ if(i===1)p.flash=12;
+ if(i===2)p.scope=10;
+ if(i===3){
+ if(b.kind!==5||!b.live||b.step||Math.hypot(p.x-b.points[0].x,p.y-b.points[0].y)>112)return;
+ b.open=true
+ }
+ if(i===4){
+ const c=p.auto||nearbyCar(p);if(!c)return;
+ b.tag=c.id;b.tagUntil=now+45
+ }
+ if(i===5){
+ if(!p.auto||isRider(p)||Math.abs(p.auto.v)>1||p.auto.hp>=100)return;
+ p.auto.hp=Math.min(100,p.auto.hp+40);delete p.auto.flat108
+ }
+ b.cd=now+10
+ }else return;
+ b.bag.splice(b.bag.indexOf(i),1)
+}
 function action(p,key){
  if(!p||p.over96||p.bridge95||p.commute||p.climbing||p.leap||p.drop65||p.fall>0||p.lift||p.caught||round.wait>0&&!p.r)return;
+ if(typeof key==='string'&&key.startsWith('kit/'))return kitAction128(p,key);
  if(key==='use'){
  const b=crossing95(p);
  if(b){p.bridge95=b;p.hidden=false;p.sneak=false;p.charge=p.progress=0;return}
@@ -1694,7 +1808,7 @@ function issue(key){
  if(!active())return;
  if(key==='slide'&&!player.auto&&(stealth||keys.KeyC||player.crawl113))key='crawl113';
  if(player.auto&&key==='c'){rearView=!rearView;return}
- if(net&&!net.host)send(net.conn,{type:'act',key});else action(player,key)
+ if(net&&(!net.host||net.private129))send(net.conn,{type:'act',key});else action(player,key)
 }
 function signal(p,j){
  if(!p||p.emote>0||!Number.isInteger(j)||j<0||j>=calls.length)return;
@@ -2139,6 +2253,7 @@ function tick(dt){
  })
  }
  for(const p of all){
+ event127(p);
  const airborne103=p.jump;
  for(const k of ['scan','safe','scope','flash','camo','noise','interact','jump','emote','memory','locked'])p[k]=Math.max(0,(p[k]||0)-dt);
  if(airborne103&&!p.jump&&!p.ride)p.land103=p.hood103?.83:p.vault?.57:1;
@@ -2191,7 +2306,12 @@ function tick(dt){
  }
  const metres=Math.min(dt*20,Math.hypot(p.x-x,p.y-y)/16);
  if(metres>.015&&!isRider(p)||p.hidden&&p.sneak)p.activeSeconds+=dt;
- if(p.auto&&!isRider(p))p.km+=metres;
+ if(p.auto&&!isRider(p)){
+ p.km+=metres;
+ if(human(p)&&Number.isInteger(p.auto.model)){
+ const rides=p.rides??={};rides[p.auto.model]=(rides[p.auto.model]||0)+metres
+ }
+ }
  if(!p.auto)p.steps+=metres;
  p.moving=Math.hypot(p.x-x,p.y-y)>.04;
  if(!member&&p!==player&&!p.auto&&p.moving)p.face=Math.atan2(p.x-x,p.y-y);
@@ -2286,7 +2406,7 @@ function networkFrame(t){
  (parked109??={...round.cars})[id]={id,x,z,yaw,model,paint,hp,kit,panels,v:0}
  }
  if(!full)return {id:p.id,r:p.r,x:-999,y:-999,name:p.name,score:p.score,safe:0,caught:false};
- const {report114,next,aim,old,trail,last,memory,spy,motor,search,engineTrail,footUntil,strideSpeed,travelX,travelY,...rest}=p;if(p.id===id)rest.spy=spy;
+ const {pack,rides,report114,next,aim,old,trail,last,memory,spy,motor,search,engineTrail,footUntil,strideSpeed,travelX,travelY,...rest}=p;if(p.id===id){rest.spy=spy;rest.pack=pack}
  if(p.privateCall&&viewer.r!==p.r){rest.emote=0;rest.emotion=''}
  return rest
  });
@@ -2297,7 +2417,7 @@ function networkFrame(t){
 
 function finish(win,why){
  mode='result';
- const table=all.map(p=>({id:p.id,name:p.name,km:p.km,steps:p.steps,activeSeconds:p.activeSeconds,start:p.startRed,r:p.r,caps:p.caps,saves:p.saves,jobs:p.jobs,score:p.score+(win===p.r&&!(rules.kind==='virus'&&p.startRed&&!p.r)?100:0)})).sort((a,b)=>b.score-a.score);
+ const table=all.map(p=>({id:p.id,name:p.name,km:p.km,rides:p.rides,steps:p.steps,errands:p.pack?.done||0,finds:p.pack?.bits||0,area:p.pack?.place??district(p),activeSeconds:p.activeSeconds,start:p.startRed,r:p.r,caps:p.caps,saves:p.saves,jobs:p.jobs,score:p.score+(win===p.r&&!(rules.kind==='virus'&&p.startRed&&!p.r)?100:0)})).sort((a,b)=>b.score-a.score);
  onEnd({type:'end',win,why,secret,table})
 }
 prep(plan);loadPlan(plan);mode='run';reveal=0;secret=['ЛИСА','НОЧЬ','СОВА'][Math.floor(Math.random()*3)];seed=100+rules.key%1000000;populate(false);
@@ -2306,7 +2426,8 @@ return {all,step(dt){if(mode!=='run')return;tick(dt);elapsedServer+=dt*1000;netw
  if(d.type==='input'&&Number.isFinite(d.x)&&Number.isFinite(d.y)&&Math.abs(d.x)<5&&Math.abs(d.y)<5){
  m.input={x:d.x,y:d.y,face:Number.isFinite(d.face)?d.face:0,sprint:!!d.sprint,sneak:!!d.sneak};m.last=performance.now()
  }
- if(d.type==='act'&&typeof d.key==='string')action(p,d.key);
+ if(d.type==='act'&&typeof d.key==='string'&&d.key.length<48)action(p,d.key);
  if(d.type==='signal')signal(p,d.j);
-},drop(id){const p=all[id];if(p.auto)leaveCar(p);if(p.inside>=0)exitPlace(p);p.next=cell(p);p.dashing=false;members.delete(id)}}
+ if(d.type==='vote')vote(p,d.id);
+},drop(id){const p=all[id];if(p.auto)leaveCar(p);if(p.inside>=0)exitPlace(p);p.next=cell(p);p.dashing=false;members.delete(id);seats.splice(seats.indexOf(id),1)}}
 }

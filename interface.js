@@ -144,7 +144,7 @@ $('pins123').onclick=()=>{
  if(ping&&ping.game===player.id&&ping.atlas===atlas&&ping.expires>clock)btn(ping.title,()=>waypoint(ping.x,ping.y,ping.title,ping.deck));
  btn('Отправить метку команде',()=>{
  const p=destination||player;
- if(net.host)window.relay123(members.get(net.id),p);else send(0,{type:'ping123',x:p.x,y:p.y,deck:p.deck});
+ if(net.host&&!net.private129)window.relay123(members.get(net.id),p);else send(0,{type:'ping123',x:p.x,y:p.y,deck:p.deck});
  hub.close();overview=false;tell('Метка отправлена')
  })
  }
@@ -214,6 +214,7 @@ window.line123=(ctx,nav,color)=>{
 
 let partyList=[],listening=false,stream=null,record=null,held=false;
 window.transfer124=id=>{
+ if(net?.private129)return send(0,{type:'lead124',id});
  if(!net?.host||mode!=='lobby'||!members.has(id))return;
  net.leader=members.get(id).conn;updateLobby(true)
 };
@@ -223,14 +224,14 @@ window.party124=(list,leader,settings)=>{
  window.team124.forEach((m,i)=>{all[i].gear=fit(m.gear)});
  $('lead124').hidden=!net.leads&&!net.host;
  $('lead124').textContent=net.leads?'Передать лидерство':'Вернуть лидерство';
- if(!net.host&&net.leads)for(const k of ['kind','diff','weather']){
+ if(net.leads||net.host)for(const k of ['kind','diff','weather']){
  $(k).value=settings[k];$('brief').textContent=modes[settings.kind][1]
  }
 };
 $('lead124').onclick=()=>{
  if(net.host&&!net.leads){window.transfer124(net.id);return}
  page('Передать лидерство');
- el('p','Лидер выбирает режим и запускает матч. Создатель комнаты должен остаться в игре.');
+ el('p','Лидер выбирает режим и запускает матч. При выходе создателя комната продолжит работу.');
  for(const m of partyList)if(m.id!==net.id)btn(m.name,()=>{
  hub.close();if(net.host)window.transfer124(m.id);else send(0,{type:'lead124',id:m.id})
  });

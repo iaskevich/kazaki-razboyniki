@@ -10,17 +10,22 @@ module.exports=function(srv,identify,db){
  const visit=require('./homes.cjs')(db,send);
  rooms.invited=visit.invited;
  rooms.town=require('./town.cjs')(db,srv,send);
+ const private129=require('./party.cjs')(srv,rooms,send,blocked,recent);
  wss.on('connection',(ws,req)=>{
   if(wss.clients.size>140||!['https://kazaki-razboiniki.com','https://www.kazaki-razboiniki.com','https://iaskevich.github.io','http://127.0.0.1:16742','http://localhost:16742'].includes(req.headers.origin))return ws.close(1008);
-  let link,flat,town,room,id,rate=0,last=Date.now();
+  let party,link,flat,town,room,id,rate=0,last=Date.now();
   ws.alive=true;ws.on('pong',()=>ws.alive=true);ws.on('error',()=>ws.terminate());
-  const deadline=setTimeout(()=>{if(!room&&!town&&!flat)ws.close()},10000);
+  const deadline=setTimeout(()=>{if(!party&&!room&&!town&&!flat)ws.close()},10000);
   ws.on('message',raw=>{
    if(Date.now()-last>=1000){last=Date.now();rate=0}
    if(++rate>(id===0?420:70))return ws.close(1008);
    try{
     const m=JSON.parse(raw);
     if(link&&link.ws!==ws)return;
+    if(party){party(m);return}
+    if(!room&&!town&&!flat&&m.v===129&&['join','resume'].includes(m.type)){
+     party=private129(ws,identify(req),m);return
+    }
     if(flat){flat(m);return}
     if(!room&&!town&&m.type==='visit'){flat=visit(ws,identify(req),m);return}
     if(town){if(raw.length<1024)town(m);return}
@@ -43,7 +48,7 @@ module.exports=function(srv,identify,db){
       room={code,owner:identify(req),host:ws,clients:new Map(),seq:0};rooms.set(code,room);id=0;send(ws,{type:'host',code});
      }else{
       const r=rooms.get(m.code);
-      if(!r||r.clients.size>=9||blocked(r.owner,identify(req))){send(ws,{type:'busy'});return ws.close()}
+      if(!r?.clients||r.clients.size>=9||blocked(r.owner,identify(req))){send(ws,{type:'busy'});return ws.close()}
       room=r;id=++room.seq;room.clients.set(id,ws);
       send(ws,{type:'guest'});send(room.host,{type:'joined',id})
      }

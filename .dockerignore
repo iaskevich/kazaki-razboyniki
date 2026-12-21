@@ -15,6 +15,7 @@ server/*
 !basis75/*
 !Three-LICENSE.txt
 !server/rooms.cjs
+!server/party.cjs
 !play.js
 
 !accounts.js
@@ -27,3 +28,4 @@ server/*
 !life.js
 !district.js
 !interface.js
+!phone.js
