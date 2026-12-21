@@ -17,12 +17,21 @@ export function breeze(shader,grass=false){
  ${grass?`
  vec2 diff=loc-foot;
  float press=1.-smoothstep(.07,.89,dot(diff,diff));
- flow=flow*.34+diff*press*2.3;
+ vec2 velocity98=wake85.zw;
+ vec2 axis98=velocity98/max(.01,length(velocity98));
+ vec2 track98=loc-wake85.xy;
+ float axle98=abs(dot(track98,vec2(axis98.y,-axis98.x)));
+ float along98=dot(track98,axis98);
+ float rut98=(1.-smoothstep(.12,.43,abs(axle98-.8)))*(1.-smoothstep(1.4,4.,abs(along98+.92)))*smoothstep(.02,.3,length(velocity98));
+ press=max(press,rut98);
+ flow=flow*.34+diff*min(press,1.-smoothstep(.1,1.,dot(diff,diff)))*2.3-axis98*rut98;
  transformed.y*=1.-press*.56;
  float flex=position.y;
  leafTone=.91+.14*sin(loc.x*1.42+loc.y)+position.y*1.8+.08*ripple;
  `:`
  float flex=smoothstep(1.3,7.,position.y)*.19;
+ float rain98=storm*(.63+.37*sin(1.8*windTime+loc.x));
+ transformed.y-=rain98*flex*.84;
  flow.y+=.22*sin(position.z*4.+wave*2.2);
  leafTone=.73+.36*smoothstep(1.,6.,position.y)+.082*ripple;
  `}

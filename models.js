@@ -47,10 +47,25 @@ export function sycamore(variant){
  const m=new T.MeshLambertMaterial({map:texture(id),side:T.DoubleSide,
  alphaTest:leaf?.45:0,color:leaf?[0xffffff,0xffc981,0xc3edab][variant]:0xffffff});
  if(leaf)m.onBeforeCompile=s=>breeze(s);
+ else if(variant===1)m.onBeforeCompile=s=>{
+ s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`
+ #include <map_fragment>
+ float lenticel98=smoothstep(.18,.41,diffuseColor.r*3.1);
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.77,.735,.67),lenticel98*.83);
+ `)
+ };
  const key=id+variant;
  if(!branches.has(key)){
  const geo=geometry(id).clone();
  geo.rotateY(variant*2.17);geo.scale([1.01,.76,1.09][variant],[1.04,1.22,.82][variant],[1,.75,1.08][variant]);geo.translate(0,-.02,0);
+ // The same continuous deformation is applied to branches and leaf cards.
+ const p=geo.attributes.position;
+ for(let i=0;i<p.count;i++){
+ const y=p.getY(i),crown=T.MathUtils.smoothstep(y,1.75,5.85);
+ const radius=variant===1?1-.32*crown:variant===0?1+.17*crown:1-.13*crown;
+ p.setXYZ(i,p.getX(i)*radius+(variant-1)*.17*crown,y*(1+(variant===0?-.08:.04)*crown),p.getZ(i)*radius)
+ }
+ geo.computeBoundingSphere();
  branches.set(key,geo)
  }
  tree.add(new T.Mesh(branches.get(key),m))

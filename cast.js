@@ -278,7 +278,12 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  const reach=p.dance?l.arm.rotation.x:seat?l.arm.rotation.x-.18:p.ride?-.78:-.46;
  for(let j=0;j<3;j++){
  rotate(arm+j,X,reach+(p.ride&&j?-.44:0)+(j&&seat?l.hand.rotation.x+.22:0));
- if(p.jump||p.dance)rotate(arm+j,Z,p.jump?.51*s:l.arm.rotation.z*.48)
+ if(p.jump||p.dance)rotate(arm+j,Z,p.jump?.51*s:l.arm.rotation.z*.48);
+ if(p.vault&&p.jump){
+ const contact=Math.sin(Math.PI*p.jump/.39);
+ rotate(arm+j,X,-contact*(j===0?.92:j===1?.67:.41));
+ rotate(arm+j,Z,-.32*s*contact)
+ }
  }
  }
  }

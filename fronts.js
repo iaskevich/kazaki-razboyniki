@@ -286,6 +286,14 @@ export function frontage(style){
  vec2 masonryUV=vec2(abs(worldN.x)>.6?site.z:site.x,-site.y);
  vec3 detail=texture2D(masonry,masonryUV*vec2(.32,.29)).rgb;
  float age=fract(unitSeed.x*7.13+.15*neighborhood);
+ // Darken mortar joints at grazing angles. Fade subpixel brickwork with distance.
+ float near100=1.-smoothstep(8.,26.,length(vViewPosition));
+ vec2 brick100=masonryUV*vec2(2.44,6.9);
+ brick100.x+=.5*mod(floor(brick100.y),2.);
+ vec2 seam100=abs(fract(brick100)-.5);
+ float mortar100=smoothstep(.438,.495,max(seam100.x,seam100.y));
+ float relief100=clamp(dFdx(detail.g)-dFdy(detail.r),-.17,.17);
+ outgoingLight*=1.+near100*(relief100*.79-.21*mortar100*step(.21,age));
  float drip=smoothstep(.38,.72,detail.r+age*.2)*exp(-abs(site.y-3.)*1.12);
  float grime=exp(-max(site.y-.16,0.)*2.3)*(.31+age*.34)+drip*.21;
  outgoingLight*=mix(vec3(.49),vec3(1.59),detail)*(1.-grime)*mix(vec3(.94,.96,.98),vec3(1.11,1.04,.94),age);
@@ -315,6 +323,12 @@ export function frontage(style){
  float runoff=texture2D(masonry,vec2((site.x+site.z)*.81,site.y*.068)).g;
  float grime=1.-smoothstep(.18,1.67,site.y+runoff*.65);
  outgoingLight*=1.-.23*grime-.095*(1.-smoothstep(.09,.41,runoff));
+ }
+ if(type==11.||type==15.){
+ vec3 n100=normalize(vNormal);
+ float rim100=1.-abs(dot(n100,normalize(vViewPosition)));
+ float shine100=rim100*rim100+.36*smoothstep(.34,.85,n100.y);
+ outgoingLight+=vec3(.074,.101,.13)*shine100*(1.-.6*power);
  }
  if(type>=36.&&type<=38.)outgoingLight=mix(outgoingLight,vec3(.65,.739,.8),snowPack*.72);
  if(snowPack>.02&&type<16.){

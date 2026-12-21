@@ -18,7 +18,13 @@ function setup(){
  const broken=g.frames[0].round.broken;
  assert.ok(broken['pane/9262/1/-1']);
  assert.deepEqual(broken,g.frames[1].round.broken);
- assert.ok(g.frames[0].effects.some(e=>e.type==='stone'&&e.txt==='Звон стекла'))
+ assert.ok(g.frames[0].effects.some(e=>e.type==='stone'&&e.txt==='Звон стекла'));
+ const [,x,z]=broken['pane/9262/1/-1'];
+ Object.assign(g.p,{x:x*16,y:(z+1)*16,interact:0});
+ g.act('use');g.step(3);
+ assert.ok(g.p.inside>=0&&g.p.over96&&g.p.vault);
+ g.step(13);assert.ok(!g.p.over96&&g.p.inside>=0)
+
 }
 {
  const g=setup();
@@ -89,3 +95,36 @@ for(const offset of [0,4,-4,10]){
  }
 }
 console.log('Park tree contact and bot handoff OK')
+
+{
+ const g=setup();g.act('use');
+ Object.assign(g.p.auto,{x:20.22,z:13.94,v:12,yaw:Math.PI/2,hp:100});
+ Object.assign(g.p,{x:20.22*16,y:13.94*16});
+ g.input(0,-1);g.step(5);
+ const state=g.frames[0].round;
+ assert.ok(Object.values(state.jets97).some(([x,z])=>x===23&&Math.abs(z-13.94)<.001));
+ assert.deepEqual(state.jets97,g.frames[1].round.jets97);
+ assert.ok(state.calls90.some(c=>c.repair));
+ g.input(0,0,true);g.step(710);
+ assert.equal(Object.keys(g.frames[0].round.jets97).length,0)
+}
+{
+ const g=setup();
+ Object.assign(g.p,{x:(132-7.35)*16,y:96*16,safe:4});
+ g.step(18);
+ assert.ok(g.frames[0].round.waits99[11][1]>.55);
+ assert.deepEqual(g.frames[0].round.waits99,g.frames[1].round.waits99);
+ g.p.y=102*16;g.step(30);
+ assert.ok(g.frames[0].round.waits99[11][1]<1)
+}
+{
+ const g=setup();
+ // A walking character can slide along a parked vehicle without crossing it.
+ const c=g.game.all[1];
+ Object.assign(c,{x:70*16,y:96*16});
+ c.auto={x:70,z:96,yaw:0,v:0,driver:c.id,id:9999,hp:100,model:1};
+ Object.assign(g.p,{x:68.4*16,y:95*16,safe:3});
+ g.input(1,.5);g.step(8);
+ assert.ok(g.p.x/16<68.8&&g.p.y/16>95.15)
+}
+console.log('Hydrant repair, pedestrian yielding, parked vehicle contact and replication OK');

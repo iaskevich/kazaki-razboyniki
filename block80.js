@@ -55,7 +55,7 @@ export function blocks({X,Z,atlas,cam,root,items,save,stamp,streetPart,onScreen,
  const n=['rider','counter'].includes(prefix)?2:['grove','bed'].includes(prefix)?6:3;
  for(let i=0;i<n;i++)save(prefix+'80'+i,16,streetPart(prefix+'80'+i))
  }
- for(const id of ['service950','service951','service952','dash95','tow80','flyers80','winch85','cabin85'])save(id,12,streetPart(id));
+ for(const id of ['undergrowth0','undergrowth1','undergrowth2','service950','service951','service952','dash95','tow80','flyers80','winch85','cabin85'])save(id,12,streetPart(id));
  let k=0;
  for(const axis of [0,1])for(const center of axis?X:Z)for(let j=0;j<3;j++)for(const side of [-1,1]){
  k++;
@@ -68,7 +68,7 @@ export function blocks({X,Z,atlas,cam,root,items,save,stamp,streetPart,onScreen,
  const p={id,x,z,yaw,k};props.push(p);
  if(id.startsWith('drain'))drains.push(p)
  };
- add('hydrant80'+k%3,14,4.94);
+
  add('drain80'+k%3,26,4.31);
  add('bed80'+k%6,24.5,5.1);
  add('grove80'+(k*5+j)%6,35,7.91);
@@ -110,7 +110,9 @@ export function blocks({X,Z,atlas,cam,root,items,save,stamp,streetPart,onScreen,
  const {id,x,z,yaw,k}=o;
  if((x-p.x)**2+(z-p.z)**2>range*range||!onScreen(x,2,z,5))continue;
  if(id.startsWith('grove')&&(x-p.x)**2+(z-p.z)**2<(cam.userData.low75?81:324)){
- stamp('tree'+k%3,x,0,z,yaw,.87+.043*(k%5));continue
+ stamp('tree'+k%3,x,0,z,yaw,.87+.043*(k%5));
+ if(!cam.userData.low75)stamp('undergrowth'+k%3,x,.018,z,yaw);
+ continue
  }
  if(!id.startsWith('drain')&&id!=='flyers80')lights.shadow(x,z,yaw);
  if(id==='flyers80'){

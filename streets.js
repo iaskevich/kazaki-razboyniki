@@ -311,6 +311,9 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  box(0,5.25,.66,.12,.13,1.41,ink);box(0,5.16,1.45,.58,.18,1.19,steel);
 
  lit(0,5.04,1.45,.48,.09,1.02,'#fff0b8');save('lamp');
+ post(0,2.63,0,.085,5.26,ink);post(0,.42,0,.17,.84,steel);
+ box(0,5.25,.66,.12,.13,1.41,ink);box(0,5.16,1.45,.58,.18,1.19,steel);
+ save('cold97',20);
  for(let i=0;i<3;i++){
  box(0,.16,0,1.3,.32,1.28,'#948377');box(0,.32,0,1.14,.06,1.14,'#70553c');
  save('tree'+i)
@@ -391,6 +394,42 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  const dent=new T.CircleGeometry(1,13);dent.rotateX(-pi/2);dent.scale(.79,1,.46);
  save('dip',48,new T.Mesh(dent,new T.MeshBasicMaterial({color:0x14181c,opacity:.43,transparent:true,depthWrite:false})));
  const palm=new T.Vector3();
+ save('detour97',10,streetPart('detour97'));
+ const puddle97=new T.PlaneGeometry(2,2);puddle97.rotateX(-Math.PI/2);
+ const jetTime={value:0};
+ // A continuous turbulent core and an irregular feathered wet edge. Both
+ // shaders only run on small, nearby accident meshes, never on the screen.
+ const water97=(jet)=>new T.ShaderMaterial({
+ transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,
+ uniforms:{t:jetTime},
+ vertexShader:`uniform float t;varying vec2 tex;
+ void main(){tex=uv;vec3 p=position;
+ ${jet?'p.xz*=1.+.19*sin(uv.y*34.-t*15.+uv.x*6.283);p.x+=.16*uv.y*uv.y*sin(t*3.+uv.y);':''}
+ gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(p,1.);}`,
+ fragmentShader:`uniform float t;varying vec2 tex;
+ void main(){
+ ${jet?`
+ float a=tex.x*6.283;
+ float f=.5+.5*sin(a*8.+tex.y*11.+sin(tex.y*27.-t*17.));
+ float m=.5+.5*cos(a*23.-tex.y*51.+t*19.);
+ float opacity=(1.-smoothstep(.4,1.,tex.y))*(.24+.47*f+.23*m);
+ gl_FragColor=vec4(mix(vec3(.47,.71,.86),vec3(.98),.37*f+.42*m),opacity);
+ `:`
+ vec2 q=tex-.5;
+ float r=length(q)*2.;
+ float edge=r+.067*sin(q.x*34.)+.046*cos(q.y*43.)+.035*sin(q.x*144.+q.y*77.);
+ float rings=pow(.5+.5*sin(r*65.-t*11.+sin(q.y*25.)),6.);
+ gl_FragColor=vec4(vec3(.092,.17,.225)+rings*.19*(1.-r),.41*(1.-smoothstep(.54,.88,edge)));
+ `}
+ }`
+ });
+ save('pool97',16,new T.Mesh(puddle97,water97(false)));
+ const jet=new T.CylinderGeometry(.46,.066,2.84,12,15,true);jet.translate(0,1.42,0);
+ save('jet97',12,new T.Mesh(jet,water97(true)));
+ const droplet=new T.OctahedronGeometry(.018);droplet.scale(1,3.6,1);
+ save('drop97',256,new T.Mesh(droplet,new T.MeshBasicMaterial({color:0xe0f4ff,transparent:true,opacity:.72,depthWrite:false})));
+ const spark97=new T.OctahedronGeometry(.032);spark97.scale(1,3.9,1);
+ save('spark97',60,new T.Mesh(spark97,new T.MeshBasicMaterial({color:0xffcb71})));
  const items=[...atlas.furniture],stops=[];
  // Keep a clear path along the pavement and the garage entrances.
  for(const [row,z] of Z.entries())for(let block=0;block<3;block++){
@@ -849,7 +888,7 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  sweep80=wet?.68*(1-Math.cos(time*7.9)):0;
  for(const group of templates.values())for(const mesh of group)mesh.count=0;
  facade85.power.value=cam.userData.lamps||0;facade85.hours.value=time;
- district.begin(pos,time,settings.weather===3,wet);
+ jetTime.value=time;district.begin(pos,time,settings.weather===3,wet);
  if(!player.auto&&!player.deck&&player.inside<0)district.breath(player.x/16,player.y/16,player.face||0,1.56);
  tyres.begin(time,wet,settings.weather===3||+window.visuals?.seasonView===2);
  lights.begin(match,pos,player.auto);lacquer.userData.dark.value=match.dark||match.black>0?1:0;
@@ -927,6 +966,9 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  const {x,z,yaw,model}=car;
  if(x<0||z<0||x>w||z>h)continue;
  if(car.v>5)hazards.push({x,z,radius:2.4,speed:car.v,contact:true});
+ if(car.braking&&car.route&&car.v<.4&&near(x,z,pos,22)){
+ for(const s of [-1,1])stamp('red90',x-1.89*Math.sin(yaw)+s*.69*Math.cos(yaw),.69,z-1.89*Math.cos(yaw)-s*.69*Math.sin(yaw),yaw,.063)
+ }
  if(car.v>1)hazards.push({x:x+Math.sin(yaw)*car.v*.58,z:z+Math.cos(yaw)*car.v*.58,radius:4.35})
  if(!onScreen(x,1,z,6)&&!near(x,z,pos,14))continue;
  if(Math.hypot(x-cam.position.x,z-cam.position.z)<2.1&&cam.position.y<2.7)continue;
@@ -988,9 +1030,24 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  const [when,heading,force]=impact,t=Math.max(0,time-when);
  const u=Math.min(1,t/.58),roll=Math.min(1,4.8*t*t),speed=(.55+1.56*force)*(1-(1-u)**3);
  const x=item.x+Math.sin(heading)*speed,z=item.z+Math.cos(heading)*speed;
+ if(item.id.startsWith('hydrant')){
+ const flow=Math.min(1,t*3,Math.max(0,(19-t)/2));
+ const drops=cam.userData.low75?28:cam.userData.light?46:104;
+ if(flow>0)stamp('jet97',item.x,.05,item.z,0,flow);
+ if(t<23)stamp('pool97',item.x,.043,item.z,0,.1+3.98*Math.min(1,t/3,(23-t)/5));
+ if(flow>0)for(let j=0;j<drops;j++){
+ const a=j*2.4,v=(time*.72+j/drops)%1,r=.087+v*v*(.65+j%9*.21);
+ stamp('drop97',item.x+r*Math.sin(a),.09+flow*(10.8+1.1*Math.sin(a))*v*(1-v),item.z+r*Math.cos(a),a,.58+.35*Math.sin(j*4),Math.atan2(r*2*v,(10.8+1.1*Math.sin(a))*(1-2*v)))
+ }
+ if(t>14&&t<21)stamp('detour97',item.x-.9*Math.sin(item.yaw),.03,item.z-.9*Math.cos(item.yaw),item.yaw+pi/2)
+ }
  if(item.id==='lamp'){
+ if(t<2.6&&Math.sin(t*17)>-.25)for(let j=0;j<12;j++){
+ const f=(t*2.4+j/12)%1,a=j*2.4;
+ stamp('spark97',item.x+Math.sin(a)*f,.1+f*(2.4+j%4*.27-2.38*f),item.z+Math.cos(a)*f,a,.63,2.64*f)
+ }
  const fall=Math.min(1,t/.97);
- stamp('lamp',item.x,.097*fall,item.z,heading,1,1.547*fall*fall-.091*Math.abs(Math.sin(t*14))*Math.exp(-4*Math.max(0,t-.97)));
+ stamp('cold97',item.x,.097*fall,item.z,heading,1,1.547*fall*fall-.091*Math.abs(Math.sin(t*14))*Math.exp(-4*Math.max(0,t-.97)));
  continue
  }
  const lift=item.id==='bin'?.323:item.id==='chevron'?.39:.13;

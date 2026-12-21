@@ -394,6 +394,11 @@ function outdoor(v){
  for(let k=0;k<6;k++)B(-1.25+.5*k,.68,0,.44,1.36,.16,p===6||p===3?k%2?brass:coal:timber);
  B(0,1.22,0,3,.14,.24,iron);B(0,.23,0,3,.14,.24,iron);save('f',420)
  }
+ if(!indoor){
+ const detail98=frontage('street');
+ if(p===8||p===2)save('conifer98',128,new T.Group().add(detail98('spruce65')));
+ for(let i=0;i<3;i++)save('undergrowth'+i,42,new T.Group().add(detail98('undergrowth'+i)))
+ }
  const split=p===7&&layout.length===2*W*H;
  if(p===4&&layout.includes('L')){
  for(const id of ['W','L','K']){
@@ -807,10 +812,30 @@ function outdoor(v){
  const height=layer*6.6;
  const radius=house?4.65:t==='T'?1.48:1.21,depth=house?3.4:radius;
  aabb.min.set(u-radius,height,v-depth);aabb.max.set(u+radius,height+(house?(p===3?24:6.5):t==='T'?9:1.61),v+depth);
- const cut=aabb.distanceToPoint(cam.position)<1.17||ray.intersectBox(aabb,hit)&&eye.distanceTo(hit)<cameraDistance;
+ let cut=aabb.distanceToPoint(cam.position)<1.17||ray.intersectBox(aabb,hit)&&eye.distanceTo(hit)<cameraDistance;
+ if(t==='T'&&!indoor){
+ // Only hide a trunk if it really crosses the view, not just because the
+ // player stepped beneath the outer leaves.
+ const dx=cam.position.x-eye.x,dz=cam.position.z-eye.z;
+ const f=T.MathUtils.clamp(((u-eye.x)*dx+(v-eye.z)*dz)/(dx*dx+dz*dz||1),0,1);
+ const radius98=eye.y+f*(cam.position.y-eye.y)>2.48?1.45:.39;
+ cut=f>.015&&(u-eye.x-f*dx)**2+(v-eye.z-f*dz)**2<radius98*radius98;
+ if(cut)continue
+ }
  const top=house&&room?.type==='roof'&&room.top===n;
  const scale=top?(p===3?6/(11+Math.floor(hash(n)*4)*4):p===9?1.4:1):cut?.036:1;
- if(t==='T'&&!indoor&&!cut&&cam.scatter)cam.scatter(u+scene.position.x,v+scene.position.z);
+ if(t==='T'&&!indoor&&!cut){
+ const kind=Math.floor(hash(n)*3);
+ if((p===8&&kind!==1)||(p===2&&kind===2&&hash(n+415)>.47)){
+ stamp('conifer98',u,0,v,hash(n)*6.28,.82+hash(n+4)*.34);
+ if((u-pos.x)**2+(v-pos.z)**2<(cam.light?64:196))stamp('undergrowth0',u,.012,v,hash(n)*4);
+ continue
+ }
+ if(!(p===3||p===5)||kind===0){
+ if(cam.scatter)cam.scatter(u+scene.position.x,v+scene.position.z);
+ if((u-pos.x)**2+(v-pos.z)**2<(cam.low75?36:cam.light?100:289))stamp('undergrowth'+kind,u,.009,v,hash(n)*6.28)
+ }
+ }
  if(house&&style&&!cut&&!top){
  const range=(cam.position.x-u)**2+(cam.position.z-v)**2;
  if(range<(cam.low75?100:cam.light?260:680)){

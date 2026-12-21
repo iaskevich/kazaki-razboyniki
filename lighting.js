@@ -58,6 +58,12 @@ export function horizon(){
  vapor=mix(vapor,vec3(.81,.865,.97)*(.73+.27*edge),noon);
  sky=mix(sky,mix(vapor,vec3(.043,.059,.086)*(.65+edge),dim),clouds*.77);
  float s=distance(d,orbit);
+ float haze100=exp(-max(h,0.)*7.)*(1.-dim);
+ float light100=max(0.,dot(d,orbit));
+ float lining100=clouds*(1.-edge)*(.52+.48*front80);
+ sky*=1.-lining100*(.13+.15*storm);
+ sky+=vec3(.82,.388,.14)*haze100*light100*light100*(.49-.29*noon)*(1.-storm);
+ sky=mix(sky,vec3(.52,.63,.76),haze100*noon*.21);
  float ember=(1.-dim)*(1.-noon)*(1.-storm)*exp(-4.2*abs(d.y-.12));
  sky+=ember*vec3(.32,.112,.047)*(.3+.7*(1.-clouds));
  float silver=pow(1.-abs(clouds*2.-1.),3.)*exp(-4.5*s);
@@ -193,6 +199,10 @@ export function finishFrame(renderer){
  vec3 curve=base*base*(3.-2.*clamp(base,0.,1.));
  base=mix(base,curve,.097*(1.-night*.57));
  base/=1.+max(lum-.69,0.)*.17;
+ // Soft highlight shoulder and a cooler toe without crushing near-black detail.
+ float sun100=smoothstep(.36,1.32,lum);
+ base=mix(base,base/(1.+.12*max(base-.66,vec3(0.))),sun100);
+ base+=vec3(.001,.003,.006)*night*(1.-smoothstep(.02,.16,lum));
  base*=exposure*mix(vec3(.971,1.,1.034),vec3(1.032,1.008,.984),smoothstep(.08,.69,lum));
  float rim=dot(at-.5,at-.5);
  if(speed>.04&&rim>.09){

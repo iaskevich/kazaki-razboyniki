@@ -24,6 +24,11 @@ function paving(material,mirror){
  #include <roughnessmap_fragment>
  float aggregate=texture2D(grit,street.xz*.184).r;
  roughnessFactor=clamp(mix(.78,.49-.23*wetness,dusk*.62+wetness*(1.-dusk*.62))+.21*(aggregate-.5),.17,.97);
+ `).replace('#include <normal_fragment_maps>',`
+ #include <normal_fragment_maps>
+ // Reconstruct a fine surface gradient from the existing aggregate sample.
+ vec2 micro100=vec2(dFdx(aggregate),dFdy(aggregate));
+ normal=normalize(normal+vec3(micro100*(.28-.16*wetness),0.));
  `).replace('#include <opaque_fragment>',`
  vec2 blocks=abs(mod(street.xz-9.+vec2(61.5,43.5),vec2(123.,87.))-vec2(61.5,43.5));
  float edge=min(blocks.x,blocks.y);
@@ -50,6 +55,15 @@ function paving(material,mirror){
  vec3 stripe=mix(vec3(.61),vec3(1.),scuffed)*(.68+asphalt.r);
  outgoingLight*=mix(paving*paving*2.22,mix(tar*7.9,stripe,paint),road);
  outgoingLight*=(1.+grain*.26+wear*.25)*(1.-.39*gutter);
+ // Staggered tar repairs, feathered edges and fine fissures beside the wheels.
+ float seam100=abs(fract((uv.x+.32*wear+.043*grain)/7.7)-.5)*7.7;
+ float dist100=length(cameraPosition-street);
+ float near100=1.-smoothstep(8.,31.,dist100);
+ float cut100=1.-smoothstep(.014,.05+.002*dist100,seam100);
+ float crack100=1.-smoothstep(.008,.028+.001*dist100,abs(edge-2.99+wear*.64+grain*.092));
+ float patch100=near100*road*(1.-paint)*smoothstep(.13,.43,edge);
+ outgoingLight*=1.-patch100*(.28*cut100+.41*crack100*smoothstep(-.18,.13,wear));
+ outgoingLight+=patch100*vec3(.032,.027,.022)*smoothstep(.48,.65,asphalt.r+grain*.44)*(1.-dusk);
  float cloud=texture2D(grit,street.xz*.00013+windTime*vec2(.00034,-.00017)).r;
  outgoingLight*=1.-.22*smoothstep(.43,.76,cloud)*(1.-dusk);
  float joint=min(abs(fract(street.x*.77)-.5),abs(fract(street.z*.77)-.5));

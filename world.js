@@ -816,9 +816,9 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(dynamic){
  const rush=cDrive?T.MathUtils.smoothstep(Math.abs(cDrive.v),4,17):.26*pace;
  driveSpeed=T.MathUtils.damp(driveSpeed,rush,6,dt);
- const leanTarget=cDrive?(cDrive.rack||0)*rush:(runners[player.id]?.turn||0)*pace*.31;
+ const leanTarget=cDrive?((cDrive.rack||0)+.61*(cDrive.slip||0))*rush:(runners[player.id]?.turn||0)*pace*.31;
  bank=T.MathUtils.damp(bank,leanTarget,6,dt);
- pull=T.MathUtils.damp(pull,cDrive?.braking?-.29:rush*.38,8,dt)
+ pull=T.MathUtils.damp(pull,cDrive?.braking?-.29:rush*(cDrive?.chasing?.68:.43),8,dt)
  }
  if(dynamic&&(cDrive||player.ride||player.commute)){
  const road=atlas?.surface(player.x/16,player.y/16)||0;
@@ -857,6 +857,12 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const snap=p.trip||p.lift||p.commute||Math.hypot(x-q.position.x,z-q.position.z)>3||!active;
  if(!p.auto&&!r.car&&!r.transfer)travel(r,p,x,z,dt,snap,hero,clock);
  q.position.y=level(p)+(p.trip?.52:0)+(p.roof?6.02-Math.abs(p.y/16-objects[p.inside].hy/16)*.54:p.jump&&p.vault?.93*Math.sin(p.jump/.39*Math.PI):p.jump?1.5*Math.sin(p.jump/.55*Math.PI):0);
+ if(p.over96&&p.jump){
+ const u=T.MathUtils.smoothstep(1-p.jump/.39,0,1);
+ q.position.x=T.MathUtils.lerp(p.over96.x/16,x,u);
+ q.position.z=T.MathUtils.lerp(p.over96.y/16,z,u);
+ q.rotation.y=Math.atan2(x-p.over96.x/16,z-p.over96.y/16)
+ }
  const climb=p.climbing||p.leap||p.drop65;
  if(climb){
  const u=T.MathUtils.clamp((round.transit-climb.start)/(p.climbing?1.62:p.leap?.85:.88),0,1);
@@ -993,7 +999,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const back=Math.cos(pitch)*distance+pull;
  cam.position.set(focus.x+Math.sin(yaw)*back+Math.cos(yaw)*(.73+lean*1.65),focus.y+1.55+Math.sin(pitch)*distance+shake+heave-(dynamic&&player.fall?.22*Math.sin(player.fall*4):0),focus.z+Math.cos(yaw)*back-Math.sin(yaw)*(.73+lean*1.65));
  if(dynamic){
- cam.lookAt(focus.x-Math.sin(yaw)*(2.4+pull)+Math.cos(yaw)*bank*.81,focus.y+1.14,focus.z-Math.cos(yaw)*(2.4+pull)-Math.sin(yaw)*bank*.81);
+ const look100=cDrive?1.34:.81;
+ cam.lookAt(focus.x-Math.sin(yaw)*(2.4+pull)+Math.cos(yaw)*bank*look100,focus.y+1.14,focus.z-Math.cos(yaw)*(2.4+pull)-Math.sin(yaw)*bank*look100);
  cam.rotateZ(-bank*.032+shake*.08)
  }else cam.lookAt(focus.x-Math.sin(yaw)*2.4,focus.y+1.14,focus.z-Math.cos(yaw)*2.4);
  if(photo){
@@ -1009,7 +1016,25 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  cam.rotation.set(car?-.077:Math.max(-.85,Math.min(.46,.34-tilt)),yaw,0,'YXZ');
  lead.root.visible=lead.cast.visible=false
  }
- ray.origin.copy(pos);ray.origin.y+=1.13;ray.direction.subVectors(cam.position,ray.origin).normalize()
+ ray.origin.copy(pos);ray.origin.y+=1.13;ray.direction.subVectors(cam.position,ray.origin).normalize();
+ if(atlas&&!photo&&!cinema&&!eye&&!player.deck&&!player.roof&&player.inside<0&&!player.bridge95){
+ // Retract immediately at walls and ease out when the line of sight clears.
+ const far=ray.origin.distanceTo(cam.position);
+ let reach=far;
+ for(let d=.33;d<far;d+=.32){
+ const a=Math.floor((ray.origin.x+ray.direction.x*d)/3);
+ const b=Math.floor((ray.origin.z+ray.direction.z*d)/3);
+ if(a>=0&&a<W&&b>=0&&b<H&&layout[a+b*W]==='H'){
+ reach=Math.max(.55,d-.27);break
+ }
+ }
+ const old=cam.userData.arm96??far;
+ const len=cam.userData.arm96=Math.min(reach,T.MathUtils.damp(old,far,7,dt));
+ if(len<far-.015){
+ cam.position.copy(ray.origin).addScaledVector(ray.direction,len);
+ cam.lookAt(focus.x-Math.sin(yaw)*Math.min(1,len*.42),focus.y+1.13,focus.z-Math.cos(yaw)*Math.min(1,len*.42))
+ }
+ }else cam.userData.arm96=null
  }else{
  prevId=-1;
  if(menu){

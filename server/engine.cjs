@@ -115,13 +115,18 @@ function clearView(a,b){
 function move(p,x,y,s){
  const len=Math.hypot(x,y);if(!len||!s)return;
  const deck=(p.deck||0)*W*H;
- function open(a,b){
+ function open(a,b,cx,cy){
  const n=deck+Math.floor(b/S)*W+Math.floor(a/S);
+ if(map[n]==='H'){
+ // Round the player's footprint at exterior building corners.
+ const dx=Math.max(0,Math.abs(cx-X(n))-S/2),dy=Math.max(0,Math.abs(cy-Y(n))-S/2);
+ return dx*dx+dy*dy>=100
+ }
  return walk(n)||treeExit.has(n)
  }
  function ok(a,b){
  return a>=12&&a<=c.width-12&&b>=14&&b<=c.height-12&&
- open(a-10,b-10)&&open(a+10,b-10)&&open(a-10,b+10)&&open(a+10,b+10)
+ open(a-10,b-10,a,b)&&open(a+10,b-10,a,b)&&open(a-10,b+10,a,b)&&open(a+10,b+10,a,b)
  }
  // 16 units/m. A 24 cm trunk and 32 cm player fit inside a 9-unit radius.
  // Substeps prevent fast riders crossing the trunk between samples.
@@ -486,6 +491,36 @@ function response90(match){
  }
  return vehicles
 }
+// The server holds a pair at its stop line. Both clients reconstruct the
+// departure from the same clock even when the pedestrian goes out of sight.
+function yield99(match,actors,dt){
+ const now=match.transit;
+ const waits=match.waits99??={};
+ for(const key in waits)if(now-waits[key][0]>23)delete waits[key];
+ const urgent=match.calls90?.length?response90(match):[];
+ for(let axis=0;axis<2;axis++){
+ const elapsed=now-9*axis,cycle=Math.floor(elapsed/26),t=elapsed-26*cycle;
+ if(t>2.5)continue;
+ const span=axis?87:123,across=axis?123:87;
+ function hold(x,z,r){
+ const lane=Math.round(((axis?x:z)-9)/across);
+ if(lane<0||lane>3||Math.abs((axis?x:z)-9-lane*across)>r)return;
+ const u=(axis?z:x)-9,col=Math.round(u/span);
+ if(col<0||col>3)return;
+ const offset=u-col*span;
+ if(Math.abs(Math.abs(offset)-7.35)>2.1&&r<7)return;
+ if(Math.abs(offset)>9.52)return;
+ const dir=offset<0?1:-1;
+ const i=((col-dir*cycle)%4+4)%4;
+ const id=axis*32+lane*8+i*2+(dir>0?1:0);
+ const prev=waits[id]?.[1]||0;
+ if(t-prev>.42)return;
+ waits[id]=[now,Math.min(2.5,t+dt+.14)]
+ }
+ for(const a of actors)if(!a.auto&&!a.deck&&!a.bridge95&&!a.trip&&!a.commute&&a.inside<0&&!a.caught)hold(a.x/16,a.y/16,5.35);
+ for(const car of urgent)if(!car.parked)hold(car.x,car.z,8)
+ }
+}
 function trafficPlan(key){
  const cars=[],pi=Math.PI,mod=(a,b)=>((a%b)+b)%b;
  function add(x,z,yaw,route){
@@ -545,7 +580,14 @@ function trafficPlan(key){
  if(!c.route)continue;
  const {axis,lane,span,dir,i,j}=c.route;
  const temperament=(c.id*37%13)/13;
- const dt=time-axis*9-j*(.54+peak*.51)-temperament*.14,lap=Math.floor(dt/26),t=mod(dt,26);
+ const queue=match.waits99?.[axis*32+Math.round((lane-9)/(axis?123:87))*8+i*2+(dir>0?1:0)];
+ const delay=queue?queue[1]:0;
+ const dt=time-axis*9-j*(.54+peak*.51)-temperament*.14,lap=Math.floor(dt/26);
+ const phase=mod(dt,26);
+ // Leave extra room to clear the last stripe before the walk signal.
+ const scale=14/(14-Math.max(0,delay-1.3));
+ const t=Math.max(0,phase-delay)*scale;
+ c.braking=delay>0&&phase<delay||t>12&&t<14;
  const ramp=1.92+temperament*.36,cruise=span/(14-ramp);
  const distance=t<ramp?t*t/(2*ramp):t<14-ramp?t-ramp/2:t<14?14-ramp-(14-t)**2/(2*ramp):14-ramp;
  const along=9+mod((i+dir*lap)*span+dir*(cruise*distance-11.7-j*7.25)+span/2,4*span)-span/2;
@@ -562,6 +604,12 @@ function trafficPlan(key){
  const gap=Math.abs((axis?o.z:o.x)-along);
  if(gap>=closest)continue;
  const side=((axis?o.x:o.z)-lane)*(axis?-dir:dir);
+ if(o.call&&!o.parked&&side>-.5&&gap<12){
+ // Moving emergency vehicles take the inside lane as they pull away.
+ const weight=Math.min(1,(12-gap)/8);
+ offset+=((side>1.86?.84:3.19)-offset)*weight*weight*(3-2*weight);
+ closest=gap;continue
+ }
  if(side<-.28||side>4.6)continue;
  const t=Math.min(1,(13-gap)/8);
  const pass=side<1.9?3.28:Math.max(.86,side-2.55);
@@ -571,7 +619,7 @@ function trafficPlan(key){
  const lean=j&&t>0&&t<14?Math.sin(2*Math.PI*t/14)*.058*(1-peak):0;
  c.yaw=(axis?(dir>0?0:pi):dir*pi/2)+lean;
  c.x=axis?lane-dir*offset:along;c.z=axis?along:lane+dir*offset;
- c.v=cruise*Math.max(0,Math.min(1,t/ramp,(14-t)/ramp))
+ c.v=scale*cruise*Math.max(0,Math.min(1,t/ramp,(14-t)/ramp))
  }
  }
  return cars
@@ -807,6 +855,18 @@ function installFurniture(city){
  }
  }
  }
+ // Append hydrants so saved street fixture IDs stay stable.
+ for(const axis of [0,1])for(let row=0;row<4;row++)for(let i=0;i<3;i++)for(const side of [-1,1]){
+ const lane=9+row*(axis?123:87),along=23+i*(axis?87:123),edge=lane+side*4.94;
+ const x=axis?edge:along,z=axis?along:edge;
+ const item={x,z,key:list.length,id:'hydrant80'+(row+i+side+1)%3,axis,yaw:axis?Math.PI/2:0};
+ list.push(item);
+ for(const dx of [-4,4])for(const dz of [-4,4]){
+ const n=bucket(x+dx,z+dz);
+ if(!cells.has(n))cells.set(n,new Set());
+ cells.get(n).add(item)
+ }
+ }
  city.surface=(x,z)=>{
  const dx=Math.abs(x-9-123*Math.round((x-9)/123)),dz=Math.abs(z-9-87*Math.round((z-9)/87));
  const axis=dx<dz,side=Math.min(dx,dz),span=axis?87:123;
@@ -835,7 +895,12 @@ function strikeFurniture(c){
  if(Math.abs(a*d-b*f)>.98+radius||Math.abs(a*f+b*d)>2.31+radius)continue;
  const force=Math.min(1,Math.abs(c.v)/16);
  round.broken[item.key]=[+round.transit.toFixed(3),+Math.atan2(f*c.v,d*c.v).toFixed(3),+force.toFixed(2)];
- if(rail||item.id==='kiosk'||item.id==='lamp')dispatch90(item.x,item.z,false,true);
+ if(item.id.startsWith('hydrant')){
+ effect('crash',{x:item.x*16,y:item.z*16},.58,32,'Гидрант');
+ const jets=round.jets97??={};
+ jets[item.key]=[item.x,item.z,round.transit]
+ }
+ if(rail||item.id==='kiosk'||item.id==='lamp'||item.id==='chevron'||item.id.startsWith('hydrant'))dispatch90(item.x,item.z,false,true);
  if(item.id==='lamp'){
  c.panels=impactPanels(c,{x:item.x,z:item.z},Math.ceil(24*force));
  c.hit=round.transit;c.hp=Math.max(0,c.hp-Math.ceil(21*force));
@@ -906,6 +971,12 @@ function contact80(c,braking,gas){
  const rain=rules.weather===1||round.event==='Ливень';
  const speed=Math.abs(c.v);
  const water=rain?1:Math.max(0,1-(round.transit-(round.lastRain??-100))/31);
+ let flood=0;
+ if(round.jets97)for(const j in round.jets97){
+ const [x,z,start]=round.jets97[j];
+ const age=round.transit-start;
+ flood=Math.max(flood,Math.min(1,age/3,(23-age)/5)*(1-((c.x-x)**2+(c.z-z)**2)/20))
+ }
  for(let i=0;i<4;i++){
  const side=(i%2?1:-1),axle=i<2?1.46:-1.35;
  const x=c.x+sn*axle+side*.817*cs,z=c.z+cs*axle-side*.817*sn;
@@ -920,7 +991,7 @@ function contact80(c,braking,gas){
  // Low drainage strip on the approach to the culvert. See street-light.js.
  const strip=Math.max(0,1-((u-51)/5)**2-((edge-2.08)/1.28)**2);
  const ice=rules.weather===3?.52*strip:0;
- const lift=water*strip*Math.min(.46,Math.max(0,speed-7)*.046);
+ const lift=Math.max(flood,water*strip)*Math.min(.46,Math.max(0,speed-7)*.046);
  const bent=puncture?Math.min(1,(tyre.depth-28)/17):0;
  const loss=Math.max(ice,lift);
  const contact=load*patch*(puncture?.54-.18*bent:1)*(1-loss)*(atlas.surface(x,z)<-.016?.75:1);
@@ -1355,6 +1426,17 @@ function context(p){
  const s=stationNear(p),n=s&&(p.deck?s.exit:s.entrance);
  if(s&&dist(p,point(n))<55)return {type:'metro',n}
  }
+ // A smashed storefront can be entered only from the pavement on its own side.
+ if(atlas&&!p.deck&&!p.ride&&!p.bridge95){
+ for(const key in round.broken){
+ if(!key.startsWith('pane/'))continue;
+ const [,x,z,side]=round.broken[key];
+ const d=side*(p.y/16-z);
+ if(d<0||d>2.35||Math.abs(p.x/16-x)>1.52)continue;
+ const room=objects.find(o=>o.type==='door'&&o.top===Number(key.split('/')[1]));
+ if(room)return {type:'window96',room,key}
+ }
+ }
  const by=objects.filter(o=>dist(o,p)<48&&!['bank','exit','gem','key'].includes(o.type)).sort((a,b)=>dist(a,p)-dist(b,p))[0];
  if(by)return by;
  const platform65=stop65(p);
@@ -1367,7 +1449,7 @@ function context(p){
  for(const step of [1,-1,W,-W])if(map[n+step]==='f'&&walk(n+2*step)&&dist(p,point(n+step))<66&&Math.abs(X(n+step)-p.x)<65&&Math.abs(X(n+2*step)-p.x)<130)return {...point(n+2*step),type:'vault'};
  return null
 }
-const verbs={shuttle:'В автобус',stand:'Остановка',joinCar:'В салон',car:'За руль',park:'Выйти',metro:'В метро',stairs:'Эскалатор',train:'Сесть в поезд',out:'Выйти',door:'Войти',roof:'Наверх',power:'Щиток',bin:'В бак',closet:'В шкаф',vault:'Перелезть',tunnel:'В тоннель'};
+const verbs={window96:'Через окно',shuttle:'В автобус',stand:'Остановка',joinCar:'В салон',car:'За руль',park:'Выйти',metro:'В метро',stairs:'Эскалатор',train:'Сесть в поезд',out:'Выйти',door:'Войти',roof:'Наверх',power:'Щиток',bin:'В бак',closet:'В шкаф',vault:'Перелезть',tunnel:'В тоннель'};
 function warp(p,o){
  p.bridge95=null;
  p.swim70=false;p.floor70=0;
@@ -1397,7 +1479,14 @@ function use(p,o){
  if(drop){p.drop65={x:ox,y:oy,start:round.transit};p.interact=1.3}
  return
  }
- if(o.type==='vault'){warp(p,o);p.jump=.39;p.vault=true;p.noise=1;return}
+ if(o.type==='vault'){
+ const from={x:p.x,y:p.y};
+ warp(p,o);p.over96=from;p.jump=.39;p.vault=true;p.noise=1;return
+ }
+ if(o.type==='window96'){
+ if(!round.broken[o.key]||p.ride||p.jump)return;
+ p.over96={x:p.x,y:p.y};p.jump=.39;p.vault=true;p.noise=1;o=o.room
+ }
  if(o.type==='power'){
  if(round.power>0)return;
  round.black=round.black?0:24;round.power=6;tell(round.black?'Свет отключён на 24 секунды':'Освещение восстановлено');effect('pulse',o,2,68);return
@@ -1482,7 +1571,7 @@ function overpass95(p,dt){
  if(b.u>=27.8){p.bridge95=null;p.interact=.75;p.next=p.trail=cell(p);p.dashing=false}
 }
 function action(p,key){
- if(!p||p.bridge95||p.commute||p.climbing||p.leap||p.drop65||p.fall>0||p.lift||p.caught||round.wait>0&&!p.r)return;
+ if(!p||p.over96||p.bridge95||p.commute||p.climbing||p.leap||p.drop65||p.fall>0||p.lift||p.caught||round.wait>0&&!p.r)return;
  if(key==='use'){
  const b=crossing95(p);
  if(b){p.bridge95=b;p.hidden=false;p.sneak=false;p.charge=p.progress=0;return}
@@ -1560,6 +1649,42 @@ function shiftRoom(p,a,dt){
  p.lower90=!p.lower90;p.x=o.hx;p.y=o.hy+15
  }
 }
+// Resolve movement against oriented vehicle bodies and solid furniture.
+// Keep the tangential component of a step instead of cancelling both axes.
+function slide96(p,px,py){
+ if(!atlas||p.deck||p.jump||p.inside>=0||p.auto||!atlas.road(p.x/S,p.y/S))return;
+ const x=px/16,z=py/16;
+ let dx=(p.x-px)/16,dz=(p.y-py)/16;
+ if(!dx&&!dz)return;
+ function obstacle(cx,cz,angle,w,l){
+ const s=Math.sin(angle),c=Math.cos(angle);
+ const a=(x-cx)*c-(z-cz)*s,b=(x-cx)*s+(z-cz)*c;
+ let u=a-Math.max(-w,Math.min(w,a)),v=b-Math.max(-l,Math.min(l,b));
+ const len=Math.hypot(u,v);
+ if(len<.001||len>.32+Math.hypot(dx,dz))return;
+ const nx=(u*c+v*s)/len,nz=(v*c-u*s)/len;
+ const into=dx*nx+dz*nz;
+ if(into>=0)return;
+ const push=Math.min(-into,.32-len-into);
+ if(push>0){dx+=nx*push;dz+=nz*push}
+ }
+ for(const o of atlas.around(x,z)||[]){
+ if(round.broken[o.key]||o.id==='wicket'||o.id==='bin'||o.id==='cone')continue;
+ if(Math.abs(o.x-x)>3||Math.abs(o.z-z)>3)continue;
+ // At running speed balance() resolves a stumble or an automatic vault.
+ if(p.dashing&&!p.safe&&p.strideSpeed>.5&&!p.ride)continue;
+ obstacle(o.x,o.z,o.yaw,o.id==='rail'?1.36:o.id==='kiosk'?.65:.14,o.id==='kiosk'?.31:.105)
+ }
+ function body(c){
+ if(!c||c===true||Math.abs(c.v)>1.5||Math.abs(c.x-x)>4||Math.abs(c.z-z)>4)return;
+ obstacle(c.x,c.z,c.yaw,.92,c.model===6?2.71:2.13)
+ }
+ for(const a of all)if(a.auto&&!isRider(a))body(a.auto);
+ for(const c of atlas.fleet(round,all))body(round.cars[c.id]??c);
+ const xx=px+16*dx,yy=py+16*dz;
+ if(Math.abs(xx-p.x)+Math.abs(yy-p.y)<.0001)return;
+ p.x=px;p.y=py;move(p,dx,dz,16*Math.hypot(dx,dz))
+}
 function driveHuman(p,a,dt){
  p.face=Number.isFinite(a.face)?a.face:p.face;
  const n=cell(p);
@@ -1586,6 +1711,7 @@ function driveHuman(p,a,dt){
  p.heading65=angle;p.lean65=Math.max(-.28,Math.min(.28,-diff*speed*.04));
  const x=p.x,y=p.y;
  if(p.spinSpeed>.01)move(p,Math.sin(angle),Math.cos(angle),dt*16*p.spinSpeed);
+ slide96(p,x,y);
  if(p.spinSpeed>2&&Math.hypot(p.x-x,p.y-y)<dt*4)p.spinSpeed=0;
  p.next=cell(p);return
  }
@@ -1597,6 +1723,7 @@ function driveHuman(p,a,dt){
  if(!len&&(p.slide||p.sneak||p.ride))p.strideSpeed=0;
  const oldX=p.x,oldY=p.y;
  move(p,len?a.x:p.travelX||0,len?a.y:p.travelY||0,dt*p.strideSpeed*pace*(p.dashing?(p.carry>=0?175:212):p.sneak?68:133));
+ slide96(p,oldX,oldY);
  if(atlas&&!p.deck&&stairSolid95(p.x/16,p.y/16,1.04)&&!stairSolid95(oldX/16,oldY/16,1.04)){
  if(!stairSolid95(oldX/16,p.y/16,1.04))p.x=oldX;
  else if(!stairSolid95(p.x/16,oldY/16,1.04))p.y=oldY;
@@ -1917,6 +2044,7 @@ function capture(a,p){
 }
 function tick(dt){
  elapsed+=dt;round.transit+=dt;events(dt);
+ if(atlas)yield99(round,all,dt);
  if(rules.weather===1||round.event==='Ливень'){
  if(round.lastRain==null||round.transit-round.lastRain>31)round.rainStart=round.transit-dt;
  round.lastRain=round.transit;
@@ -1945,13 +2073,14 @@ function tick(dt){
  }
  for(const p of all){
  for(const k of ['scan','safe','scope','flash','camo','noise','interact','jump','emote','memory','locked'])p[k]=Math.max(0,(p[k]||0)-dt);
- if(!p.jump&&p.vault)delete p.vault;
+ if(!p.jump&&p.vault){delete p.vault;delete p.over96}
  p.cd=p.cd.map(t=>Math.max(0,t-dt));
  if(p.caught||(!p.r&&round.wait>0)||p.auto?.hp===0)continue;
  if(p.climbing&&round.transit-p.climbing.start>=1.62)delete p.climbing;
  if(p.leap&&round.transit-p.leap.start>=.85)delete p.leap;
  if(p.drop65&&round.transit-p.drop65.start>=1.3)delete p.drop65;
  if(p.climbing||p.leap||p.drop65)continue;
+ if(p.over96&&p.jump){p.moving=true;continue}
  if(p.bridge95){overpass95(p,dt);continue}
  if(p.commute){commute65(p);continue}
  if(p.trip){passenger(p);continue}
@@ -2012,6 +2141,9 @@ function tick(dt){
  }
  if(atlas){
  clearWrecks(dt);
+ if(round.jets97)for(const key in round.jets97){
+ if(!round.broken[key]||round.transit-round.jets97[key][2]>23)delete round.jets97[key]
+ }
  if(round.calls90?.length){
  for(const q of round.calls90)if(q.repair&&round.transit-q.start>21){
  for(const item of atlas.around(q.x,q.z)||[]){
