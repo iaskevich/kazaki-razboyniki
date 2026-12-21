@@ -81,12 +81,22 @@ const cloud=(()=>{
  function paint(){
  const box=$('contacts');box.replaceChildren();
  if(!contacts.length){const p=document.createElement('p');p.textContent='Назови другу свой логин или введи его логин выше.';box.append(p)}
- for(const x of contacts){
+ const group=contacts.filter(x=>x.squad),inRoom=net?.host&&mode==='lobby';
+ $('groupCount').textContent='Моя группа · '+group.length+'/9   ·   В сети '+group.filter(x=>x.online).length;
+ $('groupTip').textContent=!group.length?'Добавь друзей в группу, чтобы приглашать всех сразу.':inRoom?'Приглашение действует 2 минуты.':'Создай комнату и нажми «Позвать друзей», чтобы пригласить группу.';
+ $('inviteSquad').hidden=!group.length||!inRoom;
+ const priority=x=>x.code||x.visit?8:x.status==='received'?5:(x.squad?2:0)+(x.online?1:0);
+ for(const x of [...contacts].sort((a,b)=>priority(b)-priority(a))){
  const row=document.createElement('div');row.className='contact';
  const title=document.createElement('span'),line=document.createElement('small');title.textContent='@'+x.name;
  line.textContent=x.visit?'Зовёт в гости':x.code?'Приглашает в игру':x.status==='received'?'Входящая заявка':x.status==='sent'?'Заявка отправлена':x.online?'● В сети':'Не в сети';
  if(x.online||x.code)line.style.color='#77f3ca';title.append(line);row.append(title);
  const act=op=>social(op,{name:x.name});
+ if(x.status==='friend'){
+ row.classList.toggle('inSquad',!!x.squad);
+ btn(row,x.squad?'✓ В группе':'+ В группу',()=>social('squad',{name:x.name,add:!x.squad}));
+ row.lastChild.setAttribute('aria-pressed',String(!!x.squad))
+ }
  if(x.status==='received')btn(row,'Принять',()=>act('accept'));
  if(x.visit&&!net)btn(row,'В гости',()=>{$('club').close();window.visitFlat(x.name)});
  if(x.code&&!net){
@@ -120,6 +130,11 @@ const cloud=(()=>{
  if(!local){location.href='https://kazaki-razboiniki.com/'+location.hash;return}
  label();entry();$('club').showModal();if(user){paint();run(()=>social())}
  }
+ $('inviteSquad').onclick=()=>run(async()=>{
+ if(mode!=='lobby'||!net?.host)return;
+ const {count}=await api('inviteSquad',{id:user.id,code:$('link').value.split('#')[1]});
+ note('Приглашения отправлены · '+count+' · действуют 2 минуты')
+ });
  $('account').onclick=$('inviteFriends').onclick=open;
  $('toggleUser').onclick=()=>{register=!register;entry()};
  $('club').onclose=()=>{$('password').value=$('confirmPass').value=''};

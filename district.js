@@ -19,8 +19,20 @@ const steps=[
  ['Первая смена','Выбери работу в разделе «Дом и гараж», выполни задание и закончи матч.']
 ];
 const done=i=>!!(profile.guideBits&1<<i),next=()=>steps.findIndex((_,i)=>!done(i));
+let focus118=-1,highlight118=null;
+function highlight(el){
+ if(el===highlight118)return;
+ highlight118?.classList.remove('learn118');highlight118=el;
+ el?.classList.add('learn118')
+}
+window.toggleGuide118=()=>{
+ if(profile.skip||mutedCoach){profile.skip=false;mutedCoach=false;save();label()}
+ else mutedCoach=true;
+ lastTip='';refresh=0
+};
 function mark(i){
  if(done(i))return;
+ if(i===focus118)focus118=-1;
  profile.guideBits=(profile.guideBits||0)|1<<i;
  save();lastTip='';label()
 }
@@ -32,11 +44,12 @@ function label(){
 window.guideLabel=label;
 window.lessonResult=(ok,paid)=>{
  if(ok)mark(4);if(paid)mark(7);
- if(!profile.skip&&next()>=0)node('div','Дальше · '+steps[next()][1],$('xpReport'))
+ if(!profile.skip&&next()>=0)node('div','Дальше · '+steps[next()][0],$('xpReport'))
 };
 window.coaching=()=>{
  if(!['run','guest'].includes(mode)||!player||player.x<0||rules.kind==='hub'){
- if(mode==='menu'||mode==='result')mutedCoach=false;coach.hidden=true;return
+ if(mode==='menu'||mode==='result'){mutedCoach=false;focus118=-1}
+ highlight(null);coach.hidden=true;return
  }
  if(clock<refresh)return;refresh=clock+.12;
  const p=player;
@@ -45,7 +58,10 @@ window.coaching=()=>{
  if(p.talent>0)mark(2);
  if(p.caps||p.saves||p.jobs||p.r&&p.hidden)mark(3);
  if(p.km>=10)mark(6);
- const i=next(),job=profile.shift||0;
+ const i=focus118>=0?focus118:next(),job=profile.shift||0;
+ const control=i===1?$('dash'):i===2?$('moves').firstElementChild:i===3&&p.r?$('sneak'):i===6?$('actuse'):null;
+ const toggle=mutedCoach||profile.skip?'Подсказки':'Скрыть совет';
+ if($('guide118').textContent!==toggle)$('guide118').textContent=toggle;
  const driving=p.auto&&!isRider(p);
  const role=p.r?'Зажми C в тени и замри или выполни цель.':'Коснись разбойника в красном, чтобы поймать его.';
  const useGuide=!profile.skip&&i>=0&&i!==5;
@@ -64,10 +80,21 @@ window.coaching=()=>{
  if(useGuide&&matchMedia('(pointer:coarse)').matches&&!p.auto&&!p.caught){
  tip=({0:'Проведи пальцем слева, чтобы пройти 3 м. Справа поворачивай камеру.',1:'Двигайся и удерживай «Бег».',2:'Нажми кнопку со звездой, чтобы применить способность.',3:p.r?'Включи тихий шаг в тени и замри или выполни цель.':role,6:'Подойди к машине, нажми «За руль» и проедь 10 м.'})[i]||tip
  }
- const key=name+tip;
+ if(useGuide&&!p.auto&&!p.caught){
+ if(i===0)tip+='  '+Math.floor(p.steps||0)+'/3 м';
+ if(i===6)tip+='  '+Math.floor(p.km||0)+'/10 м'
+ }
+ if(p.caught&&['hide','prop','solo9'].includes(rules.kind))tip='Тебя нашли. Наблюдай за командой до конца раунда.';
+ highlight(!coach.hidden&&useGuide&&!p.auto&&!p.caught?control:null);
+ const count=steps.filter((_,n)=>done(n)).length;
+ const key=name+tip+count;
+ if(lastTip!==key){
+ $('stepProgress').hidden=!useGuide;
+ $('stepProgress').value=count;
+ }
  if(lastTip!==key){$('stepNumber').textContent=name;$('stepTip').textContent=tip;lastTip=key}
 };
-$('skipLesson').onclick=()=>{mutedCoach=true;coach.hidden=true};
+$('skipLesson').onclick=()=>{mutedCoach=true;coach.hidden=true;highlight(null)};
 function tutorial(){
  title('Первые шаги · '+steps.filter((_,i)=>done(i)).length+' из 8');
  info('Иди в своём темпе. Действия засчитываются в любом порядке, даже в разных матчах. Крестик скрывает подсказку до конца раунда.');
@@ -77,10 +104,16 @@ function tutorial(){
  btn('Повторить с начала',()=>{profile.guideBits=0;profile.skip=false;save();label();draw()});
  steps.forEach(([name,hint],i)=>{
  const row=node('div',(done(i)?'✓ ':i+1+'. ')+name,main,'steps'+(done(i)?' done':''));
- node('p',hint,row)
+ node('p',hint,row);
+ if(!done(i))btn(i===5?'К покупкам':i===7?'Выбрать работу':'Отработать',()=>{
+ if(i===5||i===7)return show(i===5?0:2);
+ profile.skip=false;mutedCoach=false;save();label();
+ start(i===3||i===6,'heist');focus118=i;lastTip='';refresh=0
+ },row,i===next())
  })
 }
 function start(red,kind){
+ if(profile.skip){profile.skip=false;save();label()}
  dialog.close();if(net||mode!=='menu')leave();
  setup(red,{...choose(),kind,place:10,diff:0})
 }

@@ -2253,6 +2253,7 @@ function networkFrame(t){
  }
 }
 function receive(d){
+ if(d.type==='rematches'&&mode==='result'&&!net.arena)showVotes119(d.yes,d.total);
  if(d.type==='radio'&&mode==='guest')return radioLine(d.line);
  if(d.type==='party'){if(mode==='lobby'&&cloud.current()&&confirm('Ведущий зовёт в открытый матч. Перейти в очередь?'))window.partyMatch(d.key);return}
  if(d.type==='chat')return chatLine(clean(d.line,125));
@@ -2269,6 +2270,7 @@ function receive(d){
  }
 }
 function incoming(m,d){
+ if(d.type==='rematch'&&mode==='result'&&typeof d.vote==='boolean'&&!!m.vote!==d.vote){m.vote=d.vote;syncVotes119()}
  if(d.type==='ready'&&mode==='lobby'&&typeof d.value==='boolean'&&!!m.ready!==d.value){m.ready=d.value;updateLobby()}
  if(d.type==='identity'&&mode==='lobby'){m.profile=validate(d.profile);updateLobby()}
  if(d.type==='side'&&typeof d.r==='boolean')change(m,d.r);
@@ -2314,7 +2316,7 @@ function connect(code){
  const m=[...members.values()].find(a=>a.conn===id);if(!m)return;
  if(packet.type==='left'){
  members.delete(m.id);seats=[...members.keys()];
- if(mode==='lobby')updateLobby();else if(mode==='run'){const p=all[m.id];if(p.auto)leaveCar(p);if(p.inside>=0)exitPlace(p);p.next=cell(p);p.dashing=false;tell(p.name+' заменён ботом')}
+ if(mode==='result')syncVotes119();else if(mode==='lobby')updateLobby();else if(mode==='run'){const p=all[m.id];if(p.auto)leaveCar(p);if(p.inside>=0)exitPlace(p);p.next=cell(p);p.dashing=false;tell(p.name+' заменён ботом')}
  }else if(packet.type==='data')incoming(m,packet.body)
  }
  }catch(err){console.warn('Сообщение пропущено',err.message)}
@@ -2338,6 +2340,27 @@ for(const r of [true,false])$(r?'rob':'cop').onclick=()=>net.host?change(members
 $('start').onclick=()=>{if(!net?.host||members.size<2||mode!=='lobby')return;
  for(const m of members.values())m.input=null;
  const plan=choose();if(plan.kind==='solo9'&&blueIds.filter(i=>members.has(i)).length!==1)return $('info').textContent='Для этого режима оставьте ровно одного казака';broadcast({type:'begin',plan});begin(plan)};
+function showVotes119(yes,total){
+ $('votes119').textContent=total?'Ещё раунд · за '+yes+' из '+total+' гостей'+(net.host?'':' · решает ведущий'):'Друзья вышли. В комнате можно позвать новых.'
+}
+function syncVotes119(){
+ const yes=[...members.values()].filter(m=>m.conn&&m.vote).length,total=members.size-1;
+ showVotes119(yes,total);broadcast({type:'rematches',yes,total})
+}
+$('keep119').onclick=()=>{
+ if(mode!=='result'||!net||net.arena)return;
+ if(net.host){setup(null);updateLobby(true);return}
+ net.vote=!net.vote;send(0,{type:'rematch',vote:net.vote});
+ $('keep119').textContent=net.vote?'✓ Я за · отменить':'Хочу ещё'
+};
+function page120(board){
+ $('xpReport').hidden=board;$('results').hidden=!board;
+ $('showTable').setAttribute('aria-pressed',String(board));
+ $('showXP').setAttribute('aria-pressed',String(!board));
+ $('cover').firstElementChild.scrollTop=0
+}
+$('showXP').onclick=()=>page120(false);
+$('showTable').onclick=()=>page120(true);
 $('again').onclick=()=>{
  if(net?.arena){leave();setTimeout(()=>window.quickGame(),300);return}
  if(net?.host){swap();setup(null);updateLobby(true)}
@@ -2377,16 +2400,38 @@ function present(win,why,table){
  for(const [earned,badge] of [[won,'Первая победа'],[me.saves,'Спасатель'],[me.caps>=3,'Следопыт'],[me.jobs,'Искатель'],[net&&won,'Командный игрок'],[won&&rules.diff===2,'Эксперт']])if(earned&&!profile.medals.includes(badge))profile.medals.push(badge);
  save();updateProfile()
  }
- dialog(won?'Победа!':'Раунд окончен',why+' '+(win?'Выиграли разбойники.':'Выиграли казаки.')+' +'+gain+' монет'+(receipt?.paid?' · Смена оплачена':'')+(rules.kind==='classic'||rules.kind==='night'?' · Пароль '+secret:''),net?(net.host?'Сменить стороны':'Ждём ведущего'):'Ещё раунд');
+ dialog(won?'Победа!':'Раунд окончен',why+' '+(win?'Выиграли разбойники.':'Выиграли казаки.')+(receipt?.paid?' Смена оплачена.':'')+(rules.kind==='classic'||rules.kind==='night'?' · Пароль '+secret:''),net?(net.host?'Сменить стороны':'Ждём ведущего'):'Ещё раунд');
  $('again').disabled=!!net&&!net.host;$('endExit').hidden=false;
  if(net?.arena){$('again').disabled=false;$('again').textContent='Найти ещё матч'}
  if(receipt)window.matchProgress(previous,me,won,party,receipt);
  else {$('xpReport').hidden=false;$('xpReport').textContent=rules.custom?'Своя карта · тренировка без наград':'Без награды за бездействие. Двигайся, прячься или выполняй цели в течение матча.'}
  window.lessonResult?.(!practice,receipt?.paid);
+ const group=net&&!net.arena;
+ $('keep119').hidden=$('votes119').hidden=!group;
+ if(group){
+ net.vote=false;
+ $('keep119').textContent=net.host?'Те же команды':'Хочу ещё';
+ if(net.host){for(const m of members.values())m.vote=false;syncVotes119()}
+ else{$('again').hidden=true;showVotes119(0,seats.length-1)}
+ }
+ $('stats120').hidden=$('pages120').hidden=false;
+ $('stats120').replaceChildren();
+ const place=1+table.filter(p=>p.score>me.score).length;
+ for(const [label,value] of [['Место',place+'/'+table.length],['Очки',me.score],['Опыт','+'+(receipt?.xp||0)],['Монеты','+'+gain]]){
+ const item=document.createElement('span'),b=document.createElement('b');
+ b.textContent=value;item.append(b,label);$('stats120').append(item)
+ }
+ $('showTable').textContent='Игроки · '+table.length;
+ page120(false);
  const t=$('results');t.replaceChildren();
  for(const [i,p] of table.entries()){
  const row=document.createElement('div');row.className=p.r?'reds':'blues';
- row.textContent=(i?'':'★ ')+clean(p.name)+(p.id===id?' · ты':'')+'　'+p.score+' очк.　'+(p.r?'спасений '+p.saves+' · целей '+p.jobs:'поимок '+p.caps);
+ row.classList.add('score120');row.classList.toggle('mine',p.id===id);
+ const name=document.createElement('span'),detail=document.createElement('small'),score=document.createElement('b');
+ name.textContent=clean(p.name)+(p.id===id?' · ты':'');
+ detail.textContent=p.r?'Спасения '+p.saves+' · цели '+p.jobs:'Поимки '+p.caps;
+ name.append(detail);score.textContent=p.score+' очк.';
+ row.append(String(1+table.filter(q=>q.score>p.score).length),name,score);
  t.append(row)
  }
 }
@@ -2669,17 +2714,22 @@ function drawCityPlan(){
  g.fillStyle='#101c32';g.fillRect(0,0,384,384);
  g.textAlign='center';g.textBaseline='middle';
  if(player.auto)return garageMap(g);
- g.fillStyle='#fef6d7';g.font='900 17px Arial';g.fillText('ВЕСЬ ГОРОД   /   КОЛЬЦЕВАЯ',192,21);
+ g.fillStyle='#e1fe85';g.font='900 17px Arial';g.fillText('МЕТРО   /   ВЫБЕРИ СТАНЦИЮ',192,21);
  const coords=st=>[70+122*Math.floor((st.entrance%W)/43),84+100*Math.floor(st.entrance/(31*W))];
  const active=district(player);
  for(const s of atlas.stops){
  const [x,y]=coords(s);
  g.fillStyle=active===s.place?'#21655f':'#243755';g.beginPath();g.roundRect(x-58,y-42,116,94,9);g.fill();
- if(active===s.place){g.lineWidth=2;g.strokeStyle='#62f2d1';g.stroke()}
+ const marked=destination?.name===s.name;
+ if(active===s.place||marked){g.lineWidth=2;g.strokeStyle=marked?'#daff52':'#62f2d1';g.stroke()}
+
  }
  g.beginPath();for(const s of atlas.stops)g.lineTo(...coords(s));g.closePath();g.strokeStyle='#ff9162';g.lineWidth=5;g.stroke();
  for(const s of atlas.stops){
  const [x,y]=coords(s);
+ g.fillStyle='#132037';g.fillRect(x-28,y-36,56,17);
+ g.fillStyle=destination?.name===s.name?'#daff52':'#c2cfdf';g.font='bold 12px Arial';
+ g.fillText(destination?.name===s.name?'Метка':Math.round(Math.hypot(player.x-X(s.entrance),player.y-Y(s.entrance))/16)+' м',x,y-27);
  g.beginPath();g.arc(x,y,13,0,Math.PI*2);g.fillStyle=player.trip?.to===s.x?'#69edcc':'#fff4d8';g.fill();
  g.font='900 15px Arial';g.fillStyle='#192636';g.fillText(s.i+1,x,y);
  g.font='bold 13px Arial';g.fillStyle='#101c32';g.fillRect(x-54,y+19,108,21);
@@ -2694,7 +2744,7 @@ function drawCityPlan(){
  }
  g.fillStyle='#79f1d4';g.font='bold 14px Arial';
  g.fillText(player.trip?'Выход · '+stationName(player.trip.to):'Вы здесь · '+(underground(player)?'метро / '+stationNear(player).name:atlas.labels[active]),192,353);
- g.font='12px Arial';g.fillStyle='#bfd3ec';g.fillText('Выбери станцию · Здесь — сброс метки',192,373)
+ g.font='12px Arial';g.fillStyle='#bfd3ec';g.fillText('Расстояния по прямой · Здесь — сброс метки',192,373)
 }
 function cityMini(){
  const g=mg,below=underground(player);
@@ -2734,9 +2784,20 @@ function cityMini(){
  }
 }
 let overview=false,wasBelow=false,wasRiding=false;
-let destination=null;
+let destination=null,objective117=null,preferGoal117=false;
+$('nearest117').onclick=()=>{
+ if(!atlas||!active())return;
+ preferGoal117=false;
+ const choices=player.auto?atlas.garages.map(g=>({x:g.x*16,y:g.z*16,name:'Гараж'})):atlas.stops.map(s=>({...point(s.entrance),name:s.name}));
+ destination=choices.sort((a,b)=>dist(a,player)-dist(b,player))[0]||null;overview=false
+};
+$('target117').onclick=()=>{destination=null;preferGoal117=true;overview=false};
+$('close117').onclick=()=>{overview=false};
+$('guide118').onclick=()=>{window.toggleGuide118?.();overview=false};
+
 mini.onclick=e=>{
  if(overview&&atlas&&e.detail){
+ preferGoal117=false;
  const r=mini.getBoundingClientRect(),x=(e.clientX-r.left)*384/r.width,y=(e.clientY-r.top)*384/r.height;
  if(player.auto){
  const g=atlas.garages.find(b=>Math.hypot(x-22.5-113*(b.x-9)/123,y-61.5-b.z+9)<23);
@@ -2788,7 +2849,7 @@ function liveUI(){
  if(!targets.length||player.carry>=0)targets=objects.filter(o=>['bank','exit'].includes(o.type));
  let goal=targets.sort((a,b)=>dist(a,player)-dist(b,player))[0];
  if(!goal&&red&&rules.kind!=='hide'&&gang.some(p=>p.caught))goal={...jpos,type:'base'};
- let guide='';
+ let guide='';objective117=null;
  if(underground(player))goal=point(stationNear(player).below);
  if(goal&&!player.caught&&!round.wait&&!player.trip){
  let label='';
@@ -2800,13 +2861,16 @@ function liveUI(){
  }
  label=player.deck?'На 1 этаж':'На 2 этаж'
  }
- const angle=Math.atan2(goal.x-player.x,player.y-goal.y)+(yaw),dir='↑↗→↘↓↙←↖'[(Math.round(angle*4/Math.PI)+8)%8];
+ const angle=Math.atan2(goal.x-player.x,player.y-goal.y)+yaw+(rearView?Math.PI:0),dir='↑↗→↘↓↙←↖'[(Math.round(angle*4/Math.PI)+8)%8];
+ objective117=goal;
  guide=dir+' '+(label||({base:'Штаб',gem:'Кристалл',key:'Ключ',bank:'Тайник',exit:'Ворота'})[goal.type])+' · '+Math.round(dist(goal,player)/16)+' м'
  }
- if(player.auto&&player.auto.hp<100){
+ if(!player.auto||player.auto.hp>=100)preferGoal117=false;
+ if(player.auto&&player.auto.hp<100&&(!preferGoal117||!objective117)){
  const c=player.auto,d=g=>Math.hypot(g.x-c.x,g.z-c.z);
  const g=atlas.garages.reduce((a,b)=>d(a)<d(b)?a:b);
  const angle=Math.atan2(g.x-c.x,c.z-g.z)+yaw+(rearView?Math.PI:0);
+ objective117={x:g.x*16,y:g.z*16};
  guide=garageAt(c)?'Гараж · бесплатный ремонт':'↑↗→↘↓↙←↖'[(Math.round(angle*4/Math.PI)+8)%8]+' Гараж · '+Math.round(d(g))+' м · М'
  }
  if(destination&&!player.trip&&!underground(player)){
@@ -2814,6 +2878,12 @@ function liveUI(){
  if(d<4){destination=null;tell('Ты на месте')}
  else guide='↑↗→↘↓↙←↖'[(Math.round((Math.atan2(destination.x-player.x,player.y-destination.y)+yaw+(rearView?Math.PI:0))*4/Math.PI)+8)%8]+' '+destination.name+' · '+Math.round(d)+' м'
  }
+ if(!guide&&!player.caught&&!player.trip&&!round.wait&&rules.kind!=='hub'){
+ guide=red?(rules.kind==='virus'?'Избегай заражения':rules.kind==='prop'?'Замри для маскировки':'Скройся от казаков'):(rules.kind==='prop'?'Проверяй предметы':'Лови разбойников')
+ }
+ $('timer').classList.toggle('urgent',time<=30);
+ const pin=!!destination&&!player.trip&&!underground(player);
+ if($('compass').dataset.pin!==String(pin))$('compass').dataset.pin=String(pin);
  if($('compass').textContent!==guide)$('compass').textContent=guide;
  const o=context(player);
  $('actuse').textContent='F · '+(o?(o.type==='door'?['В дом','В избу','В кафе','В здание','В класс','В павильон','В цех','В магазин','В домик','В вагон'][district(player)]:verbs[o.type]):'Действие');$('actuse').disabled=!o||player.interact>0;
@@ -2929,7 +2999,7 @@ function render(dt){
  if(document.body.dataset.mode!==mode){
  document.body.dataset.mode=mode;
  document.body.classList.toggle('match',activeGame());
- if(!activeGame()||mode==='result'){overview=false;destination=null}
+ if(!activeGame()||mode==='result'){overview=false;destination=null;preferGoal117=false;objective117=null}
  if(!active()){$('speedo').hidden=true;$('calls').hidden=true}
  }
  const pad=$('stick');
@@ -2950,7 +3020,7 @@ function render(dt){
  for(const group of [$('tools'),$('moves')]){
  if(group.hidden)continue;
  for(const b of group.children){
- const label=b.textContent.replace(/^(?:[A-Z1-4]|Пробел) · /,'');
+ const label=b.textContent.replace(/^(?:[A-Z1-4]|Пробел) · /,'').replace(/^Камуфляж$/,'Скрыться');
  if(b.dataset.label!==label)b.dataset.label=label
  }
  }
@@ -2962,13 +3032,25 @@ function render(dt){
  if(!renderWorld)return;
  renderWorld({railway,all,player,marks,clock,dt,yaw:rearView?yaw+Math.PI:yaw,active:activeGame(),visible:spot,seats,wide,inShade,menu:mode==='menu',time,tilt,lean:(keys.KeyB||0)-(keys.KeyZ||0),round,rules,objects,effects,tints});
  if(!activeGame())return;
- mini.classList.toggle('cityPlan',!!atlas&&overview);
- if(atlas&&overview){drawCityPlan();return}
+ if(!active())overview=false;
+ const mapOpen=!!atlas&&overview;
+ mini.classList.toggle('cityPlan',mapOpen);
+ if($('mapActions').hidden===mapOpen){
+ $('mapActions').hidden=!mapOpen;
+ mini.setAttribute('aria-expanded',String(mapOpen))
+ }
+ if(atlas&&overview&&active()){
+ const near=player.auto?'Гараж':'Метро';
+ if($('nearest117').textContent!==near)$('nearest117').textContent=near;
+ $('nearest117').disabled=!!player.trip||underground(player);
+ $('guide118').hidden=mode==='city';
+ drawCityPlan();return
+ }
  mg.save();
  const local=W>=80&&!overview;
  if(local){
  mg.fillStyle='#111d32';mg.fillRect(0,0,384,384);
- mg.translate(192,192);mg.rotate(-yaw-(rearView?Math.PI:0));mg.translate(-player.x/3,-player.y/3);
+ mg.translate(192,192);mg.rotate(yaw+(rearView?Math.PI:0));mg.translate(-player.x/3,-player.y/3);
  }else if(W>=80)mg.scale(mini.width/(W*16),mini.height/(H*16));
  mg.drawImage(bg,0,0,W*16,H*16);
  if(W<80){mg.save();mg.globalAlpha=.48;mg.drawImage(shade,0,0,mini.width,mini.height);mg.restore()}
@@ -2979,14 +3061,21 @@ function render(dt){
  }
  if(atlas&&(!player.deck||underground(player)))cityMini();
  overlay(mg,1/3);
- mg.save();mg.translate(player.x/3,player.y/3);mg.rotate(yaw+(rearView?Math.PI:0));mg.beginPath();mg.moveTo(0,0);mg.lineTo(-28,-38);mg.lineTo(28,-38);mg.closePath();mg.fillStyle='#fff9c997';mg.fill();mg.restore();
+ mg.save();mg.translate(player.x/3,player.y/3);mg.rotate(-yaw-(rearView?Math.PI:0));mg.beginPath();mg.moveTo(0,0);mg.lineTo(-28,-38);mg.lineTo(28,-38);mg.closePath();mg.fillStyle='#fff9c997';mg.fill();mg.restore();
  for(const p of all)if(spot(p)&&p.x>=0&&(!p.prop||p.r===player.r)){
  mg.beginPath();mg.arc(p.x/3,p.y/3,(p===player?6:4)*(local?1.45:Math.max(1,W/23)),0,Math.PI*2);mg.fillStyle=p.r?'#fa3938':'#1950ff';mg.fill();mg.lineWidth=p===player?4:2;mg.strokeStyle=p===player?'#fff541':'#fff';mg.stroke()
  }
- if(local&&destination&&!underground(player)){
- const dx=(destination.x-player.x)/3,dy=(destination.y-player.y)/3,k=Math.min(1,158/Math.max(1,Math.hypot(dx,dy)));
- mg.translate(player.x/3,player.y/3);mg.strokeStyle='#eaff61';mg.lineWidth=5;mg.setLineDash([9,8]);mg.beginPath();mg.moveTo(0,0);mg.lineTo(dx*k,dy*k);mg.stroke();
- mg.fillStyle='#eaff61';mg.beginPath();mg.arc(dx*k,dy*k,11,0,7);mg.fill()
+ const pinned=destination&&!underground(player)&&!player.trip;
+ const route=pinned?destination:objective117;
+ if(local&&route&&active()){
+ const dx=(route.x-player.x)/3,dy=(route.y-player.y)/3,len=Math.hypot(dx,dy),k=Math.min(1,164/Math.max(1,len));
+ const ink=pinned?'#68ffe2':'#eaff61';
+ mg.translate(player.x/3,player.y/3);
+ if(len>24){
+ mg.strokeStyle=ink;mg.lineWidth=5;mg.setLineDash([9,8]);mg.beginPath();mg.moveTo(0,0);mg.lineTo(dx*k,dy*k);mg.stroke();mg.setLineDash([]);
+ mg.translate(dx*k,dy*k);mg.rotate(Math.atan2(dx,-dy));mg.fillStyle=ink;mg.strokeStyle='#0b192e';mg.lineWidth=4;
+ mg.beginPath();mg.moveTo(0,-17);mg.lineTo(14,11);mg.lineTo(0,len>164?4:16);mg.lineTo(-14,11);mg.closePath();mg.fill();mg.stroke()
+ }
  }
  mg.restore();
  if(local){

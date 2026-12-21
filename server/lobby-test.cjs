@@ -18,5 +18,14 @@ await p.waitForFunction(()=>$('info').textContent.includes('гостей · 0'))
 await p.click('#start');await g.waitForFunction(()=>mode==='guest'&&time<round.total);
 for(const page of [p,g])assert.deepEqual(await page.evaluate(()=>all.slice(0,2).map(a=>a.gear.actor)),[1,2]);await p.evaluate(()=>{for(const a of all.slice(0,2)){a.activeSeconds=20;a.steps=15;a.caps=1;a.score=120}finish(false,'test')});await g.waitForFunction(()=>mode==='result');
 for(const page of [p,g])assert.deepEqual(await page.evaluate(()=>[profile.party,profile.together,!!(xpReport.textContent.includes('Смена +40')),$('xpReport').textContent.includes('Сеть +40')]),[1,1,true,true]);console.log('Both players earned XP');
+await g.click('#showTable');assert.equal(await g.locator('#results .mine').count(),1);
+await g.click('#showXP');await g.click('#keep119');
+await p.waitForFunction(()=>$('votes119').textContent.includes('1 из 1'));
+await p.click('#keep119');await g.waitForFunction(()=>mode==='lobby'&&net.id===1);
+assert.equal(await g.getAttribute('#markReady','aria-pressed'),'false');
+await p.click('#start');await g.waitForFunction(()=>mode==='guest');
+await p.evaluate(()=>finish(false,'Матч'));await g.waitForFunction(()=>mode==='result');
+await p.click('#again');await g.waitForFunction(()=>mode==='lobby'&&net.id!==1);
+console.log('Results, votes, rematch and swap passed');
 assert.deepEqual(errors,[]);
 }finally{await b.close();srv?.close()}})().then(()=>process.exit(),e=>{console.error(e);process.exit(1)})

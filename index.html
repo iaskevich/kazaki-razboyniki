@@ -592,6 +592,73 @@ body:not(.hero) #menuIssue{display:none}
 #room #roster>div{padding:8px}
 }
 @media(max-height:460px){.hero #pick button#friends{min-height:40px}}
+/* Город · навигация, обучение и итоги */
+.match #mini:not(.cityPlan){border:2px solid #e1f8ce;box-shadow:0 0 0 4px #0c1528bc,0 5px 20px #060d1c75}
+.match #mini.cityPlan{width:min(94vw,calc(96dvh - 62px));top:calc(50% - 27px);border:1px solid #698599;border-radius:18px;box-shadow:0 0 0 120vmax #040b1aca}
+.match #mapActions:not([hidden]){position:absolute;display:flex;gap:5px;left:50%;top:calc(50% + min(47vw,48dvh - 31px) - 20px);transform:translateX(-50%);z-index:14;white-space:nowrap}
+#mapActions button,#pages120 button,#actions120 button{min-height:44px;border-radius:11px;background:#24334c;border:1px solid #465571;color:white;padding:8px 12px;box-shadow:none;margin:0;font-size:14px}
+#mapActions #target117,#pages120 button[aria-pressed=true]{color:#101822;background:var(--acid)}
+.match #field:has(#mini.cityPlan:not([hidden]))~:is(#moves,#tools,footer){visibility:hidden}
+.match #compass:not(:empty){color:#ebffab;border-left:3px solid var(--acid);font-weight:800}
+.match #compass[data-pin=true]{border-color:#6ef0d2;color:#87fddd}
+.match #timer{font-variant-numeric:tabular-nums}
+.match #timer.urgent{color:#ff9c83}
+.match #coach{background:#0c162bee;border:1px solid #52657a;border-left:3px solid #80ead3;border-radius:12px;padding-right:36px;pointer-events:none}
+.match #coach #skipLesson{pointer-events:auto;height:36px;width:36px;font-size:18px;top:0;right:0}
+#stepProgress:not([hidden]){display:block;margin:7px 0 1px;width:100%;height:4px;appearance:none;border:none;border-radius:5px;overflow:hidden;accent-color:#80ead3}
+#estate .steps button{margin:2px 0;min-height:42px}
+body[data-mode=result] #cover section{box-sizing:border-box}
+.match #bar{border:1px solid #ffffff25;box-shadow:0 4px 18px #09122342}
+.match #team{color:#90cdff}
+.match.bandit #team{color:#ffaaa1}
+.match #compass:not(:empty){background:#122132f5;border-left-width:4px}
+.match #ambience:not(:empty){color:#deedff}
+.match #bar #timer{letter-spacing:.04em}
+.match #state,.match #district,.match #compass,.match #ambience{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+@media(max-width:370px){.match #bar{gap:3px;padding-inline:5px;font-size:10px}.match #bar #track{width:24px}}
+#cover details summary{padding:8px 0;cursor:pointer;color:#a6d6fc}
+#stepProgress::-webkit-progress-bar{background:#394760}
+#stepProgress::-webkit-progress-value{background:#80ead3}
+.match :is(#moves,#tools,footer) button.learn118{box-shadow:0 0 0 2px #85ffdc,0 0 14px #54ffc354}
+#squad119{display:grid;gap:6px;padding:14px;background:#142437;border-radius:14px;margin:12px 0;text-align:left}
+#squad119 strong,.contact.inSquad button[aria-pressed=true]{color:#95ffde}
+#squad119 small{color:#d4dded}
+#inviteSquad{background:var(--acid);color:#111b1e}
+#contacts .contact{flex-wrap:wrap;gap:5px;padding:9px 1px}
+#contacts .contact span{min-width:112px;overflow-wrap:anywhere}
+#contacts .contact button{min-height:40px}
+body[data-mode=result] #cover section{display:flex;flex-direction:column;gap:10px;width:min(535px,94vw);max-height:94dvh;padding:18px;text-align:left;overflow:auto;background:linear-gradient(155deg,#182844,#0b1221 65%)}
+#cover section>*{flex-shrink:0}
+#cover #title,#cover #summary{margin:0}
+#cover #title{font-size:clamp(23px,4vh,34px);letter-spacing:-.04em}
+#cover #summary{color:#cad6eb;font-size:14px}
+#stats120:not([hidden]){display:grid;grid-template-columns:repeat(4,1fr);gap:5px;text-align:center}
+#stats120 span{background:#243650;border-radius:11px;padding:9px 2px;font-size:12px;color:#c4d2e8}
+#stats120 b{display:block;color:white;font-size:19px;line-height:1.35}
+#stats120 span:nth-child(3) b{color:#81f5d8}
+#stats120 span:last-child b{color:#ffe18a}
+#pages120:not([hidden]),#actions120{display:flex;gap:5px;flex-wrap:wrap}
+#pages120 button,#actions120 button{flex:auto}
+#actions120{position:sticky;bottom:0;background:#0c1526;box-shadow:0 10px 0 10px #0c1526;padding-top:5px}
+#cover #xpReport{margin:0;padding:12px;font-weight:500;line-height:1.55;background:#101e34;border-radius:12px}
+#cover #results:not(:empty){max-height:none;overflow:visible;margin:0}
+#results .score120{display:grid;grid-template-columns:26px 1fr auto;gap:5px;align-items:center;border-radius:7px;padding:5px 8px}
+#results .score120.mine{background:#31423c;color:#ddff80}
+#results .score120 small{display:block;font-weight:500;color:#bdcbe0}
+#votes119{color:#85f9db;font-size:13px}
+@media(max-width:540px),(max-height:500px){
+body[data-mode=result] #cover section{padding:12px;gap:7px}
+#mapActions button,#actions120 button{font-size:12px;padding:6px 8px}
+#actions120 button{min-height:40px}
+#mapActions button{min-width:41px}
+}
+@media(max-height:500px) and (min-width:660px){
+body[data-mode=result] #cover section{width:min(92vw,760px);max-width:92vw;display:grid;grid-template-columns:41% 1fr;align-items:start;grid-template-rows:auto auto auto 1fr auto}
+#cover #title,#cover #summary,#stats120,#votes119{grid-column:1}
+#pages120{grid-column:2;grid-row:1}
+#cover :is(#xpReport,#results){grid-column:2;grid-row:2/5}
+#actions120{grid-column:1/-1;grid-row:5}
+}
 </style>
 <div id="menuIssue" hidden role="alert"></div><main><nav id="castPicker" aria-label="Выбрать персонажа"><button>Илья</button><button>Ника</button><button>Марк</button></nav><div id="launch"><span id="stamp">Сезон 01　 /　 Лето во дворе</span><header><h1><b>Казаки</b><span>-</span><i>разбойники</i></h1><div> <button id="pause" hidden>Пауза</button> <button id="home" hidden>В меню</button></div></header>
 <div id="room" hidden>
@@ -633,7 +700,7 @@ body:not(.hero) #menuIssue{display:none}
 <div id="community" hidden>
 <h2 id="handle"></h2><p id="savedState"></p>
 <form id="addFriend"><input aria-label="Логин друга" id="friendName" placeholder="Логин друга" required maxlength="16" autocomplete="off"><button class="gold">Добавить</button></form>
-<div id="contacts"></div>
+<div id="squad119"><strong id="groupCount"></strong><small id="groupTip"></small><button id="inviteSquad" hidden>Пригласить группу</button></div><div id="contacts"></div>
 <div id="settings"><button id="logout">Выйти из аккаунта</button>
 <details><summary>Удалить аккаунт</summary>
 <form id="destroy"><p>Прогресс, друзья и все сеансы будут удалены без возможности восстановления.</p><input id="confirmPass" type="password" autocomplete="current-password" required placeholder="Подтверди пароль"><button>Удалить навсегда</button></form></details></div>
@@ -659,9 +726,9 @@ body:not(.hero) #menuIssue{display:none}
 <button id="closeGuide">Понятно</button></dialog>
 
 <div id="bar" hidden><span id="team"></span><span id="timer"></span><span id="jail"></span><span><span id="goalName">Пароль</span> <strong id="key"></strong></span><span>Бег <span id="track"><div id="power"></div></span></span></div>
-<div id="field"><aside id="coach" hidden><button id="skipLesson" aria-label="Скрыть обучение">×</button><b id="stepNumber"></b><span id="stepTip"></span></aside><div id="stops" hidden aria-label="Станция выхода"><strong>Где выйти?</strong><button>1 · Парк</button><button>2 · Центр</button><button>3 · Речная</button></div><div id="cinema" hidden>Повтор · момент матча</div><div id="district" hidden></div><canvas id="world" aria-label="Трёхмерный двор" width="1140" height="660"></canvas><canvas id="mini" title="Карта и метки · М" tabindex="0" role="button" aria-label="Открыть или свернуть карту" onkeydown="if(event.key==='Enter')this.click()" width="304" height="176" hidden></canvas><div id="state" hidden></div>
+<div id="field"><aside id="coach" hidden><button id="skipLesson" aria-label="Скрыть обучение">×</button><b id="stepNumber"></b><span id="stepTip"></span><progress id="stepProgress" max="8" value="0" aria-label="Завершено шагов"></progress></aside><div id="stops" hidden aria-label="Станция выхода"><strong>Где выйти?</strong><button>1 · Парк</button><button>2 · Центр</button><button>3 · Речная</button></div><div id="cinema" hidden>Повтор · момент матча</div><div id="district" hidden></div><canvas id="world" aria-label="Трёхмерный двор" width="1140" height="660"></canvas><canvas id="mini" title="Карта и метки · М" tabindex="0" role="button" aria-label="Открыть или свернуть карту" onkeydown="if(event.key==='Enter')this.click()" width="304" height="176" hidden></canvas><nav id="mapActions" hidden aria-label="Навигация"><button id="nearest117">Метро</button><button id="target117">К цели</button><button id="guide118">Подсказки</button><button id="close117" aria-label="Закрыть карту">×</button></nav><div id="state" hidden></div>
 <div id="stick"><div></div></div><div id="speedo" hidden></div><div id="ambience" hidden></div><div id="ticker"></div><div id="curtain" hidden></div><div id="compass"></div><div id="comms" aria-live="polite"></div>
-<div id="calls" hidden><form id="radio" hidden><input id="phrase" maxlength="80" placeholder="Написать команде…" autocomplete="off"><button>Отправить</button></form></div><div id="cover" hidden><section><h2 id="title"></h2><p id="summary"></p><div id="xpReport" hidden></div><div id="results"></div><button id="clip" hidden>Повтор</button><button id="photoMode">Фоторежим</button> <button id="again"></button> <button id="endExit" hidden>В меню</button></section></div></div>
+<div id="calls" hidden><form id="radio" hidden><input id="phrase" maxlength="80" placeholder="Написать команде…" autocomplete="off"><button>Отправить</button></form></div><div id="cover" hidden><section><h2 id="title"></h2><p id="summary"></p><div id="stats120" hidden></div><nav id="pages120" hidden><button id="showXP">Награды</button><button id="showTable">Игроки</button></nav><div id="xpReport" hidden></div><div id="results"></div><div id="votes119" hidden role="status"></div><div id="actions120"><button id="clip" hidden>Повтор</button><button id="photoMode">Фоторежим</button> <button id="again"></button> <button id="keep119" hidden>Те же команды</button><button id="endExit" hidden>В меню</button></div></section></div></div>
 <div id="moves" hidden></div><div id="tools" hidden><button id="acta"></button><button id="actb"></button><button id="actc"></button><button id="actd"></button><button id="actuse"></button><button id="call">T · Связь</button></div><footer><span id="controls">WASD / стрелки — идти · Shift — бег · C — тихий шаг · Q/E или перетаскивание — камера · Esc — пауза</span><div id="actions"><button id="sneak" hidden>Тихий шаг</button><button id="dash">Бег</button><button title="Сменить камеру · J" id="zoom">Дальше</button></div></footer>
 <div id="hint"></div><div id="note"></div></main>
 <style>
@@ -859,7 +926,9 @@ function setup(side,plan){
  seed=100+rules.key%1000000;populate(side);hud();if(side==null)updateProfile()
 }
 function say(t){$('note').textContent=t;notice=3}
-function dialog(t,s,go){$('xpReport').hidden=true;$('cover').hidden=false;$('title').textContent=t;$('summary').textContent=s;$('again').textContent=go;keys={};pointer=null}
+function dialog(t,s,go){
+ for(const key of ['stats120','pages120','votes119','keep119','results'])$(key).hidden=true;
+ $('again').hidden=false;$('xpReport').hidden=true;$('cover').hidden=false;$('title').textContent=t;$('summary').textContent=s;$('again').textContent=go;keys={};pointer=null}
 function pause(){if(net)return;if(mode=='run'){mode='pause';dialog('Пауза','Время остановлено.','Продолжить')}else if(mode=='pause'){mode='run';$('cover').hidden=true}}
 
 // Одна маска для освещения двора и правил видимости.

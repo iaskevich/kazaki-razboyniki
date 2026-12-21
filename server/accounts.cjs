@@ -24,6 +24,7 @@ module.exports=(app,srv)=>{
  CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT UNIQUE NOT NULL,salt TEXT,pass BLOB,profile TEXT,rev INTEGER DEFAULT 0);
  CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid INTEGER REFERENCES users ON DELETE CASCADE,expires INTEGER);
  CREATE TABLE IF NOT EXISTS links(a INTEGER REFERENCES users ON DELETE CASCADE,b INTEGER REFERENCES users ON DELETE CASCADE,accepted INTEGER DEFAULT 0,PRIMARY KEY(a,b));
+ CREATE TABLE IF NOT EXISTS squad119(owner INTEGER REFERENCES users ON DELETE CASCADE,member INTEGER REFERENCES users ON DELETE CASCADE,PRIMARY KEY(owner,member));
  CREATE INDEX IF NOT EXISTS incoming ON links(b);`);
  const get=(sql,...args)=>db.prepare(sql).get(...args),run=(sql,...args)=>db.prepare(sql).run(...args);
  const production=process.env.YARD_SECURE==='1',cookie=production?'__Host-yard':'yardLocal';
@@ -107,6 +108,13 @@ module.exports=(app,srv)=>{
  if(!run('UPDATE users SET profile=?,rev=rev+1 WHERE id=? AND rev=?',sanitize(b.profile),id,b.rev).changes)return fail('Есть сохранение с другого устройства',409);
  return res.json({rev:b.rev+1})
  }
+ if(op==='inviteSquad'){
+ if(b.id!==id||rooms.get(b.code)?.owner!==id)return fail('Создай комнату для друзей');
+ if(limit('squad:'+id,4))return fail('Подожди минуту перед новым приглашением',429);
+ const group=db.prepare('SELECT member FROM squad119 WHERE owner=?').all(id);
+ for(const {member} of group)invites.set(member+'-'+id,{code:b.code,until:now+120000});
+ return res.json({count:group.length})
+ }
  const other=normalize(b.name);
  if(op!=='social'){
  if(b.id!==id)return fail('Обнови страницу',409);
@@ -118,8 +126,14 @@ module.exports=(app,srv)=>{
  if(relation)return fail('Заявка или дружба уже есть');
  if(get('SELECT count(*) AS n FROM links WHERE a=? OR b=?',id,id).n>=150)return fail('Слишком много заявок и друзей');
  run('INSERT INTO links(a,b) VALUES(?,?)',id,friend)
+ }else if(op==='squad'&&relation?.accepted){
+ if(b.add===true){
+ if(get('SELECT count(*) AS n FROM squad119 WHERE owner=?',id).n>=9)return fail('В группе уже 9 друзей');
+ run('INSERT OR IGNORE INTO squad119 VALUES(?,?)',id,friend)
+ }else run('DELETE FROM squad119 WHERE owner=? AND member=?',id,friend)
  }else if(op==='accept')run('UPDATE links SET accepted=1 WHERE a=? AND b=?',friend,id);
  else if(op==='remove'){
+ run('DELETE FROM squad119 WHERE (owner=? AND member=?) OR (owner=? AND member=?)',id,friend,friend,id);
  run('DELETE FROM links WHERE (a=? AND b=?) OR (a=? AND b=?)',friend,id,id,friend);
  invites.delete(id+'-'+friend);invites.delete(friend+'-'+id)
  }else if(op==='invite'&&relation?.accepted&&rooms.get(b.code)?.owner===id){
@@ -129,9 +143,10 @@ module.exports=(app,srv)=>{
  }
  seen.set(id,now);
  const list=db.prepare('SELECT id,name,a,accepted FROM links JOIN users ON users.id=CASE WHEN a=? THEN b ELSE a END WHERE a=? OR b=? ORDER BY name').all(id,id,id);
+ const group=new Set(db.prepare('SELECT member FROM squad119 WHERE owner=?').all(id).map(x=>x.member));
  res.json({id,list:list.map(x=>{
  const invitation=invites.get(id+'-'+x.id);
- return {name:x.name,visit:!!x.accepted&&rooms.invited(x.id,id),status:x.accepted?'friend':x.a===id?'sent':'received',online:!!x.accepted&&seen.get(x.id)>now-35000,
+ return {name:x.name,squad:group.has(x.id),visit:!!x.accepted&&rooms.invited(x.id,id),status:x.accepted?'friend':x.a===id?'sent':'received',online:!!x.accepted&&seen.get(x.id)>now-35000,
  code:x.accepted&&invitation?.until>now&&rooms.has(invitation.code)?invitation.code:undefined}
  })})
  }catch(e){if(!res.headersSent)fail('Сервер временно недоступен',503)}

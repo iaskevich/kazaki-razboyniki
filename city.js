@@ -70,7 +70,10 @@ window.matchProgress=(old,me,won,party,receipt)=>{
  if(receipt.paid)parts.push('Смена +40');
  const acts=Math.min(6,me.jobs+me.caps+me.saves);if(acts)parts.push('Действия +'+acts*30);
  const done=profile.contracts-(old.contracts||0);if(done)parts.push('Неделя +'+done*150);
- text('div',parts.join('  ·  '),box);
+ text('div','До уровня '+(p.level+1)+' осталось '+p.rest+' XP',box);
+ const detail=text('details','',box);
+ text('summary','За что начислен опыт',detail);
+ text('div',parts.join('  ·  '),detail);
  if(receipt.pass||receipt.paid)text('div',[receipt.pass?'Пропуск +'+receipt.pass+' монет':'',receipt.paid?life.shift[receipt.job]+' +35 монет':''].filter(Boolean).join(' · '),box);
  const rewards=career.rewards(profile),prev=career.rewards(old);
  const fresh=rewards.filter((r,i)=>r.done&&!prev[i].done);
