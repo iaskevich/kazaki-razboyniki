@@ -388,6 +388,21 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  rotate(arm,Z,-sign*brace*.42)
  }
  }
+ if(r.greet101&&!seat&&!brace){
+ const yaw=r.root.rotation.y,sn=Math.sin(yaw),cs=Math.cos(yaw);
+ for(const side of [-1,1]){
+ if(!r.hug101&&side===-1)continue;
+ const across=r.hug101?side*.236:0,along=r.hug101?.31:-.057;
+ reachDoor(r,bones,{side,grip:r.greet101/.93,handleX:r.meetX101+cs*across+sn*along,
+ handleZ:r.meetZ101-sn*across+cs*along,handleY:r.meetY101+(r.hug101?.24-side*.093:0)});
+ if(!r.hug101){
+ // Straight wrist at contact, independently of elbow angle.
+ tmp.copy(globalQ[7]).multiply(other.fromArray(data.bones[8].turn,0));
+ tmp.premultiply(other.setFromAxisAngle(X,-.79));
+ globalQ[8].slerp(tmp,r.greet101)
+ }
+ }
+ }
  if(!seat&&!brace&&r.support80)reachDoor(r,bones,r.support80);
  if(seat&&r.transfer?.grip>0)reachDoor(r,bones,r.transfer);
  // Convert world-axis adjustments back to parent space, preserving bind lengths.

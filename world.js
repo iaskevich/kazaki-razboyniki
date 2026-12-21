@@ -856,6 +856,11 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  r.throw70=Math.max(0,(p.throw70||0)-round.transit);
  if(!q.visible){r.cast.visible=false;continue}
 
+ // Remove the previous pose offset before travel estimates the next stride.
+ if(r.greet101){
+ q.position.x-=r.greetDX101;q.position.z-=r.greetDZ101
+ }
+ r.greetDX101=r.greetDZ101=0;
  const snap=p.trip||p.lift||p.commute||Math.hypot(x-q.position.x,z-q.position.z)>3||!active;
  if(!p.auto&&!r.car&&!r.transfer)travel(r,p,x,z,dt,snap,hero,clock);
  q.position.y=level(p)+(p.trip?.52:0)+(p.roof?6.02-Math.abs(p.y/16-objects[p.inside].hy/16)*.54:p.jump&&p.vault?(p.hood103?1.24:.93)*Math.sin(p.jump/.39*Math.PI):p.jump?1.5*Math.sin(p.jump/.55*Math.PI):0);
@@ -893,7 +898,10 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  r.greet101=t;r.hug101=hug;
  q.rotation.y+=Math.atan2(Math.sin(face-q.rotation.y),Math.cos(face-q.rotation.y))*t;
  const step=T.MathUtils.clamp((d/16-(hug?.44:.91))*.5,-.24,.24)*t;
- q.position.x+=dx/d*step;q.position.z+=dz/d*step;
+ r.greetDX101=dx/d*step;r.greetDZ101=dz/d*step;
+ q.position.x+=r.greetDX101;q.position.z+=r.greetDZ101;
+ r.meetX101=x+dx/32;r.meetZ101=z+dz/32;
+ r.meetY101=q.position.y+1.15+.032*Math.sin(age*12);
  break
  }
  }
