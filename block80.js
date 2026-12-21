@@ -55,7 +55,7 @@ export function blocks({X,Z,atlas,cam,root,items,save,stamp,streetPart,onScreen,
  const n=['rider','counter'].includes(prefix)?2:['grove','bed'].includes(prefix)?6:3;
  for(let i=0;i<n;i++)save(prefix+'80'+i,16,streetPart(prefix+'80'+i))
  }
- for(const id of ['tow80','flyers80','winch85','cabin85'])save(id,12,streetPart(id));
+ for(const id of ['service950','service951','service952','dash95','tow80','flyers80','winch85','cabin85'])save(id,12,streetPart(id));
  let k=0;
  for(const axis of [0,1])for(const center of axis?X:Z)for(let j=0;j<3;j++)for(const side of [-1,1]){
  k++;
@@ -100,7 +100,10 @@ export function blocks({X,Z,atlas,cam,root,items,save,stamp,streetPart,onScreen,
  time=t;pos=p;used=0;cold=snow;
  const reach=cam.userData.low75?35:cam.userData.light?58:83;
  if(Math.min(p.x,p.z,w-p.x,h-p.z)<reach)for(const o of edge){
- if((p.x-o.x)**2+(p.z-o.z)**2<reach*reach&&onScreen(o.x,8,o.z,15))stamp(o.id,o.x,0,o.z,o.yaw)
+ if((p.x-o.x)**2+(p.z-o.z)**2<reach*reach&&onScreen(o.x,8,o.z,15)){
+ stamp(o.id,o.x,0,o.z,o.yaw);
+ if((p.x-o.x)**2+(p.z-o.z)**2<(cam.userData.light?324:1156))stamp('service95'+o.id.slice(-1),o.x,0,o.z,o.yaw)
+ }
  }
  const range=cam.userData.low75?11:cam.userData.light?23:36;
  for(const o of props){
@@ -131,6 +134,8 @@ export function blocks({X,Z,atlas,cam,root,items,save,stamp,streetPart,onScreen,
  if(c.driver==null&&!c.v&&!crew)return;
  if(cold||Math.abs(c.v)<2)mist(x-2.32*s,.33,z-2.32*a,4,.51,-s,-a);
  if((pos.x-x)**2+(pos.z-z)**2>225)return;
+ if(c.driver!=null&&model!==6&&nearDash95())stamp('dash95',x+s*.66,[.91,.82,.94,1.02,1.06,.78][model],z+a*.66,yaw);
+ function nearDash95(){return (pos.x-x)**2+(pos.z-z)**2<64}
  if(c.driver!=null&&model!==6)stamp('cabin85',x,[.57,.61,.64,.71,.73,.48][model],z,yaw,model===1?.9:1);
  for(let j=0;j<Math.min(4,crew||1);j++){
  const side=j%2?.39:-.39,d=(model===6?.97:.21)-(j>1?.85:0);

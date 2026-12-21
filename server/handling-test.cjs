@@ -1,11 +1,11 @@
 const assert=require('node:assert/strict'),engine=require('./engine.cjs');
-function drive(weather,steer,braking){
+function drive(weather,steer,braking,x=72,z=96){
  const members=new Map([[0,{profile:{name:'Игрок'},conn:{id:0}}]]);
  const game=engine({place:10,size:'medium',key:386,kind:'heist',diff:1,weather,public:true},members,()=>{},()=>{});
  game.act(0,{type:'act',key:'use'});
  const p=game.all[0],c=p.auto;
- Object.assign(c,{x:72,z:96,yaw:Math.PI/2,v:15});
- p.x=72*16;p.y=96*16;
+ Object.assign(c,{x,z,yaw:Math.PI/2,v:15});
+ p.x=x*16;p.y=z*16;
  game.act(0,{type:'input',x:steer,y:braking?0:-1,sprint:braking});
  for(let n=0;n<(braking?48:6);n++){
  game.step(1/30);
@@ -23,4 +23,8 @@ const turns=surfaces.map(n=>drive(n,1,false));
 assert.ok(turns.every(c=>c.rack>0&&c.slip<0&&c.yaw<Math.PI/2));
 assert.ok(turns[0].yaw<turns[1].yaw&&turns[1].yaw<turns[2].yaw);
 assert.ok(Math.abs(turns[2].slip)>Math.abs(turns[0].slip));
-console.log('Steering and traction OK')
+const patch=surfaces.map(n=>drive(n,0,false,57,97.22));
+assert.equal(patch[0].skid95,0);
+assert.ok(patch[1].skid95>10&&patch[2].skid95>patch[1].skid95);
+assert.notEqual(patch[2].yaw,patch[0].yaw);
+console.log('Steering, asymmetric ice and standing water OK')

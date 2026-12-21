@@ -434,7 +434,11 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  items.push(stop,{id:'poster',x:stop.x-2.48,z:stop.z-.5,yaw:pi/2});stops.push(stop)
  }
  if(j===2&&atlas.garages.some(g=>Math.hypot(g.x-(axis?offset:d),g.z-(axis?d:offset))<7))continue;
- if(j%2)items.push({x:axis?offset:d,z:axis?d:offset,yaw,id:'tree'+Math.floor(rand()*3)})
+ if(j%2){
+ const id='tree'+Math.floor(rand()*3);
+ const shift=axis&&j===1&&side===1&&atlas.bridges95.some(b=>b.x===center&&b.z===begin+18)?4:0;
+ items.push({x:axis?offset:d,z:axis?d+shift:offset,yaw,id})
+ }
  }}
  }}
  // Cars on each axis start in waves. Braking and acceleration share the same ramp.
@@ -494,18 +498,21 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  actor.root.visible=true;actor.root.position.set(x,0,z);
  actor.root.rotation.y=yaw;actor.root.scale.set(size,size,size);
  actor.uniform90=r.uniform90;
+ actor.look95=time<r.until?Math.sin((r.threat95??yaw)-yaw):0;
+ actor.startle95=Math.min(1,Math.max(0,((r.warn||0)-time)*2));
+ actor.impact95=r.impact95;actor.strength95=r.strength95;
  if(r.uniform90)actor.dye.setHex(r.uniform90);else actor.dye.copy(outfit.coat);
  actor.shoe.copy(outfit.shoe);
  actor.fall=Math.max(0,(r.down||0)-time);actor.identity=r;actor.alert=r.until>time;
  actor.cold75=!!(settings.weather===3&&!r.walking&&!r.sitting);
- actor.call85=!!r.call85;
- actor.camera75=!!r.photo85||!!(!r.call85&&r.phone&&!r.walking&&i%3===1&&!cam.userData.storm);
+ actor.call85=!!r.call85&&!actor.alert;
+ actor.camera75=!actor.alert&&(!!r.photo85||!!(!r.call85&&r.phone&&!r.walking&&i%3===1&&!cam.userData.storm));
  const sn=Math.sin(yaw),cs=Math.cos(yaw),stride=.19*r.walking*Math.sin(r.pace);
  const l=atlas.surface(x+.146*cs+sn*stride,z-.146*sn+cs*stride);
  const b=atlas.surface(x-.146*cs-sn*stride,z+.146*sn-cs*stride);
  const sole=Math.max(0,Math.min(l,b));
  actor.root.position.y=sole;actor.leftStep=l-sole;actor.rightStep=b-sole;
- actor.sitting=!!r.sitting;actor.chat=!!r.chat;actor.phone=!!r.phone;
+ actor.sitting=!!r.sitting;actor.chat=!!r.chat;actor.phone=!!r.phone&&!actor.alert;
  if(r.walking>.4&&cam.userData.splash&&cam.position.distanceToSquared(actor.root.position)<115)
  cam.userData.splash(r,x,z,yaw,r.pace);
  const accessory=!actor.phone&&!actor.sitting&&!actor.alert&&!r.courier&&!r.pet&&actor.fall===0&&cam.position.distanceToSquared(actor.root.position)<(cam.userData.light?81:210);
@@ -590,9 +597,11 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  if(h.crash&&!cross&&i%4!==0&&dx*dx+dz*dz<132){
  r.scene85=h;r.watch85=time+3.9+i%3
  }
- if(h.contact&&dx*dx+dz*dz<1.28&&!(r.down+2>time))r.down=time+.78;
+ if(h.contact&&dx*dx+dz*dz<1.28&&!(r.down+2>time)){
+ r.down=time+.78;r.impact95=Math.atan2(dx,dz);r.strength95=Math.min(1,(h.speed||9)/14)
+ }
  if(score<=risk)continue;
- risk=score;
+ risk=score;r.threat95=Math.atan2(-dx,-dz);
  const sign=cross?(r.u<(start+end)/2?-1:1):(axis?dz:dx)>=0?1:-1;
  r.goal=cross?(sign<0?start:end):Math.max(start,Math.min(end,r.u+sign*4.5));
  r.until=time+1.15;r.warn=time+.58
@@ -620,6 +629,15 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  const t=Math.min(1,(11-delta)/4);
  const detour=r.b+t*((axis?g.x:g.z)-g.side*1.75-r.b);
  if(axis)a=detour;else d=detour
+ }
+ if(axis&&!cross){
+ for(const bridge of atlas.bridges95){
+ const side=a>bridge.x?1:-1;
+ const q=(d-bridge.z)*side;
+ if(q< -1||q>9.6||Math.abs(a-bridge.x)>8.1)continue;
+ const blend=T.MathUtils.smoothstep(q,-1,1.1)*(1-T.MathUtils.smoothstep(q,7.45,9.6));
+ a+=side*Math.max(0,7.76-Math.abs(a-bridge.x))*blend
+ }
  }
  const blend=1-Math.exp(-12*dt);
  r.walking=(r.walking??motion)*(1-blend)+(walk>.0001?1:0)*blend;
@@ -833,7 +851,7 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  facade85.power.value=cam.userData.lamps||0;facade85.hours.value=time;
  district.begin(pos,time,settings.weather===3,wet);
  if(!player.auto&&!player.deck&&player.inside<0)district.breath(player.x/16,player.y/16,player.face||0,1.56);
- tyres.begin(time,wet);
+ tyres.begin(time,wet,settings.weather===3||+window.visuals?.seasonView===2);
  lights.begin(match,pos,player.auto);lacquer.userData.dark.value=match.dark||match.black>0?1:0;
  for(const pool of crowd){
  for(let j=0;j<pool.used;j++)pool.actors[j].root.visible=false;
@@ -855,7 +873,7 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  stamp('beacon'+side,c.x+(side-.5)*.77*Math.cos(c.yaw),[1.5,1.79,1.56,1.5,1.56,1.5,2.12][c.model],c.z-(side-.5)*.77*Math.sin(c.yaw),c.yaw)
  }
  if(c.horn>1||Math.abs(c.v)>1){
- hazards.push({x:c.x,z:c.z,radius:c.horn>1?14:5,contact:Math.abs(c.v)>5});
+ hazards.push({x:c.x,z:c.z,radius:c.horn>1?14:5,speed:Math.abs(c.v),contact:Math.abs(c.v)>5});
  hazards.push({x:c.x+Math.sin(c.yaw)*c.v*.58,z:c.z+Math.cos(c.yaw)*c.v*.58,radius:6})
  }
  }
@@ -908,7 +926,7 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  if(car===true||!near(car.x,car.z,pos,cam.userData.low75?26:cam.userData.light?46:68))continue;
  const {x,z,yaw,model}=car;
  if(x<0||z<0||x>w||z>h)continue;
- if(car.v>5)hazards.push({x,z,radius:2.4,contact:true});
+ if(car.v>5)hazards.push({x,z,radius:2.4,speed:car.v,contact:true});
  if(car.v>1)hazards.push({x:x+Math.sin(yaw)*car.v*.58,z:z+Math.cos(yaw)*car.v*.58,radius:4.35})
  if(!onScreen(x,1,z,6)&&!near(x,z,pos,14))continue;
  if(Math.hypot(x-cam.position.x,z-cam.position.z)<2.1&&cam.position.y<2.7)continue;

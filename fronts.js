@@ -195,6 +195,15 @@ export function frontage(style){
  vec2 tileUV=vec2(mod(tile,4.),1.+floor(tile*.25));
  vec3 roomColor=texture2D(interiors,(tileUV+clamp(vec2(back.x,1.-back.y),.012,.988))*.25).rgb;
  if(depth<.999)roomColor=mix(vec3(.22,.163,.117),vec3(.62,.5,.37),back.y)*(.44+.56*depth);
+ // Partly lowered blinds at a different depth from the room and window glass.
+ if(!shop&&room<.52){
+ vec2 glass95=uv+ray*.086;
+ float bottom95=.37+.41*room+.15*sin(phase*.37);
+ float blind95=smoothstep(bottom95-.008,bottom95+.008,glass95.y);
+ float slit95=abs(fract(glass95.y*18.)-.5);
+ float band95=smoothstep(.28,.4,slit95)*clamp(1.-fwidth(glass95.y)*21.,0.,1.);
+ roomColor=mix(roomColor,vec3(.49,.43,.35)*(.63+.22*room),blind95*(.88-.53*band95));
+ }
  if(lit>.3&&room>.58){
  vec2 q=uv+ray*.49-vec2(.5+.61*sin(phase*1.9),.59+.013*sin(phase*23.));
  float head=length(q*vec2(1.37,1.))-.068;
@@ -202,6 +211,11 @@ export function frontage(style){
  roomColor*=.24+.76*smoothstep(-.009,.016,min(head,body));
  }
  inside=roomColor*mix(shop?vec3(.56,.56,.51):vec3(.27,.32,.4),vec3(1.34,1.11,.84),lit);
+ if(!shop){
+ float cool95=step(.73,room);
+ inside*=mix(vec3(1.07,.96,.87),vec3(.73,.97,1.37),cool95);
+ inside+=lit*vec3(.036,.054,.105)*smoothstep(.68,.91,room)*(.5+.5*sin(5.8*hours+room*27.));
+ }
  if(type==19.){
  // Recessed lobby, tiled threshold and downlights behind the sliding panes.
  if(depth<.999){

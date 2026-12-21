@@ -55,8 +55,10 @@ export function chassis(templates,root,paint){
  const damaged=c.panels?.[sign===1?3:2];
  const loss=damaged?.depth>=28&&axle*damaged.pos>=0?.076:0;
  dummy.scale.set(1,1-loss/r,1-loss/r);
- dummy.position.set(x,r-loss+(state.contact?.[index++]||0)+(state.lift90||0),z);
- dummy.rotation.set(sign*(state.travel?.[index-1]??state.distance)/r,c.yaw+steer+(sign<0?Math.PI:0),0,'YXZ');
+ const camber=loss?sign*Math.min(.23,(damaged.depth-28)*.012):0;
+ const rise=state.contact?.[index++]??-loss;
+ dummy.position.set(x,r+Math.max(-loss-.052,rise)+(state.lift90||0),z);
+ dummy.rotation.set(sign*(state.travel?.[index-1]??state.distance)/r,c.yaw+steer+camber*.36+(sign<0?Math.PI:0),camber,'YZX');
  dummy.updateMatrix();
  if(m.count<m.instanceMatrix.count)m.setMatrixAt(m.count++,dummy.matrix)
  }
@@ -76,11 +78,14 @@ export function suspension(c,time,s,surface){
  const w=s.contact??=new Float32Array(4);
  for(let i=0;i<4;i++){
  const side=i%2?track:-track,long=i<2?a:b;
- const target=surface(c.x+sn*long+side*cs,c.z+cs*long-side*sn);
+ const panel=c.panels?.[i%2?3:2];
+ const flat=panel?.depth>=28&&panel.pos*long>=0;
+ const bend=flat?Math.min(1,(panel.depth-28)/17):0;
+ const target=surface(c.x+sn*long+side*cs,c.z+cs*long-side*sn)-(flat?.076+.055*bend:0);
  const velocity=s.wheelRate??=new Float32Array(4);
  const steps=Math.max(1,Math.ceil((time-s.time)*120)),step=(time-s.time)/steps;
  for(let j=0;j<steps;j++){
- velocity[i]+=step*(1380*(target-w[i])-51*velocity[i]);
+ velocity[i]+=step*((1380-bend*570)*(target-w[i])-(51-bend*32)*velocity[i]);
  w[i]+=step*velocity[i]
  }
  }

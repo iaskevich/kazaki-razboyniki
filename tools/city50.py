@@ -302,6 +302,8 @@ detail=Path(__file__).with_name("quarter85.py")
 exec(compile(detail.read_text(encoding="utf8"),str(detail),"exec"))
 detail=Path(__file__).with_name("response90.py")
 exec(compile(detail.read_text(encoding="utf8"),str(detail),"exec"))
+detail=Path(__file__).with_name("crossing95.py")
+exec(compile(detail.read_text(encoding="utf8"),str(detail),"exec"))
 out.write_text('// Generated in Blender by tools/city50.py\nexport const palette='+json.dumps(palette)+';\nexport default '+json.dumps(kit,separators=(',',':'))+';\n')
 if '--' in sys.argv:
  bpy.ops.wm.save_as_mainfile(filepath=str(Path(sys.argv[-1]).resolve()),compress=True)

@@ -16,7 +16,7 @@ export function seasonal(scene,cam){
  const dummy=new T.Object3D(),color=new T.Color();
  const steps=new WeakMap(),splashes=[];
  const autumn=[0xd4812e,0x924128,0xe5b845,0xa55928],spring=[0xffeee1,0xf9c0d6,0xffe2ea,0xf7a4ae];
- let t,enabled,flower,focus,budget,prev=-1,pointer=0;
+ let wake95,t,enabled,flower,focus,budget,prev=-1,pointer=0;
  const fract=x=>x-Math.floor(x);
  function put(mesh,x,y,z,rx,ry,rz,w,h,d){
  dummy.position.set(x,y,z);dummy.rotation.set(rx,ry,rz);dummy.scale.set(w,h,d);dummy.updateMatrix();
@@ -32,7 +32,15 @@ export function seasonal(scene,cam){
  const u=x+Math.sin(a)*n*2.13+age*1.25+Math.sin(8*age+a)*fall;
  const v=z+Math.cos(a)*n*2.39+.52*age;
  const r=(flower?.046:.091)*(.75+.57*n);
- put(leaves,u,.047+fall*(4.4+n*2),v,fall*Math.sin(t*4+a),a+fall*7,fall*Math.cos(a+t*3),r,r,r);
+ let lift=0,dx=0,dz=0;
+ if(wake95){
+ const h=u-wake95.x,k=v-wake95.z;
+ const sx=Math.sin(wake95.yaw),sz=Math.cos(wake95.yaw);
+ const tail=(h*sx+k*sz)*Math.sign(wake95.v),cross=h*sz-k*sx;
+ lift=Math.max(0,1-(tail+2)**2/36-cross*cross/23)*Math.min(1,Math.abs(wake95.v)/11);
+ dx=lift*(sz*Math.sign(cross)+sx*.61);dz=lift*(sz*.61-sx*Math.sign(cross))
+ }
+ put(leaves,u+dx,.047+fall*(4.4+n*2)+lift*(.42+n),v+dz,(fall+lift)*Math.sin(t*4+a),a+fall*7+lift*12,fall*Math.cos(a+t*3),r,r,r);
  leaves.setColorAt(leaves.count-1,color.setHex((flower?spring:autumn)[i%4]))
  }
  }
@@ -45,7 +53,8 @@ export function seasonal(scene,cam){
  pointer=(pointer+1)%(cam.userData.light?8:16)
  }
  return {
- begin(state,pos,outside){
+ begin(state,pos,outside,car){
+ wake95=car;
  t=state.time;focus=pos;leaves.count=drops.count=0;
  enabled=outside&&[1,3].includes(state.season);
  budget=cam.userData.light?144:384;flower=state.season===3;
@@ -59,7 +68,7 @@ export function seasonal(scene,cam){
  if(cam.userData.splash){
  for(const p of actors){
  const r=runners[p.id];
- if(!r?.root.visible||!p.moving||p.deck||p.auto||p.ride||p.jump||p.inside>=0)continue;
+ if(!r?.root.visible||!p.moving||p.deck||p.auto||p.ride||p.jump||p.bridge95||p.inside>=0)continue;
  const {x,z}=r.root.position;
  if((x-focus.x)**2+(z-focus.z)**2<100)foot(r,x,z,r.root.rotation.y,r.phase)
  }

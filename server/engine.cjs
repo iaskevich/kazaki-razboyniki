@@ -279,7 +279,11 @@ function buildAtlas(key){
  }
  sectors.push({x:0,y:0,w:W,h:11,data:track.join(''),place:9});
  for(let j=0;j<track.length;j++)a[area+j]=track[j];
- atlas={response90,garages:serviceBays(),fleet:trafficPlan(rules.key),sectors,stops,gates,labels,index,road,width:W,height:H};
+ const bridges95=[];
+ for(const x of [9,132,255,378])for(const z of [9,96,183]){
+ if((x+z)%2===0)bridges95.push({x,z:z+18})
+ }
+ atlas={bridges95,response90,garages:serviceBays(),fleet:trafficPlan(rules.key),sectors,stops,gates,labels,index,road,width:W,height:H};
  installFurniture(atlas);routes65(atlas);
  return a.join('')
 }
@@ -837,7 +841,10 @@ function contact80(c,braking,gas){
  const front=[1,1,.5,.5,0,0,0][c.model];
  const transfer=(braking?.134:-.064*Math.abs(gas))*Math.min(1,Math.abs(c.v)/5);
  const lateral=Math.min(1,Math.abs(c.v)/10)*(c.rack||0)*.133;
- let total=0,power=0;
+ let total=0,power=0,yawBias=0,skid=0;
+ const rain=rules.weather===1||round.event==='Ливень';
+ const speed=Math.abs(c.v);
+ const water=rain?1:Math.max(0,1-(round.transit-(round.lastRain??-100))/31);
  for(let i=0;i<4;i++){
  const side=(i%2?1:-1),axle=i<2?1.46:-1.35;
  const x=c.x+sn*axle+side*.817*cs,z=c.z+cs*axle-side*.817*sn;
@@ -849,10 +856,18 @@ function contact80(c,braking,gas){
  const load=(.5+(i<2?transfer:-transfer))*(.5+side*lateral);
  const tyre=c.panels?.[side>0?3:2];
  const puncture=tyre?.depth>=28&&tyre.pos*axle>=0;
- const contact=load*patch*(puncture?.54:1)*(atlas.surface(x,z)<-.016?.75:1);
+ // Low drainage strip on the approach to the culvert. See street-light.js.
+ const strip=Math.max(0,1-((u-51)/5)**2-((edge-2.08)/1.28)**2);
+ const ice=rules.weather===3?.52*strip:0;
+ const lift=water*strip*Math.min(.46,Math.max(0,speed-7)*.046);
+ const bent=puncture?Math.min(1,(tyre.depth-28)/17):0;
+ const loss=Math.max(ice,lift);
+ const contact=load*patch*(puncture?.54-.18*bent:1)*(1-loss)*(atlas.surface(x,z)<-.016?.75:1);
+ skid=Math.max(skid,loss);
+ yawBias+=side*load*((braking?.67:.23)*loss+.16*bent);
  total+=contact;power+=contact*(i<2?front:1-front)*2
  }
- return {grip:total,drive:Math.min(1.055,Math.sqrt(power)*(1+(1500-mass)*.000049))}
+ return {yawBias,skid,grip:total,drive:Math.min(1.055,Math.sqrt(power)*(1+(1500-mass)*.000049))}
 }
 function driveCar(p,a,dt){
  const c=p.auto,clamp=x=>Math.max(-1,Math.min(1,x));
@@ -878,7 +893,8 @@ function driveCar(p,a,dt){
  c.rack=(c.rack||0)+(command-(c.rack||0))*(1-Math.exp(-dt*(steer?13:21)));
  if(!steer&&Math.abs(c.rack)<.01)c.rack=0;
  // Limit lateral acceleration. Hard braking leaves less grip for turning.
- const demand=-c.rack*Math.sign(c.v)*Math.min(2.35,speed*.43);
+ const demand=-c.rack*Math.sign(c.v)*Math.min(2.35,speed*.43)+contact.yawBias*Math.min(1,speed/7)*Math.sign(c.v);
+ c.skid95=Math.round(contact.skid*100);
  const limit=(van?17.6:sport?20.6:wagon?19.5:20)*grip*(braking?.77:1)/Math.max(1,speed);
  const hand=a.sprint&&speed>5&&Math.abs(steer)>.28;
  const yawRate=clamp(demand/limit)*limit*(hand?1.24:1);
@@ -910,6 +926,7 @@ function driveCar(p,a,dt){
  }
  const onRoad=(x,z)=>{
  if(x<2||x>W*3-2||z<2||z>H*3-2)return false;
+ if(stairSolid95(x,z,1.72))return false;
  if(atlas.road(x/3,z/3)===2||atlas.garages.some(g=>inBay(g,x,z,true)))return true;
  const dx=Math.abs(x-9-123*Math.round((x-9)/123)),dz=Math.abs(z-9-87*Math.round((z-9)/87));
  const span=dx<dz?87:123,along=(dx<dz?z:x)-9,u=along-span*Math.floor(along/span);
@@ -1291,6 +1308,7 @@ function context(p){
 }
 const verbs={shuttle:'В автобус',stand:'Остановка',joinCar:'В салон',car:'За руль',park:'Выйти',metro:'В метро',stairs:'Эскалатор',train:'Сесть в поезд',out:'Выйти',door:'Войти',roof:'Наверх',power:'Щиток',bin:'В бак',closet:'В шкаф',vault:'Перелезть',tunnel:'В тоннель'};
 function warp(p,o){
+ p.bridge95=null;
  p.swim70=false;p.floor70=0;
  p.strideSpeed=0;
  delete p.commute;delete p.climbing;delete p.leap;delete p.drop65;
@@ -1376,8 +1394,38 @@ function cone70(p){
  if(Math.hypot(q.x-p.x/16,q.z-p.y/16)<1.54)return o
  }
 }
+// Same stations as access95 in Blender, coordinates here are metres.
+function stairSolid95(x,z,r){
+ const lane=9+123*Math.round((x-9)/123),side=x>lane?1:-1;
+ if(Math.abs(x-lane-side*6.2)>r)return false;
+ const base=27+87*Math.round((z-27)/87),u=(z-base)*side;
+ return base<=201&&base>=27&&(base+lane)%2===0&&u>1.08&&u<7.35
+}
+function crossing95(p){
+ if(!atlas||p.auto||p.deck||p.inside>=0||p.caught||p.trip||p.commute||p.jump||p.slide||p.ride||p.prop||p.lift||p.fall||p.interact>0)return;
+ for(const {x,z} of atlas.bridges95){
+ const s=p.x/16>x?1:-1;
+ if(Math.hypot(p.x/16-x-s*6.2,p.y/16-z-s*7.7)<1.85)return {x,z,s,u:0,h:0}
+ }
+}
+function overpass95(p,dt){
+ const b=p.bridge95;
+ // Signed distance from the middle of the deck. Slow down on steps.
+ b.u=Math.min(27.8,b.u+dt*(Math.abs(b.u-13.9)>6.2?3.15:5.55));
+ const v=13.9-b.u,a=Math.abs(v),side=Math.sign(v)*b.s;
+ p.x=16*(b.x+b.s*Math.max(-6.2,Math.min(6.2,v)));
+ p.y=16*(b.z+side*Math.max(0,a-6.2));
+ b.h=4.95*Math.min(1,Math.max(0,(13.75-a)/6.48));
+ p.face=a>6.2?(b.s>0?Math.PI:0):-b.s*Math.PI/2;
+ p.moving=true;p.dashing=a<6.2;p.hidden=false;
+ if(b.u>=27.8){p.bridge95=null;p.interact=.75;p.next=p.trail=cell(p);p.dashing=false}
+}
 function action(p,key){
- if(!p||p.commute||p.climbing||p.leap||p.drop65||p.fall>0||p.lift||p.caught||round.wait>0&&!p.r)return;
+ if(!p||p.bridge95||p.commute||p.climbing||p.leap||p.drop65||p.fall>0||p.lift||p.caught||round.wait>0&&!p.r)return;
+ if(key==='use'){
+ const b=crossing95(p);
+ if(b){p.bridge95=b;p.hidden=false;p.sneak=false;p.charge=p.progress=0;return}
+ }
  if(p.auto){
  if(key==='use'&&!p.interact&&Math.abs(p.auto.v)<1)return leaveCar(p);
  if(isRider(p)){
@@ -1486,7 +1534,14 @@ function driveHuman(p,a,dt){
  p.strideSpeed=len?Math.min(1,ramp+dt*9):Math.max(0,(p.strideSpeed||0)-dt*14);
  if(len){p.travelX=a.x/len;p.travelY=a.y/len}
  if(!len&&(p.slide||p.sneak||p.ride))p.strideSpeed=0;
- move(p,len?a.x:p.travelX||0,len?a.y:p.travelY||0,dt*p.strideSpeed*pace*(p.dashing?(p.carry>=0?175:212):p.sneak?68:133));p.next=cell(p)
+ const oldX=p.x,oldY=p.y;
+ move(p,len?a.x:p.travelX||0,len?a.y:p.travelY||0,dt*p.strideSpeed*pace*(p.dashing?(p.carry>=0?175:212):p.sneak?68:133));
+ if(atlas&&!p.deck&&stairSolid95(p.x/16,p.y/16,1.04)&&!stairSolid95(oldX/16,oldY/16,1.04)){
+ if(!stairSolid95(oldX/16,p.y/16,1.04))p.x=oldX;
+ else if(!stairSolid95(p.x/16,oldY/16,1.04))p.y=oldY;
+ else {p.x=oldX;p.y=oldY}
+ }
+ p.next=cell(p)
 }
 
 function targetCell(p){if(p.trip||p.lift)return p.next;return p.inside>=0?objects[p.inside].n:cell(p)}
@@ -1759,6 +1814,7 @@ function hunt(p,dt){
  move(p,X(p.next)-p.x,Y(p.next)-p.y,Math.min(dt*speed,44))
 }
 function capture(a,p){
+ a.bridge95=null;
  delete a.drop65;
  if(a.auto)leaveCar(a);
  if(a.carry>=0){const o=objects[a.carry];Object.assign(o,point(nearestFree(a.x,a.y,objects.filter(x=>x.type==='bank').map(x=>x.n),a.deck)),{taken:false});a.carry=-1}
@@ -1810,6 +1866,7 @@ function tick(dt){
  if(p.leap&&round.transit-p.leap.start>=.85)delete p.leap;
  if(p.drop65&&round.transit-p.drop65.start>=1.3)delete p.drop65;
  if(p.climbing||p.leap||p.drop65)continue;
+ if(p.bridge95){overpass95(p,dt);continue}
  if(p.commute){commute65(p);continue}
  if(p.trip){passenger(p);continue}
  if(p.lift){climb(p,dt);continue}
@@ -1892,7 +1949,7 @@ function tick(dt){
  }
  for(const a of [...gang]){
  if(a.commute||a.lift||a.trip||a.caught||a.safe>0||a.inside>=0)continue;
- const p=cops.find(b=>!b.commute&&!b.lift&&!b.trip&&b.inside<0&&dist(a,b)<27&&clearView(a,b));
+ const p=cops.find(b=>!b.commute&&!b.lift&&!b.trip&&b.inside<0&&Math.abs((a.bridge95?.h||0)-(b.bridge95?.h||0))<1.1&&dist(a,b)<27&&clearView(a,b));
  if(p)capture(a,p)
  }
  if(gang.some(a=>a.caught)&&!objective()&&!['hide','prop','solo9'].includes(rules.kind))reveal+=dt;

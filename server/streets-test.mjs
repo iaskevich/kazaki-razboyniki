@@ -58,3 +58,19 @@ assert.ok(s.pitch<0&&s.roll>0&&Math.abs(s.heave-.02)<.001);
 for(let i=61;i<=120;i++)s=suspension(car,i/60,s,()=>0);
 assert.ok(Math.abs(s.heave)+Math.abs(s.roll)+Math.abs(s.pitch)<.001);
 console.log('Two-player glass, vault, roadside props, independent contact and suspension settling OK');
+
+for(const side of [1,-1]){
+ const g=setup();
+ g.step(210);
+ Object.assign(g.p,{x:(255+6.2*side)*16,y:(27+7.7*side)*16,interact:0});
+ g.act('use');
+ assert.ok(g.p.bridge95);
+ g.step(106);
+ assert.equal(g.p.bridge95.h,4.95);
+ assert.equal(g.frames[1].actors[0].bridge95.h,4.95);
+ g.step(114);
+ assert.equal(g.p.bridge95,null);
+ assert.ok(Math.abs(g.p.x/16-255+6.2*side)<.1);
+ assert.ok(Math.abs(g.p.y/16-27+7.7*side)<.1)
+}
+console.log('Overpass both ways and replicated deck height OK');

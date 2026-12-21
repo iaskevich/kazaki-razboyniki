@@ -57,9 +57,17 @@ function sculpt(v,spec,top){
  const chin=bell((d-.177)/.045),front=T.MathUtils.smoothstep(z,.082,.14);
  const socket=bell((d-.111)/.032)*front*bell((Math.abs(x)-.033)/.026);
  const tip=bell((d-.144)/.023)*front*bell(x/.018);
+ // Cheek, brow ridge and nasal bridge in bind space. Preserve lip closure.
+ if(head>.5&&front>.01&&d<.23){
+ const cheek=bell((d-.136)/.023)*bell((Math.abs(x)-.044)/.024);
+ const brow=bell((d-.092)/.016)*bell((Math.abs(x)-.034)/.028);
+ const ridge=bell((d-.117)/.034)*bell(x/.012);
+ v[i]+=x*(jaw-width)*.17*cheek*front;
+ v[i+2]+=.004*front*(cheek*(1+(width-1)*4)+brow*(1+(jaw-1)*3)+ridge*(nose-1)*3);
+ }
  const trunk=1+(shoulder-1)*bell((h-.786)/.102)+(waist-1)*bell((h-.583)/.143);
  v[i]=x*T.MathUtils.lerp(trunk,width+(jaw-1)*chin+(eyes-1)*socket,head);
- v[i+2]=z+(depth-1)*(z-.012)*bell((h-.63)/.23)*(1-head)+head*((nose-1)*.047*tip+.018*(jaw-1)*chin*front);
+ v[i+2]+=(depth-1)*(z-.012)*bell((h-.63)/.23)*(1-head)+head*((nose-1)*.047*tip+.018*(jaw-1)*chin*front);
  v[i+1]+=head*(.029*(jaw-1)*chin-.03*(width-1)*socket)
  }
 }

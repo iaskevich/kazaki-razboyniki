@@ -181,7 +181,7 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  const sprint=run>.01&&!p.jump&&!p.slide&&!p.ride&&!seat?strideSample(phase):null;
  updateMotion(r,p,clock,far,seat,run);
  const blink=Math.max(0,1-Math.abs(((clock+p.id*.937)%3.93)-1.7)*11);
- r.expression.set([1.81,1.71,1.88][id],far?-1:blink,.026*turn+.022*moving*Math.sin(phase-.6),breath*.35);
+ r.expression.set([1.81,1.71,1.88][id],far?-1:Math.max(blink,.41*(r.startle95||0),brace*.85),.026*turn+.022*moving*Math.sin(phase-.6),breath*.35);
  const v=data.move,root=bones[0].position;
  for(let j=0;j<3;j++)root.setComponent(j,v[j]+moving*(v[3*a+j]*(1-f)+v[3*b+j]*f-v[j]));
  root.y+=.004*breath;
@@ -194,6 +194,19 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  root.x+=shift;rotate(1,Z,-.042*load-.058*turn);
  rotate(2,Z,.021*load+.038*turn);
  rotate(2,Y,.13*turn);
+ if(!far){
+ // Turn the eyes and shoulders back towards a hazard while the hips keep moving.
+ const glance=r.look95||0,flinch=r.startle95||0;
+ rotate(2,Y,.58*glance+.065*Math.sin(clock*1.64+p.id)*(1-moving));
+ rotate(1,Y,.22*glance);
+ rotate(1,X,.21*flinch);rotate(2,X,-.16*flinch);
+ root.y-=.073*flinch;
+ if(p.bridge95&&Math.abs(p.bridge95.u-13.9)>7.27){
+ const ascent=p.bridge95.u<13.9;
+ rotate(1,X,ascent?.17:-.08);rotate(2,X,ascent?-.09:.17);
+ root.y+=.016*Math.sin(phase*2)
+ }
+ }
  if(r.cold75)rotate(1,X,.13+.008*Math.sin(clock*28))
  }
  if(r.sitting)root.y-=.415;
@@ -227,7 +240,10 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  const rise=h?r.rightStep:r.leftStep;
  if(rise>.002)plant(bones,leg,rise)
  }
- if(r.call85&&h===0){
+ if(r.startle95>0&&!brace&&!r.held){
+ rotate(arm,X,-.68*r.startle95);rotate(arm+1,X,-1.46*r.startle95);
+ rotate(arm,Z,s*.34*r.startle95)
+ }else if(r.call85&&h===0){
  rotate(arm,X,-.55);rotate(arm+1,X,-2.42);rotate(arm+1,Z,-.21);
  rotate(arm+2,X,-2.72);rotate(2,Z,-.19);rotate(2,Y,.11)
  }else if(r.camera75){
@@ -297,8 +313,15 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  }
  // Brace on one knee, bring both hands out and rise through the hips.
  if(brace>0){
- const side=Number.isFinite(p.fallYaw)?Math.sign(Math.sin(p.fallYaw-r.root.rotation.y))||1:p.id%2?1:-1;
- const impulse=Math.min(1,(p.fallForce||3)/6);
+ const impact=p.fallYaw??r.impact95;
+ const dir=Number.isFinite(impact)?impact-r.root.rotation.y:Math.PI*.5*(p.id%2?1:-1);
+ const side=Math.sign(Math.sin(dir))||1;
+ const impulse=Math.min(1,p.fallForce?p.fallForce/6:r.strength95??.5);
+ // Blend the baked joint simulation with the direction of this collision.
+ const rock=brace*impulse;
+ rotate(0,Z,-.54*rock*Math.sin(dir));rotate(0,X,.43*rock*Math.cos(dir));
+ rotate(1,Y,.31*side*rock);rotate(2,X,-.28*rock*Math.cos(dir));
+ root.x+=.135*rock*Math.sin(dir);root.z+=.16*rock*Math.cos(dir);
  // Damped response of the torso and limbs to the shared impact impulse.
  const age=Math.max(0,.78-remaining),spring=(rate,lag)=>Math.sin(rate*Math.max(0,age-lag))*Math.exp(-5*age)*impulse;
  root.y-=brace*(.456+.08*impulse);

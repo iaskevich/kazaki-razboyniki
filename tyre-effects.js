@@ -21,28 +21,31 @@ export function tyreEffects(root,cam){
  m.frustumCulled=false;m.count=0;m.userData.noMirror=true;root.add(m);return m
  }
  const marks=batch(224,false),mist=batch(144,true),records=[];
- let cursor=0,last=-1,wet,light;
+ let cursor=0,last=-1,wet,light,snow95;
  return {
- begin(time,rain){
+ begin(time,rain,snow){
+ if(snow95!==snow)records.length=cursor=0;
+ snow95=snow;marks.material.color.setHex(snow?0x647482:0x0f1620);
  if(time<last)records.length=cursor=0;
  last=time;mist.count=marks.count=0;wet=rain;light=cam.userData.light
  },
  car(c,s){
  const speed=Math.abs(c.v||0),x=c.x,z=c.z,f=Math.sin(c.yaw),d=Math.cos(c.yaw);
- const active=speed>3&&(c.braking||Math.abs(c.slip||0)>.061);
+ const sliding=speed>3&&(c.braking||Math.abs(c.slip||0)>.061);
+ const active=sliding||snow95&&speed>.72;
  if(!active){s.line=null}else if(!s.line)s.line={x,z,f,d};
  const prev=s.line,delta=active?Math.hypot(prev.x-x,prev.z-z):0;
  if(active&&delta>.28){
  if(delta<2.6)for(const k of [-.78,.78]){
  const a=x-1.35*f+k*d,b=z-1.35*d-k*f;
  const dx=a-(prev.x-1.35*prev.f+k*prev.d),dz=b-(prev.z-1.35*prev.d-k*prev.f);
- records[cursor]={x:a-dx*.5,z:b-dz*.5,length:Math.hypot(dx,dz)+.035,yaw:Math.atan2(dx,dz),time:last,life:wet?2:8};
+ records[cursor]={x:a-dx*.5,z:b-dz*.5,length:Math.hypot(dx,dz)+.035,yaw:Math.atan2(dx,dz),time:last,life:snow95?12:wet?2:8};
  cursor=(cursor+1)%224
  }
  Object.assign(prev,{x,z,f,d})
  }
- if(speed<5||(!wet&&!active))return;
- const n=light?7:15,amount=Math.min(1,speed/14);
+ if(speed<5||(!wet&&!sliding))return;
+ const n=light?7:15,amount=Math.min(1,speed/14)*(1+(c.skid95||0)*.012);
  for(let j=0;j<n*2&&mist.count<mist.instanceMatrix.count;j++){
  const t=(last*2.6+(j>>1)/n+(j%2)*.08)%1;
  const k=(j%2?1:-1)*(.77+t*(.29+.17*Math.sin(12.1*j)));

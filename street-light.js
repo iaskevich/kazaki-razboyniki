@@ -60,7 +60,10 @@ function paving(material,mirror){
  float snow=snowPack*smoothstep(-.63,.36,wear+.17*grain+.46*(1.-road)+gutter-.57*rub);
  outgoingLight=mix(outgoingLight,vec3(.61,.72,.81)*(.91+.18*grain)*(1.-.76*dusk),snow*mix(.83,.48,road));
  outgoingLight*=1.-.23*wetness;
+ vec2 basin95=vec2((along80-51.)/5.,(edge-2.08)/1.28);
+ float hollow95=max(0.,1.-dot(basin95,basin95));
  float angle=1.-abs(normalize(cameraPosition-street).y);
+ outgoingLight=mix(outgoingLight,vec3(.24,.37,.48)*(.53+angle*.62+grain*.19)*(1.-.71*dusk),snowPack*smoothstep(.02,.52,hollow95+grain*.074)*.82);
  // Low-angle sodium glow at kerbs, modulated by rain.
  float lamp75=abs(mod(uv.x-21.,24.)-12.);
  float strip75=exp(-lamp75*.69-abs(edge-3.9)*1.06);
@@ -72,7 +75,7 @@ function paving(material,mirror){
  float wet=0.,ring=0.;
  if(wetness>.01){
  float basin=texture2D(grit,street.xz*.0019).r-.5+wear*.39+.055*grain;
- float level=basin-.46+wetness*.51+.105*gutter;
+ float level=basin-.46+wetness*.51+.105*gutter+.57*hollow95;
  level+=.081*(1.-smoothstep(.10,.26,track))*wetness;
  wet=wetness*smoothstep(-.027,.035,level)*mix(.34,1.,road)*(1.-snow);
  if(wet>.09&&storm>.5&&distance(street,cameraPosition)<23.){
@@ -151,7 +154,13 @@ export function streetLighting(root,ground,cam,renderer,mirror){
  mark(x,z,6.4,6.4,0,color,night?.24:.092);
  mark(x,z,.84,.66,0,color,.64,y);gleam(x,z,color,night?.41:.26)
  },
- shadow(x,z,yaw){mark(x,z,1.56,1.2,yaw)},
+ shadow(x,z,yaw){
+ mark(x,z,1.56,1.2,yaw);
+ if(!cam.userData.low75&&(cam.position.x-x)**2+(cam.position.z-z)**2<81){
+ const dx=.136*Math.cos(yaw),dz=.136*Math.sin(yaw);
+ mark(x+dx,z-dz,.39,.62,yaw);mark(x-dx,z+dz,.39,.62,yaw)
+ }
+ },
  lamp(x,z){
  if(!power)return;
  rig.light(x,z);
