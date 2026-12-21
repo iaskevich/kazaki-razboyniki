@@ -37,10 +37,11 @@ export function citizen(root){
  const torso=new T.Group(),head=new T.Group(),bandSocket=new T.Group();
  const limbs=[-1,1].map(s=>({s,leg:new T.Group(),boot:new T.Group(),foot:new T.Group(),arm:new T.Group(),hand:new T.Group()}));
  const cloth=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.76,alphaTest:.21});
+ const soaked115={value:0};
  const expression=new T.Vector4(),skinTone=new T.Color(),tint=new T.Color(),shoe=new T.Color(),dye=new T.Color(),amount={value:0},hair={value:0};
  const folds=new Float32Array(24),face=new Float32Array(4);
  cloth.onBeforeCompile=shader=>{
- Object.assign(shader.uniforms,{wetFilm:air.wetFilm,folds:{value:folds},face:{value:face},expression:{value:expression},skinTone:{value:skinTone},tint:{value:tint},cuts:{value:hairAtlas()},shoe:{value:shoe},dye:{value:dye},amount,hair});
+ Object.assign(shader.uniforms,{wetFilm:soaked115,folds:{value:folds},face:{value:face},expression:{value:expression},skinTone:{value:skinTone},tint:{value:tint},cuts:{value:hairAtlas()},shoe:{value:shoe},dye:{value:dye},amount,hair});
  shader.vertexShader='uniform vec3 folds[8];uniform vec4 face;uniform vec4 expression;attribute float fabric;varying float region;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
  #include <begin_vertex>
  region=fabric;
@@ -59,7 +60,10 @@ export function citizen(root){
  }
  if(region>.5 && region<1.5)diffuseColor.rgb*=shoe;
  if(region>1.5 && region<2.5)diffuseColor.rgb=mix(diffuseColor.rgb,dye*(.34+1.65*dot(diffuseColor.rgb,vec3(.333))),amount);
- if(region>1.5&&region<2.5)diffuseColor.rgb*=1.-wetFilm*.32;
+ if(region>1.5&&region<2.5){
+ float soak115=smoothstep(.0,.82,wetFilm)*(.88+.12*sin(72.*vMapUv.x+4.*sin(37.*vMapUv.y)));
+ diffuseColor.rgb*=1.-soak115*.39;
+ }
  if(region<3.5 && length(vViewPosition)<4.){
  vec2 thread=vMapUv*1740.;
  float weave=sin(thread.x+thread.y)*sin(thread.y-thread.x);
@@ -90,7 +94,7 @@ export function citizen(root){
  #include <opaque_fragment>
  `)
  };
- return {root,torso,head,bandSocket,limbs,cloth,folds,face,expression,skinTone,tint,shoe,dye,amount,hairMask:hair,phase:0,walking:0}
+ return {soaked115,root,torso,head,bandSocket,limbs,cloth,folds,face,expression,skinTone,tint,shoe,dye,amount,hairMask:hair,phase:0,walking:0}
 }
 function bind(r,id){
  if(r.model){r.model.skeleton.dispose();r.model.removeFromParent()}
@@ -172,6 +176,11 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  const moving=seat?Math.min(1,r.transfer?.start!=null?Math.max(0,1-r.phase/6):0):(r.walking||0)*(1-brace);
  const phase=r.phase,run=(r.run||0)*moving,turn=r.turn||0,fatigue=1-(p.energy??1);
  r.airPhase=((r.airPhase||0)+Math.min(.08,Math.max(0,clock-(r.lastAir??clock)))*(2.55+fatigue*2.9))%6.283185;
+ const dt115=T.MathUtils.clamp(clock-(r.lastAir??clock),0,.25);
+ const exposure115=seat||p.inside>=0||p.deck||r.indoor112?0:air.storm.value;
+ const wet115=p.swim70?1:exposure115;
+ if(r.lastAir==null||clock<r.lastAir)r.soaked115.value=wet115;
+ r.soaked115.value=T.MathUtils.damp(r.soaked115.value,wet115,wet115?.84:.075,dt115);
  r.lastAir=clock;
  const breath=Math.sin(r.airPhase+p.id)*(1+.65*fatigue);
  const time=(phase/(2*Math.PI)%1+1)%1*32,a=Math.floor(time)+1,b=a%32+1,f=time%1;
@@ -216,9 +225,14 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  if(r.cold75)rotate(1,X,.13+.008*Math.sin(clock*28))
  }
  if(r.sitting)root.y-=.415;
- const duck=p.sneak&&!seat?.19:0;
+ if(r.cycle114===1)root.y-=.18;
+ const crawling=p.crawl113&&!seat&&!brace&&!p.jump&&!p.ride&&!p.slide&&!p.sitting&&!p.auto&&p.inside<0;
+ const duck=p.sneak&&!seat&&!crawling?.37:0;
  root.y-=duck*.35;
- rotate(1,X,.13*run+duck+.014*breath);rotate(1,Z,-turn*.13*moving);
+ const brake113=Math.min(1,Math.max(-1,((r.lastWalk113??moving)-moving)*3));
+ r.lastWalk113=moving;
+ rotate(1,X,.13*run+duck+.014*breath-.112*brake113);
+ rotate(2,Y,.19*turn*(1-moving*.44));rotate(1,Z,-turn*.13*moving);
  rotate(2,Y,.41*turn+.055*breath*(1-moving));rotate(2,X,.009*breath);
  if(p.slide||p.dance||seat||p.ride===3){
  rotate(1,X,r.torso.rotation.x);rotate(1,Z,r.torso.rotation.z);
@@ -242,7 +256,7 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  if(sprint)rotate(leg+2,X,.38*run*Math.max(0,sprint[2+h*3]-.34))
  }
  rotate(leg,X,-duck*.99);rotate(leg+1,X,duck*.99);
- if(!far&&!seat&&!brace&&!p.jump&&!p.slide&&!p.ride&&!p.dance&&!r.sitting){
+ if(!crawling&&!far&&!seat&&!brace&&!p.jump&&!p.slide&&!p.ride&&!p.dance&&!r.sitting){
  const rise=h?r.rightStep:r.leftStep;
  if(rise>.002)plant(bones,leg,rise)
  }
@@ -272,6 +286,15 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  rotate(2,X,.08*Math.sin(clock*3))
  }else if(r.sitting){
  rotate(arm,X,-.25);rotate(arm+1,X,-.89);rotate(arm+2,X,-.95)
+ }
+ if(r.cycle114){
+ const bike=r.cycle114===1,pedal=Math.sin(r.phase)*s;
+ rotate(1,X,bike?.32:.1);rotate(2,X,-.09);
+ rotate(arm,X,bike?-.96:-.71);rotate(arm+1,X,-1.22);rotate(arm+2,X,-1.21);
+ if(bike){
+ rotate(leg,X,-.87+.34*pedal);rotate(leg+1,X,.59-.33*pedal);
+ rotate(leg+2,X,.21*pedal)
+ }else rotate(leg,X,s*.22)
  }
  if(r.guitar104){
  const strum=Math.sin(clock*15)*.17;
@@ -305,7 +328,7 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  rotate(arm+j,X,reach+(p.ride&&j?-.44:0)+(j&&seat?l.hand.rotation.x+.22:0));
  if(p.jump||p.dance)rotate(arm+j,Z,p.jump?.51*s:l.arm.rotation.z*.48);
  if(p.vault&&p.jump){
- const contact=Math.sin(Math.PI*p.jump/.39);
+ const contact=Math.sin(Math.PI*p.jump/.39)*(p.hood103?1.23:.91);
  rotate(arm+j,X,-contact*(j===0?.92:j===1?.67:.41));
  rotate(arm+j,Z,-.32*s*contact)
  }
@@ -319,6 +342,22 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  rotate(3+i*3,X,-1.31+Math.sin(phase)*1.16);
  rotate(3+i*3,Z,(i?1:-1)*(.56+.42*Math.cos(phase)));
  rotate(9+i*3,X,.56+.38*Math.sin(phase))
+ }
+ }
+ if(r.peek113&&!seat){
+ rotate(1,Z,-.32*r.peek113);rotate(2,Z,-.19*r.peek113);
+ root.x+=.09*r.peek113
+ }
+ if(crawling){
+ root.y=.275+.022*Math.sin(phase*2)*moving;
+ rotate(0,X,1.38);rotate(1,X,1.29);rotate(2,X,.27);
+ bones[0].quaternion.copy(globalQ[0]);
+ for(let i=0;i<2;i++){
+ const s=i?1:-1,stroke=s*Math.sin(phase)*moving,l=9+3*i,a=3+3*i;
+ rotate(l,X,1.26+.25*stroke);rotate(l,Z,s*.34);
+ rotate(l+1,X,1.79-.16*stroke);rotate(l+2,X,1.33);
+ rotate(a,X,-.79-.42*stroke);rotate(a,Z,-s*.46);
+ rotate(a+1,X,-1.46-.16*stroke);rotate(a+2,X,-1.45)
  }
  }
  if(r.throw70>0)rotate(3,X,-2.17*Math.sin(r.throw70*6.54));
@@ -406,7 +445,7 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  }
  }
  }
- if(!seat&&!brace&&r.support80)reachDoor(r,bones,r.support80);
+ if(!seat&&!brace&&!crawling&&r.support80)reachDoor(r,bones,r.support80);
  if(seat&&r.transfer?.grip>0)reachDoor(r,bones,r.transfer);
  // Convert world-axis adjustments back to parent space, preserving bind lengths.
  for(let i=1;i<15;i++)bones[i].quaternion.copy(globalQ[data.bones[i].parent]).invert().multiply(globalQ[i]);

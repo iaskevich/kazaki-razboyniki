@@ -39,5 +39,6 @@ for(const key of ['shop850','shop851','shop852','shop853','return850','return851
 for(const key of ['patrol90','engine90','repair90','swing90','span90','crane90','lift90','stairs90','access95','dash95','liftDoor95','undergrowth0','undergrowth1','undergrowth2','detour97','service950','service951','service952','bus90'])assert.ok(kit[key]);
 for(const key of ['lid102','engine102','jib104','guitar104','delivery104','refuse104','bin104'])assert.ok(kit[key]);
 for(const id of ['balcony1060','balcony1061','balcony1062','ladder106','litter107','tuft107','grit108'])assert.ok(kit[id]);
-assert.ok(bytes<1930*1024);
+for(const id of ['iron111','grate111','paving111','crack111','room1120','room1121','room1122','room1123','sash112'])assert.ok(kit[id]);
+assert.ok(bytes<2048*1024);
 console.log(Object.keys(kit).length,'Blender modules,',bytes,'bytes of packed geometry OK')

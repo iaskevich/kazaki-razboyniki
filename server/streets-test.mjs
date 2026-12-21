@@ -104,6 +104,28 @@ for(const [x,z] of [[43,12.69],[105,12.94]]){
  c.panels={0:{depth:43,pos:.2}};g.step(2);assert.ok(c.rack108>50);
 }
 console.log('Gate, concealed car, puncture and rack damage OK');
+{
+ const g=setup();
+ g.act('crawl113');g.input(0,1);g.step(5);
+ assert.equal(g.frames[1].actors[0].crawl113,true);
+ assert.equal(g.p.sneak,true);
+ g.input(0,1,true);g.step(2);
+ assert.ok(!g.p.crawl113);
+}
+{
+ const members=new Map([0,2].map(id=>[id,{profile:{name:'Игрок'+id},conn:{id}}]));
+ const frames=[];
+ const sim=engine({place:10,key:12347,kind:'heist',diff:1,weather:0,public:true,size:'medium'},members,
+ (c,m)=>{if(m.type==='frame')frames[c.id]=structuredClone(m)},()=>{});
+ const p=sim.all[2];
+ Object.assign(p,{x:97.87*16,y:15.96*16,safe:0,hidden:false,dashing:true});
+ sim.act(2,{type:'input',x:1,y:0,sprint:true});
+ for(let i=0;i<6;i++)sim.step(1/30);
+ assert.ok(frames[0].effects.some(e=>e.txt.startsWith('Свидетель')));
+ assert.ok(frames[2].effects.some(e=>e.txt.startsWith('Тебя заметили')));
+ assert.ok(!frames[2].effects.some(e=>e.txt.startsWith('Свидетель')));
+}
+console.log('Crawl and team-specific bus stop reports OK');
 const car={x:0,z:0,v:0,yaw:0,model:0};
 const ridge=(x,z)=>x>0&&z>0?.08:0;
 let s=suspension(car,0,null,ridge);

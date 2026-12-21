@@ -318,6 +318,21 @@ function yield99(match,actors,dt){
  const waits=match.waits99??={};
  for(const key in waits)if(now-waits[key][0]>23)delete waits[key];
  const urgent=match.calls90?.length?response90(match):[];
+ // A shop-side witness reports a noisy sprint, not the runner's live position.
+ if(!match.wait&&rules.kind!=='hub'&&now>=(match.check114||0)){
+ match.check114=now+.24;
+ for(const a of actors){
+ if(!a.r||a.caught||a.auto||a.inside>=0||a.deck||a.commute||a.trip||!a.dashing||a.hidden||a.silent||a.safe||a.report114>now)continue;
+ const stop=atlas.shelters.find(s=>Math.hypot(a.x/16-s.x-1.37,a.y/16-s.z+.94)<5.8);
+ if(!stop)continue;
+ a.report114=now+18;
+ const at={x:stop.x*16,y:stop.z*16};
+ effect('call',at,4,50,'Свидетель · остановка '+(stop.id+1),false);
+ effect('call',at,2,30,'Тебя заметили у остановки',true);
+ (match.witness114??={})[stop.id]=now;
+ }
+ }
+ for(const k in match.witness114)if(now-match.witness114[k]>5)delete match.witness114[k];
  for(let axis=0;axis<2;axis++){
  const elapsed=now-9*axis,cycle=Math.floor(elapsed/26),t=elapsed-26*cycle;
  if(t>2.5)continue;
@@ -338,7 +353,8 @@ function yield99(match,actors,dt){
  waits[id]=[now,Math.min(2.5,t+dt+.14)]
  }
  for(const a of actors)if(!a.auto&&!a.deck&&!a.bridge95&&!a.trip&&!a.commute&&a.inside<0&&!a.caught)hold(a.x/16,a.y/16,5.35);
- for(const car of urgent)if(!car.parked)hold(car.x,car.z,8)
+ for(const car of urgent)if(!car.parked)hold(car.x,car.z,8);
+ for(const q of match.calls90||[])if(now-q.start<16)hold(q.x,q.z,7.1)
  }
 }
 function trafficPlan(key){
@@ -436,6 +452,7 @@ function trafficPlan(key){
  offset=2.65+(pass-2.65)*t*t*(3-2*t);closest=gap
  }
  // Heading follows the lane-change tangent at match time, independent of frame rate.
+ c.indicator114=closest<12&&Math.abs(offset-2.65)>.21?Math.sign(offset-2.65):j&&t>0&&t<14&&peak<.75?(t<7?-1:1):0;
  const lean=j&&t>0&&t<14?Math.sin(2*Math.PI*t/14)*.058*(1-peak):0;
  c.yaw=(axis?(dir>0?0:pi):dir*pi/2)+lean;
  c.x=axis?lane-dir*offset:along;c.z=axis?along:lane+dir*offset;
@@ -512,7 +529,7 @@ function seatOffer(p){
 }
 function sit(p,c){
  p.strideSpeed=0;
- p.auto=c;p.engineTrail=null;p.brokenUntil=0;p.face=c.yaw;p.x=c.x*16;p.y=c.z*16;
+ delete p.crawl113;p.auto=c;p.engineTrail=null;p.brokenUntil=0;p.face=c.yaw;p.x=c.x*16;p.y=c.z*16;
  p.ride=p.dance=p.jump=p.slide=p.prop=p.silent=p.camo=p.scope=p.cover=p.charge=p.progress=0;
  p.sneak=p.hidden=p.dashing=false;p.noise=1;p.next=cell(p)
 }
@@ -1045,6 +1062,11 @@ function startExtra(){
  }
 }
 function stunt(p,key){
+ if((key==='slide'&&p.sneak||key==='crawl113'||key==='slide'&&p.crawl113)&&!p.jump&&!p.ride&&!p.slide&&!p.swim70&&p.inside<0){
+ if(p.crawl113)delete p.crawl113;else p.crawl113=true;
+ return
+ }
+ if(key==='jump'||key==='ride')delete p.crawl113;
  if(key==='jump'){
  if(p.jump&&!(p.r&&p.job===1&&!p.double))return;
  if(p.inside>=0&&!p.roof)return;
@@ -1250,7 +1272,7 @@ function canSee(p,a){
  const beam=a.flash>0&&d<330&&((p.x-a.x)*Math.sin(a.face)+(p.y-a.y)*Math.cos(a.face))>d*.79;
  if(beam)return true;
  const bonus=a.scope>0?1.85:1;
- return d<(p.hidden?44:p.noise>0?340:dark()?108:inShade(p)?151:285)*bonus*fog
+ return d<(p.hidden?44:p.noise>0?340:p.crawl113?93:dark()?108:inShade(p)?151:285)*bonus*fog
 }
 function spot(p){
  if(mall&&p!==player&&p.deck!==player.deck)return false;
@@ -1337,12 +1359,12 @@ function use(p,o){
  }
  if(o.type==='tunnel'&&round.event==='Последний поезд'){warp(p,jpos);return}
  if(o.type==='tunnel'){warp(p,objects.find(a=>a.type==='tunnel'&&a.group===o.group&&a!==o));p.interact=2.5;return}
- const occupant=all.find(a=>a.inside===o.id);
+ const occupant=all.find(a=>a.inside===o.id&&!(o.type==='door'&&a.r===p.r&&human(a)&&human(p)));
  if(occupant){
  if(occupant.r!==p.r){exitPlace(occupant);occupant.safe=0;tell('Укрытие обнаружено!')}
  return
  }
- p.inside=o.id;p.lower90=false;p.floor70=0;p.roof=o.type==='roof';p.locked=12;p.ride=0;
+ delete p.extend112;delete p.crawl113;p.inside=o.id;p.lower90=false;p.floor70=0;p.roof=o.type==='roof';p.locked=12;p.ride=0;
  if(p.roof&&atlas&&human(p)){
  p.climbing={x:o.x+Math.sign(o.hx-o.x)*16,y:o.y,start:round.transit};
  p.interact=1.65
@@ -1443,9 +1465,19 @@ function action(p,key){
  return
  }
  if(p.trip)return chooseStation(p,key);
- if(key==='d'&&atlas&&objects[p.inside]?.type==='door'){
+ if(atlas&&objects[p.inside]?.type==='door'&&(key==='a'||key==='b')&&!p.floor70){
+ if(p.switch112>round.transit)return;
+ p.switch112=round.transit+.34;
+ const rooms=round.rooms112??={},id=p.inside;
+ const flags=(rooms[id]||0)^(key==='a'?1:2);
+ if(flags)rooms[id]=flags;else delete rooms[id];
+ if(key==='a'&&(flags&1)&&!p.extend112){p.locked+=3;p.extend112=true}
+ return
+ }
+ if((key==='d'||key==='c')&&atlas&&objects[p.inside]?.type==='door'){
  if(p.nextFloor>round.transit)return;
- p.floor70=p.floor70===1?-1:p.floor70===-1?0:1;
+ const floor=p.floor70||0;
+ p.floor70=key==='d'?(floor===1?-1:floor===-1?0:1):(floor===1?0:floor===-1?1:-1);
  p.lower90=false;
  p.nextFloor=round.transit+.82;
  p.x=objects[p.inside].hx;p.y=objects[p.inside].hy;return
@@ -1456,7 +1488,7 @@ function action(p,key){
  effect('stone',{x:p.x+Math.sin(p.face)*45,y:p.y+Math.cos(p.face)*45},1,35,'Стук');return
  }
  if(key==='d'&&stop65(p))return transit65(p,stop65(p),key);
- if(['jump','slide','ride','dance','class'].includes(key))return stunt(p,key);
+ if(['jump','slide','crawl113','ride','dance','class'].includes(key))return stunt(p,key);
  if(key==='use')return use(p,context(p));
  if(p.inside>=0&&!p.roof)return;
  const idx=['a','b','c','d'].indexOf(key);
@@ -1480,6 +1512,7 @@ function action(p,key){
 let rearView=false;
 function issue(key){
  if(!active())return;
+ if(key==='slide'&&!player.auto&&(stealth||keys.KeyC||player.crawl113))key='crawl113';
  if(player.auto&&key==='c'){rearView=!rearView;return}
  if(net&&!net.host)send(net.conn,{type:'act',key});else action(player,key)
 }
@@ -1493,7 +1526,9 @@ function shiftRoom(p,a,dt){
  const o=objects[p.inside];if(!o)return;
  if(!o.hx)return;
  const len=Math.max(1,Math.hypot(a.x,a.y));
- p.x=Math.max(o.hx-(p.floor70===-1?26:48),Math.min(o.hx+48,p.x+a.x/len*86*dt));
+ const type=district(p),room=type===4?1:type===7?2:type===5?3:type===1?0:o.top%4;
+ const width=!p.floor70&&room===1?24:!p.floor70&&room===3?29:48;
+ p.x=Math.max(o.hx-(p.floor70===-1?26:width),Math.min(o.hx+width,p.x+a.x/len*86*dt));
  const prev=p.y;
  p.y=Math.max(o.hy-26,Math.min(o.hy+26,p.y+a.y/len*86*dt));
  if(p.floor70===-1&&p.x-o.hx>32&&prev>o.hy-19&&p.y<=o.hy-19){
@@ -1544,7 +1579,8 @@ function driveHuman(p,a,dt){
  const pool=atlas?.pool;
  p.swim70=!!(pool&&!p.deck&&!p.jump&&Math.hypot(p.x/16-pool.x,p.y/16-pool.z)<3.68);
  if(p.swim70){p.ride=0;p.slide=0}
- p.sneak=a.sneak&&!a.sprint;
+ if(a.sprint||p.swim70||p.ride||p.jump)delete p.crawl113;
+ p.sneak=!!(p.crawl113||a.sneak&&!a.sprint);
  p.dashing=!!(a.sprint&&p.energy>.025&&(a.x||a.y));p.energy=Math.max(0,Math.min(1,p.energy+dt*(p.dashing?-.31:.115)));
  if(p.slide&&!a.x&&!a.y)a={...a,x:Math.sin(p.face),y:Math.cos(p.face)};
  if(p.ride&&!p.slide){
@@ -1566,7 +1602,7 @@ function driveHuman(p,a,dt){
  if(p.spinSpeed>2&&Math.hypot(p.x-x,p.y-y)<dt*4)p.spinSpeed=0;
  p.next=cell(p);return
  }
- const pace=p.swim70?.42:p.slide?2.3:p.speed?1.35:rules.kind==='solo9'&&!p.r?1.32:1;
+ const pace=p.crawl113?.43:p.swim70?.42:p.slide?2.3:p.speed?1.35:rules.kind==='solo9'&&!p.r?1.32:1;
  const len=Math.hypot(a.x,a.y);
  const ramp=len?Math.max(.25,p.strideSpeed||0):0;
  p.strideSpeed=len?Math.min(1,ramp+dt*9):Math.max(0,(p.strideSpeed||0)-dt*14);
@@ -2061,6 +2097,7 @@ function statusText(p){
  if(p.caught)return ['hide','prop','solo9'].includes(rules.kind)?'Тебя нашли · наблюдай':'В штабе · зови на помощь';
  if(round.wait)return p.r?'Прячься · '+Math.ceil(round.wait):'Поиск через '+Math.ceil(round.wait)+' с';
  if(p.inside>=0)return 'Укрытие · '+Math.ceil(p.locked)+' с';
+ if(p.crawl113)return 'Ползком · X или подкат, чтобы встать';
  if(p.charge)return 'Оставайся рядом · '+p.progress+'%';
  if(p.carry>=0)return 'Кристалл → тайник';
  if(p.flash)return 'Фонарик · '+Math.ceil(p.flash);
@@ -2181,7 +2218,7 @@ function networkFrame(t){
  (parked109??={...round.cars})[id]={id,x,z,yaw,model,paint,hp,kit,panels,v:0}
  }
  if(!full)return {id:p.id,r:p.r,x:-999,y:-999,name:p.name,score:p.score,safe:0,caught:false};
- const {next,aim,old,trail,last,memory,spy,motor,search,engineTrail,footUntil,strideSpeed,travelX,travelY,...rest}=p;if(p.id===id)rest.spy=spy;
+ const {report114,next,aim,old,trail,last,memory,spy,motor,search,engineTrail,footUntil,strideSpeed,travelX,travelY,...rest}=p;if(p.id===id)rest.spy=spy;
  if(p.privateCall&&viewer.r!==p.r){rest.emote=0;rest.emotion=''}
  return rest
  });
@@ -2766,11 +2803,18 @@ function liveUI(){
  else if(names)$('ticker').textContent='В салоне · '+names;
  }
  if(atlas&&objects[player.inside]?.type==='door'){
- $('actd').textContent='4 · Лифт ↑ '+(player.floor70===1?'Паркинг':player.floor70===-1?'Холл':'Офис');
+ const flags112=round.rooms112?.[player.inside]||0;
+ $('acta').textContent=flags112&1?'1 · Включить свет':'1 · Погасить свет';
+ $('actb').textContent=flags112&2?'2 · Закрыть окна':'2 · Открыть окна';
+ $('acta').disabled=$('actb').disabled=!!player.floor70;
+ $('actc').textContent='3 · Лифт · '+(player.floor70===1?'Холл':player.floor70===-1?'Офис':'Паркинг');
+ $('actc').disabled=player.nextFloor>round.transit;
+ $('actd').textContent='4 · Лифт · '+(player.floor70===1?'Паркинг':player.floor70===-1?'Холл':'Офис');
  $('actd').disabled=player.nextFloor>round.transit;
  $('ticker').textContent=(player.floor70===1?'Офис · 2 этаж':player.floor70===-1?(player.lower90?'Паркинг · −2 · Лестница справа':'Паркинг · −1 · Лестница справа'):'Холл · 1 этаж')+' · F — на улицу'
  }
  if(cone70(player)){$('actc').textContent='3 · Бросить конус';$('actc').disabled=false}
+ if(player.crawl113)$('ticker').textContent='Ползком · подкат или спринт, чтобы встать';
  if(player.ride&&!player.auto)$('ticker').textContent=['','Велосипед','Электросамокат','Скейт','Мотоцикл'][player.ride]+' · V — слезть';
  if(o?.s){
  const stop=o.s,b=nextBus(stop,round.transit),cab=round.cabs.find(c=>c.from===stop.id);

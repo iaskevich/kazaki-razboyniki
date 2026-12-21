@@ -52,7 +52,9 @@ function paving(material,mirror){
  float paint=smoothstep(.21,.63,diffuseColor.r);
  float scuffed=smoothstep(.14,.36,asphalt.r+grain*.36);
  vec3 tar=asphalt*asphalt*vec3(1.02,1.08,1.16)*(1.-.145*rub);
+ float flake111=smoothstep(.14,.38,asphalt.g+.15*grain+.12*wear);
  vec3 stripe=mix(vec3(.61),vec3(1.),scuffed)*(.68+asphalt.r);
+ stripe=mix(tar*7.9,stripe,.48+.52*flake111);
  outgoingLight*=mix(paving*paving*2.22,mix(tar*7.9,stripe,paint),road);
  outgoingLight*=(1.+grain*.26+wear*.25)*(1.-.39*gutter);
  // Staggered tar repairs, feathered edges and fine fissures beside the wheels.

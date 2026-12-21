@@ -255,7 +255,9 @@ export function frontage(style){
  float fres=pow(1.-abs(dot(V,N)),3.);
  float reflectedBlock=floor((refl.x+refl.z)*19.);
  float silhouette=1.-smoothstep(.01,.04,refl.y-.29*fract(sin(reflectedBlock*72.41)*431.));
- inside*=1.-.18*silhouette;
+ inside*=1.-.22*silhouette;
+ float ribbon115=smoothstep(.952,.993,cos(36.*refl.x+9.*refl.z))*(1.-smoothstep(.04,.36,abs(refl.y-.085)));
+ inside+=vec3(.074,.109,.143)*ribbon115*fres*(1.-.65*power);
  inside+=power*silhouette*vec3(.135,.087,.034)*step(.78,fract(refl.y*42.))*step(.46,fract(refl.x*130.));
  outgoingLight=inside+vec3(.085,.134,.197)*(.18+horizon+fres)*mix(1.,.17,power);
  if(shop&&length(vViewPosition)<15.){

@@ -9,6 +9,7 @@ import {travel,transfer} from './motion.js';
 import {roadMirror} from './night.js';
 import {citizen,animateCitizen} from './cast.js';
 import {streets} from './streets.js';
+import {interiors112} from './rooms112.js';
 import {makePlace} from './places.js';
 import * as T from 'three';
 import {horizon,finishFrame} from './lighting.js';
@@ -455,6 +456,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  label.print(names[t]+(o.group?' '+o.group:''),'#ffe699');
  return {obj,label}
  }
+ if(!atlas){
  if(insideVenue){
  const tile=[,,,, '#d6ab74',,'#645b58','#f3eedc',,'#728899'][settings.place];
  box(0,.04,0,8.8,.09,5.85,tile);
@@ -498,7 +500,9 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  for(let j=0;j<3;j++)for(let b=0;b<6;b++)box(2.48+b*.23,.42+j*.62,-1.97,.2,.48,.15,pick(['#c4d383','#62b1a5','#c27939']));
  box(0,.6,2.27,3,.78,.78,'#33728d');box(0,1,2.64,3,.8,.25,'#305579')
  }
+ }
  const interior=flush();
+ let show112;
  let selected=0,inRoom=false;
  const floors=[interior];
  function elevator95(){
@@ -604,6 +608,10 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  floor.visible=inRoom&&selected===i;
  if(floor.visible){
  floor.position.set(room.hx/16,level(player),room.hy/16);
+ if(atlas&&!i){
+ show112??=interiors112(interior);
+ show112(room,current.place,round.transit,round.rooms112?.[room.id]||0,round.black>0,cam.userData.low75)
+ }
  const lift=floor.getObjectByName('elevator95');
  if(lift){
  const t=.82-Math.max(0,(player.nextFloor||0)-round.transit);
@@ -798,7 +806,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const budget=eco?430000:light?900000:ultra?4100000:2200000;
  const pixel=Math.min(devicePixelRatio,eco?1:light?1.32:ultra?2:1.55,ultra?2560/w:1800/w,Math.sqrt(budget/(w*h)))*(active&&!photo?quality:1);
  cam.userData.budget105=eco&&!photo;
- cam.userData.reach105=photo?150:eco?35:light?70:ultra?150:95;
+ cam.userData.reach105=photo?160:eco?45:light?85:ultra?160:95;
  cam.userData.low75=!photo&&(eco||quality<=.63||light&&limit95);
  const detail=eco?.58:light?Math.min(.77,quality):quality;
  cam.userData.light=!photo&&(light||quality<.8);
@@ -944,7 +952,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const heading=insideVenue?.84:Math.atan2(Math.cos(state.angle),.44+.41*state.height);
  const reach=insideVenue?.47:1.29-.88*state.height;
  r.cast.rotation.y=heading;
- r.cast.scale.y=reach*(1.21-.45*(p.land103||0))*(p.jump?.82:1);
+ r.cast.scale.y=(p.crawl113?.86:reach)*(1.21-.45*(p.land103||0))*(p.jump?.82:1);
  r.cast.position.set(q.position.x+Math.sin(heading)*reach,.024+level(p),q.position.z+Math.cos(heading)*reach);
  r.cast.material.opacity=useShadows?.07:insideVenue||inShade(p)?.16:(.18+.27*state.height)*(state.rain?.54:1)*(p.jump?.52:1);
  r.ring.material.color.set(p.hidden?'#64ffc0':'#fff373');
@@ -962,7 +970,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  else if(movingSeat)r.cast.position.set(q.position.x+.63,.024,q.position.z+.56);
  else if(r.justMoved||r.wasSeated)travel(r,p,x,z,dt,snap,hero,clock);
  r.leftStep=r.rightStep=0;
- if(active&&p===player&&atlas&&!p.deck&&!p.auto&&!p.jump&&!p.lift&&!p.trip&&p.inside<0){
+ if(active&&atlas&&!p.deck&&!p.auto&&!p.jump&&!p.lift&&!p.trip&&p.inside<0&&(p===player||Math.hypot(x-player.x/16,z-player.y/16)<(touch?4:8))){
  const a=q.rotation.y,stride85=.226*Math.sin(r.phase||0)*(r.walking||0);
  const dx=.138*Math.cos(a)+stride85*Math.sin(a),dz=-.138*Math.sin(a)+stride85*Math.cos(a);
  const step95=z=>Math.min(27,Math.max(0,Math.ceil((7.55-Math.abs(z-p.bridge95.z))/.24)))*4.95/27;
@@ -1004,6 +1012,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  break
  }
  }
+ r.peek113=p===player&&p.sneak&&!p.crawl113?lean:0;
  if(q.visible)animateCitizen(r,p,clock,active&&p!==player&&Math.hypot(x-player.x/16,z-player.y/16)>(touch?7:11),!!movingSeat);
  r.wasSeated=!!p.auto;
  r.justMoved=!!movingSeat;
@@ -1037,22 +1046,31 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const impulse=Math.max(0,1-(round.transit-Math.max(cDrive?.hit??-1,cDrive?.bump??-1))/.32);
  const shake=dynamic&&cDrive?impulse*.055*Math.sin(53*round.transit)+.017*impulse*Math.sin(29*round.transit):0;
  const back=Math.cos(pitch)*distance+pull;
- cam.position.set(focus.x+Math.sin(yaw)*back+Math.cos(yaw)*(.73+lean*1.65),focus.y+1.55+Math.sin(pitch)*distance+shake+heave-(dynamic&&player.fall?.22*Math.sin(player.fall*4):0),focus.z+Math.cos(yaw)*back-Math.sin(yaw)*(.73+lean*1.65));
+ const stance113=active&&!photo&&!cinema&&!cDrive?(player.crawl113?.68:player.sneak?.21:0):0;
+ cam.userData.stance113=T.MathUtils.damp(cam.userData.stance113||0,stance113,10,dt);
+ cam.position.set(focus.x+Math.sin(yaw)*back+Math.cos(yaw)*(.73+lean*1.65),focus.y+1.55-cam.userData.stance113+Math.sin(pitch)*distance+shake+heave-(dynamic&&player.fall?.22*Math.sin(player.fall*4):0),focus.z+Math.cos(yaw)*back-Math.sin(yaw)*(.73+lean*1.65));
  if(dynamic){
  const look100=cDrive?1.34:.81;
- cam.lookAt(focus.x-Math.sin(yaw)*(2.4+pull)+Math.cos(yaw)*bank*look100,focus.y+1.14,focus.z-Math.cos(yaw)*(2.4+pull)-Math.sin(yaw)*bank*look100);
+ cam.lookAt(focus.x-Math.sin(yaw)*(2.4+pull)+Math.cos(yaw)*bank*look100,focus.y+1.14-cam.userData.stance113,focus.z-Math.cos(yaw)*(2.4+pull)-Math.sin(yaw)*bank*look100);
  cam.rotateZ(-bank*.032+shake*.08)
- }else cam.lookAt(focus.x-Math.sin(yaw)*2.4,focus.y+1.14,focus.z-Math.cos(yaw)*2.4);
+ }else cam.lookAt(focus.x-Math.sin(yaw)*2.4,focus.y+1.14-cam.userData.stance113,focus.z-Math.cos(yaw)*2.4);
  if(photo){
  cam.position.y=Math.max(focus.y+.28,cam.position.y);
  cam.lookAt(focus.x,focus.y+1,focus.z)
  }
 
+ if(atlas&&player.inside>=0&&!player.roof&&!eye&&!photo&&!cinema){
+ const room=objects[player.inside];
+ if(room?.type==='door'){
+ cam.position.set(focus.x+Math.sin(yaw)*3.66,focus.y+2.34+pitch,focus.z+Math.cos(yaw)*3.66);
+ cam.lookAt(focus.x,focus.y+1.05,focus.z)
+ }
+ }
  if(eye){
  const car=player.auto,bob=.026*Math.sin(lead.phase*2)*lead.walking;
  const forward=car?.19:.085;
  const bump=car&&atlas&&options.motionView!=='still'&&!reduce.matches?atlas.surface(car.x,car.z)*.48:0;
- cam.position.set(pos.x-forward*Math.sin(yaw),(car?0:pos.y)+(car?((car.model===6?1.55:1.23)+bump):[1.79,1.68,1.85][player.gear?.actor||0]+bob-(player.sneak?.24:0)),pos.z-forward*Math.cos(yaw));
+ cam.position.set(pos.x-forward*Math.sin(yaw),(car?0:pos.y)+(car?((car.model===6?1.55:1.23)+bump):[1.79,1.68,1.85][player.gear?.actor||0]+bob-(player.crawl113?1.22:player.sneak?.34:0)),pos.z-forward*Math.cos(yaw));
  cam.rotation.set(car?-.077:Math.max(-.85,Math.min(.46,.34-tilt)),yaw,0,'YXZ');
  lead.root.visible=lead.cast.visible=false
  }
@@ -1100,8 +1118,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  outdoor.begin(state,focus,active&&!insideVenue&&!inRoom&&!player.deck,player.auto);
  if(drawPlace){
  drawPlace(active?focus:vec(cx,0,cz),round,clock,objects[player.inside],railway,player,all,effects,visible);
- if(insideVenue&&active&&!eye&&!photo)cam.lookAt(focus.x-Math.sin(yaw)*2.4,focus.y+1.14,focus.z-Math.cos(yaw)*2.4);
- motes.visible=!insideVenue;
+ if(insideVenue&&!inRoom&&active&&!eye&&!photo)cam.lookAt(focus.x-Math.sin(yaw)*2.4,focus.y+1.14-cam.userData.stance113,focus.z-Math.cos(yaw)*2.4);
+ motes.visible=!insideVenue&&!inRoom;
  }
  outdoor.end(all,runners);
  sky.visible=!insideVenue;scene.background=insideVenue?scene.fog.color:null;sky.position.copy(cam.position);motes.position.y=.19*Math.sin(clock);motes.position.x=.58*Math.cos(clock*.67);
@@ -1112,6 +1130,10 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(active){
  // Cheap adaptation on phones which skip the final full-screen colour pass.
  const enclosed=insideVenue||inRoom;
+ if(inRoom&&atlas){
+ shower.visible=weather.visible=false;
+ if(!selected&&(round.rooms112?.[player.inside]&1))exposure*=.71
+ }
  const shaded=!enclosed&&!player.bridge95&&inShade(player);
  shade95=T.MathUtils.damp(shade95,enclosed?1:shaded?.47:0,3,dt);
  const adapt95=(shade95-(enclosed?1:shaded?.47:0))*(1-.64*state.dim);

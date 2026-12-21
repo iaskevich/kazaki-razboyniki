@@ -297,7 +297,12 @@ if(dirt||c.panels){
  box(x,y,0,len,.041,.044,'#c65c30',0,0,angle)
  }
  box(.46,.77,0,.033,.49,.038,steel,0,0,.31);box(.4,.985,0,.047,.041,.45,rubber);
- box(-.14,.812,0,.22,.055,.11,rubber);post(-.9,.47,0,.055,.95,ink);save('bike');
+ box(-.14,.812,0,.22,.055,.11,rubber);save('bike');
+ for(const x of [-.48,.48])shape(hoop,x,.124,0,.116,.116,.13,rubber);
+ box(0,.174,0,1.01,.085,.226,ink);
+ box(.42,.683,0,.067,1.06,.067,'#e7a328',0,0,.114);
+ box(.36,1.194,0,.054,.05,.54,ink);
+ save('scooter114',12);
  post(0,.46,0,.32,.92,ink);post(0,.89,0,.34,.086,steel);post(0,.945,0,.233,.026,rubber);
  for(let i=0;i<12;i++)box(.31*Math.cos(i*pi/6),.46,.31*Math.sin(i*pi/6),.058,.78,.056,'#81634d');
  save('bin');
@@ -400,6 +405,21 @@ if(dirt||c.panels){
  save('plate');
  box(0,0,0,.046,.027,.16,'#e4b55d');save('flake');
  const streetPart=frontage('street');
+ for(const id of ['iron111','grate111','paving111','crack111'])save(id,60,streetPart(id));
+ const wires111=[];
+ for(const a of atlas.furniture.filter(o=>o.id==='lamp')){
+ const span=a.axis?31.5:49.5;
+ const b=atlas.furniture.find(o=>o.id==='lamp'&&o.axis===a.axis&&(a.axis?o.x===a.x&&o.z===a.z+span:o.z===a.z&&o.x===a.x+span));
+ if(b)wires111.push({a,b,span})
+ }
+ for(const span of [31.5,49.5]){
+ for(let j=0;j<12;j++){
+ const sag=u=>4.95-2.8*u*(1-u);
+ const l=sag(j/12),r=sag((j+1)/12);
+ box((j+.5)*span/12,(l+r)*.5,0,Math.hypot(span/12,r-l),.028,.028,rubber,0,0,Math.atan2(r-l,span/12))
+ }
+ save('wire'+span,40)
+ }
  for(const id of ['lid102','engine102','refuse104','bin104','guitar104','delivery104','grit108'])save(id,10,streetPart(id));
  const facade85=streetPart('edge850').material.userData;
  for(const name of ['repair','poster','paper','cone','kiosk','wicket','hump','bag','coffee','umbrella'])save(name,48,streetPart(name));
@@ -537,6 +557,40 @@ if(dirt||c.panels){
  const block=pedestrians.find(p=>!p.axis&&p.length===105&&Math.abs(p.refuge-z)<.5&&p.origin<x&&p.origin+p.length>x);
  [0,31,7,14].forEach((offset,j)=>pedestrians.push(stopPlan(x,z,mod(n+offset,combinations),j,block)))
  }
+const boards111=new Map();
+ function timetable(stop,time){
+ let sign=boards111.get(stop.id);
+ if(!sign){
+ const c=document.createElement('canvas');c.width=384;c.height=72;
+ const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;
+ const mesh=new T.Mesh(new T.PlaneGeometry(2.37,.448),new T.MeshBasicMaterial({map:tex,side:T.DoubleSide}));
+ mesh.position.set(stop.x,2.301,stop.z-.29);mesh.rotation.y=Math.PI;
+ root.add(mesh);sign={mesh,tex,ctx:c.getContext('2d'),witness:{pace:0,turn:0,run:0,walking:0}};
+ boards111.set(stop.id,sign)
+ }
+ sign.mesh.visible=true;
+ const tick=Math.floor(time);
+ if(sign.last!==tick){
+ sign.last=tick;
+ let eta=104;
+ for(const offset of [0,26]){
+ const bus=atlas.bus(stop.row,time,offset);
+ if(bus.from===stop.id&&bus.open)eta=0;
+ if(bus.from===stop.id&&bus.eta>20)eta=Math.min(eta,Math.max(0,bus.eta-22));
+ for(let i=0;i<4;i++){
+ const leg=atlas.bus(stop.row,time+bus.eta+i*26+.01,offset);
+ if(leg.from===stop.id)eta=Math.min(eta,bus.eta+i*26+(leg.open?0:4))
+ }
+ }
+ const g=sign.ctx;
+ g.fillStyle='#101f26';g.fillRect(0,0,384,72);
+ g.font='bold 33px Arial';g.fillStyle='#ffc25e';
+ g.fillText('11   •   '+(eta>0?'через '+Math.ceil(eta)+' с':'Посадка'),16,48);
+ sign.tex.needsUpdate=true
+ }
+ return sign.witness
+ }
+ const riders114=Array.from({length:12},()=>({pace:0,walking:0,turn:0,run:0}));
  let refresh=-1,close110=0;
  const near=(x,z,pos,r=57)=>(x-pos.x)**2+(z-pos.z)**2<r*r;
  function pedestrian(x,z,yaw,i,s,r,time){
@@ -550,6 +604,7 @@ if(dirt||c.panels){
  const size=person.height*s*.98;
  actor.root.visible=true;actor.root.position.set(x,0,z);
  actor.root.rotation.y=yaw;actor.root.scale.set(size,size,size);
+ actor.cycle114=r.cycle114||0;
  actor.guitar104=!!r.guitar104;
  actor.uniform90=r.uniform90;
  actor.look95=time<r.until?Math.sin((r.threat95??yaw)-yaw):0;
@@ -565,7 +620,7 @@ if(dirt||c.panels){
  const l=atlas.surface(x+.146*cs+sn*stride,z-.146*sn+cs*stride);
  const b=atlas.surface(x-.146*cs-sn*stride,z+.146*sn-cs*stride);
  const sole=Math.max(0,Math.min(l,b));
- actor.root.position.y=sole;actor.leftStep=l-sole;actor.rightStep=b-sole;
+ actor.root.position.y=sole+(r.cycle114===2?.163:0);actor.leftStep=l-sole;actor.rightStep=b-sole;
  if(r.guitar104||r.courier){
  const d=(r.guitar104?.29:-.287)*size;
  stamp(r.guitar104?'guitar104':'delivery104',x+sn*d,sole+size*(r.guitar104?.84:.94),z+cs*d,yaw,size)
@@ -573,16 +628,16 @@ if(dirt||c.panels){
  actor.sitting=!!r.sitting;actor.chat=!!r.chat;actor.phone=!!r.phone&&!actor.alert;
  if(r.walking>.4&&cam.userData.splash&&cam.position.distanceToSquared(actor.root.position)<115)
  cam.userData.splash(r,x,z,yaw,r.pace);
- const accessory=!r.guitar104&&!actor.phone&&!actor.sitting&&!actor.alert&&!r.courier&&!r.pet&&actor.fall===0&&cam.position.distanceToSquared(actor.root.position)<(cam.userData.light?81:210);
+ const accessory=!r.cycle114&&!r.guitar104&&!actor.phone&&!actor.sitting&&!actor.alert&&!r.courier&&!r.pet&&actor.fall===0&&cam.position.distanceToSquared(actor.root.position)<(cam.userData.light?81:210);
  actor.held=accessory?(cam.userData.storm?'umbrella':r.chat?'coffee':i%4===0?'coffee':i%4===2?'bag':null):null;
  if(!r.pet&&!actor.fall)district.breath(x,z,yaw,(r.sitting?1.11:1.56)*size);
  actor.phase=r.pace;actor.walking=r.walking;actor.run=r.run;actor.turn=r.turn;
  const distance=cam.position.distanceToSquared(actor.root.position);
- const cap110=cam.userData.low75?6:cam.userData.light?14:30;
- const far=(distance>9&&++close110>cap110)||distance>(cam.userData.budget105?24:actor.pose80===r&&actor.far105?42:55);
+ const cap110=cam.userData.low75?8:cam.userData.light?16:32;
+ const far=(distance>9&&++close110>cap110)||distance*(1+(cam.userData.speed||0)*.65)>(cam.userData.budget105?24:actor.pose80===r&&actor.far105?42:55);
  actor.far105=far;
  actor.reduced=distance>(far?196:16);
- const bucket=Math.floor(time*(cam.userData.low75?12:20));
+ const bucket=Math.floor(time*(cam.userData.low75?10:cam.userData.speed>.56?14:20));
  if(!far||!cam.userData.light||actor.pose80!==r||actor.tick80!==bucket){
  animateCitizen(actor,person,time,far);actor.pose80=r;actor.tick80=bucket
  }
@@ -624,6 +679,7 @@ if(dirt||c.panels){
  x:p.origin+p.length*.41,z:p.refuge,dir:Math.sign(p.side-p.refuge),
  people:Array.from({length:4},(_,i)=>({walking:0,run:0,turn:0,pace:0,guitar104:i===0,chat:i>0}))
  }));
+ const visits114=new Map();
  const motorists=new Map(),errands=[],shoppers80=cam.userData.shoppers80=[];
  // Find actual shop entrances with a clear approach on both sides of a trip.
  for(const s of atlas.sectors){
@@ -872,6 +928,7 @@ if(dirt||c.panels){
  }
  const previous105=history.get(c.id)?.lod105;
  history.set(c.id,tail);
+ if(c.indicator114){tail.blink=time+.14;tail.side=c.indicator114}
  if(!wreck&&(tail.stop>time||tail.blink>time||hp===0)){
  for(const k of [-1,1]){
  const flashing=(hp===0||tail.side===k&&tail.blink>time)&&time%1<.48;
@@ -929,7 +986,7 @@ if(dirt||c.panels){
  let debris;
  cam.userData.releaseDebris=()=>debris?.dispose();
  return function drawStreets(pos,match,below,actors,effects,player){
- close110=0;
+ close110=0;shoppers80.length=0;
  const time=match.transit,hazards=[];
  for(const v of passing90)v.w=999;
  root.visible=!below;
@@ -978,7 +1035,7 @@ if(dirt||c.panels){
  window.physicsLoading=true;
  startImpacts()
  }
- if(!debris&&window.createDebris70&&effects.some(e=>e.type==='crash'))debris=window.createDebris70(cam.userData.low75?8:cam.userData.light?24:window.visuals?.quality==="ultra"?64:28);
+ if(!debris&&window.createDebris70&&effects.some(e=>e.type==='crash'))debris=window.createDebris70(cam.userData.low75?10:cam.userData.light?24:window.visuals?.quality==="ultra"?64:28);
  debris?.(time,effects,pos,stamp);
  for(const e of effects)if(e.type==='crash'){
  const t=e.dur-e.life;
@@ -1001,6 +1058,27 @@ if(dirt||c.panels){
  }
  extras(pos,match,player,hazards);
  response(match,pos,hazards);
+ for(const sign of boards111.values())sign.mesh.visible=false;
+ for(const stop of stops){
+ if(!near(stop.x,stop.z,pos,cam.userData.low75?11:28)||!onScreen(stop.x,1,stop.z,5))continue;
+ const r=timetable(stop,time);
+ const age=time-(match.witness114?.[stop.id]??-10);
+ r.call85=age<4;r.phone=age<4;r.photo85=!r.phone&&time%11<2;
+ pedestrian(stop.x+1.37,stop.z-.94,pi+.29*Math.sin(time),2,1,r,time)
+ }
+ if(!cam.userData.low75)for(const {a,b,span} of wires111){
+ if(match.broken[a.key]||match.broken[b.key]||!near((a.x+b.x)/2,(a.z+b.z)/2,pos,cam.userData.light?35:62))continue;
+ stamp('wire'+span,a.x,0,a.z,a.axis?-pi/2:0)
+ }
+ for(let i=0;i<12;i++){
+ const r=riders114[i],t=mod(time+i*11,48),dir=t<24?1:-1;
+ const x=22+123*(i%3)+97*(1-Math.cos(pi*t/24))*.5,z=9+87*Math.floor(i/3)-5.89;
+ if(!near(x,z,pos,cam.userData.low75?8:27)||!onScreen(x,1,z,3))continue;
+ const yaw=dir*pi/2;
+ r.cycle114=i%2?2:1;r.courier=i%2===1;r.pace=x*1.9;
+ stamp(r.courier?'scooter114':'bike',x,.095,z,yaw-pi/2);
+ pedestrian(x,z,yaw,i+1,1,r,time)
+ }
  const fleet=atlas.fleet(match,actors);
  let reserved=null,best=5.25;
  if(player.gear?.model>=0&&!player.usedCar&&!player.auto&&!player.deck){
@@ -1064,7 +1142,13 @@ if(dirt||c.panels){
  const t=mod(time+car.id*3+6,68)-6;
  boarded=t>=-.42&&t<=8.42;
  const step=t<0?-t:t-8;
- if((t<0||t>8)&&step<3.8){
+ if(!visits114.has(car.id)){
+ const dest=errands.filter(e=>Math.abs(e.x-x)<9&&Math.abs(e.z+e.dir*3-z)<14&&
+ (z-e.z)*e.dir>3&&Math.abs(Math.cos(yaw))<.05).sort((a,b)=>Math.abs(a.x-x)-Math.abs(b.x-x))[0];
+ visits114.set(car.id,dest||null)
+ }
+ const dest=visits114.get(car.id);
+ if((t<0||t>8)&&step<(dest?9.9:3.8)){
  const f=T.MathUtils.clamp((step-.39)/.86,0,1);
  const side=.41+f*.99+Math.max(0,step-1.25)*1.31;
  const door=Math.max(0,Math.min(1,(1.84-step)*2,step*2.6));
@@ -1073,7 +1157,16 @@ if(dirt||c.panels){
  if(!motorists.has(car.id))motorists.set(car.id,{turn:0,run:0});
  const person=motorists.get(car.id);
  person.pace=step*5;person.walking=f;person.sitting=f<.58;
- pedestrian(x-side*Math.cos(yaw)+.18*Math.sin(yaw),z+side*Math.sin(yaw)+.18*Math.cos(yaw),yaw+(t<0?1:-1)*pi/2,car.id%combinations,1,person,time)
+ const reach=dest?Math.min(side,4.76):side;
+ let px=x-reach*Math.cos(yaw)+.18*Math.sin(yaw),pz=z+reach*Math.sin(yaw)+.18*Math.cos(yaw);
+ let facing=yaw+(t<0?1:-1)*pi/2;
+ if(dest&&step>3.81){
+ const u=T.MathUtils.smoothstep(step,3.81,6.61),v=T.MathUtils.smoothstep(step,6.61,9.9);
+ facing=(step<6.61?Math.sign(dest.x-px)*pi/2:dest.dir>0?pi:0)+(t<0?pi:0);
+ px+=(dest.x-px)*u;pz+=(dest.z+dest.dir*2.27-pz)*v;
+ if(v>.56)shoppers80.push({x:px,z:pz})
+ }
+ pedestrian(px,pz,facing,car.id%combinations,1,person,time)
  }
  }
  }
@@ -1161,6 +1254,11 @@ if(dirt||c.panels){
  stamp('paper',item.x+f*.74,.69*f,item.z+f*.28,age*5,1,f*2.3);continue
  }
  }
+ if(!cam.userData.budget105&&near(item.x,item.z,pos,cam.userData.low75?8:17)){
+ const id=item.id==='cover'?'iron111':item.id==='drain'?'grate111':item.id==='curb'&&Math.floor(item.x+item.z)%5===0?'paving111':null;
+ if(id){stamp(id,item.x,.005,item.z,item.yaw);continue}
+ if(item.id==='hump')stamp('crack111',item.x+1.34,.008,item.z+1.26,item.yaw)
+ }
  if(item.id==='dip'){stamp('dip',item.x,.019,item.z,item.yaw);continue}
  if(player.auto&&item.key==null&&item.id!=='hump'&&item.id!=='curb'&&item.id!=='drain'&&item.id!=='cover'){
  const dx=cam.position.x-pos.x,dz=cam.position.z-pos.z;
@@ -1210,7 +1308,7 @@ if(dirt||c.panels){
  pedestrian(x+u,z+v,Math.atan2(-u,-v),i*5,1,people[i],time)
  }
  }
- shoppers80.length=0;
+
  for(const resident of errands){
  const {x,z,dir,seed}=resident;
  if(!near(x,z,pos,cam.userData.light?17:28))continue;

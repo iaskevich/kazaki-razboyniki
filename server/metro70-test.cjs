@@ -13,6 +13,13 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  await p.waitForFunction(()=>mode==='run'&&round.transit>2);
  console.log(await p.evaluate(()=>[atlas.pool,objects.filter(o=>o.type==='door').length]));
  await p.evaluate(()=>{round.wait=0;const o=objects.find(o=>o.type==='door'&&!o.deck);player.interact=0;use(player,o)});
+ await p.waitForFunction(()=>document.getElementById('acta').textContent.includes('Погасить'));
+ await p.tap('#acta');await p.waitForFunction(()=>round.rooms112?.[player.inside]===1);
+ await p.waitForFunction(()=>player.switch112<round.transit);
+ await p.tap('#actb');await p.waitForFunction(()=>round.rooms112?.[player.inside]===3);
+ await p.tap('#actc');await p.waitForFunction(()=>player.floor70===-1);
+ await p.waitForFunction(()=>!document.getElementById('actd').disabled);
+ await p.tap('#actd');await p.waitForFunction(()=>player.floor70===0);
  for(const i of [1,-1,0]){
  await p.waitForFunction(()=>!document.getElementById('actd').disabled);
  await p.tap('#actd');await p.waitForFunction(n=>player.floor70===n,i);

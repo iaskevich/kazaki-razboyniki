@@ -898,7 +898,10 @@ function outdoor(v){
  for(const side of sides){
  if((cam.position.z-v)*side<-1)continue;
  pool(u,.105,v+side*3.44,10,6,tint,.108*glow);
- if(p!==6)for(const a of sides)pool(u+a*2.4,.11,v+side*3.2,3.25,4.7,0xffc380,.073*glow)
+ if(p!==6)for(const a of sides){
+ pool(u+a*2.4,.11,v+side*3.2,3.25,4.7,0xffc380,.095*glow);
+ if(!cam.light&&range<160)pool(u+a*2.4,.115,v+side*4.09,1.32,3.86,0xffc27a,.066*glow)
+ }
  }
  }
  if(p!==6&&Math.floor(hash(n)*4)===0){
