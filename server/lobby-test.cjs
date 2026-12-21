@@ -20,7 +20,7 @@ await g.selectOption('#diff','1');await p.waitForFunction(()=>$('diff').value===
 await g.click('#start');await g.waitForFunction(()=>mode==='guest'&&time<round.total);
 await g.evaluate(()=>{window.oldSocket=net.socket;net.socket.close()});
 await g.waitForFunction(()=>net.socket!==window.oldSocket&&net.socket.readyState===1&&$('retry124').hidden);
-await p.evaluate(()=>window.relay123(members.get(net.id),player));
+await p.evaluate(()=>window.relay123(members.get(net.id),{x:player.x<1500?3500:350,y:player.y}));
 await g.waitForFunction(()=>destination?.name.startsWith('Метка'));
 await p.evaluate(()=>{window.oldSocket=net.socket;net.socket.close()});
 await p.waitForFunction(()=>net.socket!==window.oldSocket&&net.socket.readyState===1&&$('retry124').hidden);
