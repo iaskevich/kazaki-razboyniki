@@ -8,7 +8,7 @@ function setup(){
  const game=engine({place:10,size:'medium',key:12347,kind:'heist',diff:1,weather:0,public:true},members,
  (c,m)=>{if(m.type==='frame')frames[c.id]=structuredClone(m)},()=>{});
  const p=game.all[0];
- return {p,frames,step(n){for(let i=0;i<n;i++)game.step(1/30)},act(key){game.act(0,{type:'act',key})},
+ return {p,frames,game,step(n){for(let i=0;i<n;i++)game.step(1/30)},act(key){game.act(0,{type:'act',key})},
  input(x,y,sprint=false){game.act(0,{type:'input',x,y,sprint})}}
 }
 {
@@ -74,3 +74,18 @@ for(const side of [1,-1]){
  assert.ok(Math.abs(g.p.y/16-27+7.7*side)<.1)
 }
 console.log('Overpass both ways and replicated deck height OK');
+
+// Fixed seed, open ground on four sides of a park tree.
+for(const offset of [0,4,-4,10]){
+ const g=setup(),x=4536,y=648;
+ g.step(210);
+ Object.assign(g.p,{x:x-44,y:y+offset,safe:10,strideSpeed:0});
+ g.input(1,0);g.step(22);
+ if(offset)assert.ok(g.p.x>x+22);
+ else assert.equal(g.p.x,x-9);
+ if(offset===0){
+ g.game.drop(0);g.step(43);
+ assert.ok(Math.hypot(g.p.x-x,g.p.y-y)>24,'bot exits the tree cell')
+ }
+}
+console.log('Park tree contact and bot handoff OK')

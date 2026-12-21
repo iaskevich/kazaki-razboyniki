@@ -1430,7 +1430,21 @@ function driveHuman(p,a,dt){
  p.next=cell(p)
 }
 
-function targetCell(p){if(p.trip||p.lift)return p.next;return p.inside>=0?objects[p.inside].n:cell(p)}
+function targetCell(p){
+ if(p.trip||p.lift)return p.next;
+ if(p.inside>=0)return objects[p.inside].n;
+ let n=cell(p);
+ if(treeExit.has(n)){
+ let best=Infinity,near;
+ for(const m of [n-1,n+1,n-W,n+W])if(walk(m)){
+ const d=(X(m)-p.x)**2+(Y(m)-p.y)**2;
+ if(d<best){best=d;near=m}
+ }
+ if(near!=null)return near;
+ while(treeExit.has(n))n=treeExit.get(n)
+ }
+ return n
+}
 // A centre-line graph independent of the pedestrian graph (no stairs or metro).
 function streetsForBots(){
  const nodes=[],byPoint=new Map();
@@ -1472,6 +1486,7 @@ function seekVehicle(p,dt){
  if(!p.r&&gang.some(a=>!a.auto&&canSee(a,p)&&dist(p,a)<165))return false;
  if(p.r&&objective()&&objects.some(o=>!o.taken&&['key','gem'].includes(o.type)&&dist(p,o)<330))return false;
  const n=cell(p);
+ if(treeExit.has(n))return false;
  if(!p.search||p.search.until<round.transit||round.cars[p.search.id]===true){
  const reach=paths[n];let best=25,choice;
  const runner=!p.r&&gang.find(a=>human(a)&&a.auto&&!a.caught&&!a.hidden&&Math.abs(a.auto.v)>1);
@@ -1626,7 +1641,7 @@ function motorPilot(p,dt){
 }
 function hunt(p,dt){
  const n=cell(p),d=rules.diff,pro=d===2;
- if(!walk(n)){exitPlace(p);return}
+ if(!walk(n)&&!treeExit.has(n)){exitPlace(p);return}
  const rival=net||p.r!==player.r;
  const speed=(rules.kind==='solo9'&&!p.r?1.37:1)*(rival?[98,128,146][d]:120)*(p.r?.97:1)*(p.carry>=0?.89:1);
  if(p.r&&p.charge>0&&!cops.some(a=>dist(p,a)<65))return;
@@ -1636,6 +1651,16 @@ function hunt(p,dt){
  const check=objects.find(o=>dist(o,p)<45&&all.some(a=>a.r!==p.r&&a.inside===o.id));
  if(check&&p.interact<=0&&Math.random()<dt*(pro?2:.72))use(p,check);
  if(!p.r&&target&&near<54&&target.inside<0){move(p,target.x-p.x,target.y-p.y,dt*speed*1.07);p.next=cell(p);return}
+ if(treeExit.has(n)){
+ p.next=treeExit.get(n);
+ const dx=X(p.next)-p.x,dy=Y(p.next)-p.y;
+ const offset=dx*(p.y-Y(n))-dy*(p.x-X(n));
+ if(Math.abs(offset)<9*S&&dx*(p.x-X(n))+dy*(p.y-Y(n))<0){
+ move(p,-dy,dx,dt*speed);return
+ }
+ move(p,dx,dy,dt*speed);return
+ }
+ if(treeExit.has(p.next))p.next=n;
  if(dist(p,point(p.next))>Math.max(3,speed*dt)){
  move(p,X(p.next)-p.x,Y(p.next)-p.y,dt*speed);return
  }

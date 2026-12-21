@@ -94,6 +94,7 @@ function loadPlan(plan){
  if(!walk(dest))throw Error('Нет выхода с эскалатора');
  stairs.set(n,dest);reverseStairs.set(dest,n);graph[n].push(dest)
  }
+ indexTrees(plan.key);
  if(W>=80||mall)paths=pathCache();else for(const n of floor){const q=[n],d=paths[n]=new Uint16Array(W*H);d.fill(65535);d[n]=0;for(const m of q)for(const u of graph[m])if(d[u]===65535){d[u]=d[m]+1;q.push(u)}}
 
 }
@@ -112,10 +113,70 @@ function clearView(a,b){
 }
 
 function move(p,x,y,s){
- let len=Math.hypot(x,y);if(!len)return;
- function ok(x,y){return x>=12&&x<=c.width-12&&y>=14&&y<=c.height-12&&[-10,10].every(i=>[-10,10].every(j=>walk(cell({x:x+i,y:y+j,deck:p.deck}))))}
- if(ok(p.x+x*s/len,p.y))p.x+=x*s/len;if(ok(p.x,p.y+y*s/len))p.y+=y*s/len;
+ const len=Math.hypot(x,y);if(!len||!s)return;
+ const deck=(p.deck||0)*W*H;
+ function open(a,b){
+ const n=deck+Math.floor(b/S)*W+Math.floor(a/S);
+ return walk(n)||treeExit.has(n)
+ }
+ function ok(a,b){
+ return a>=12&&a<=c.width-12&&b>=14&&b<=c.height-12&&
+ open(a-10,b-10)&&open(a+10,b-10)&&open(a-10,b+10)&&open(a+10,b+10)
+ }
+ // 16 units/m. A 24 cm trunk and 32 cm player fit inside a 9-unit radius.
+ // Substeps prevent fast riders crossing the trunk between samples.
+ const count=Math.ceil(Math.abs(s)/6),dx=x*s/len/count,dy=y*s/len/count;
+ for(let i=0;i<count;i++){
+ let a=p.x,b=p.y;
+ if(ok(a+dx,b))a+=dx;
+ if(ok(a,b+dy))b+=dy;
+ const n=deck+Math.floor(b/S)*W+Math.floor(a/S);
+ if(treeExit.has(n)){
+ const u=a-X(n),v=b-Y(n),r=Math.hypot(u,v);
+ if(r<9){
+ // Project outward, keeping the tangential component of an oblique approach.
+ if(!r)break;
+ a=X(n)+9*u/r;b=Y(n)+9*v/r;
+ if(!ok(a,b))break
+ }
+ }
+ p.x=a;p.y=b
+ }
  if(x)p.dir=Math.sign(x);p.step+=s*.18
+}
+
+// Keep spawn points and path nodes off trunks. Trees share the T symbol with
+// solid indoor furniture, the fountain and several outdoor street props.
+const treeExit=new Map();
+function indexTrees(key){
+ treeExit.clear();
+ const trees=new Set(),queue=[];
+ const sectors=atlas?.sectors||[{x:0,y:0,w:W,h:H,place:rules.place,data:map}];
+ for(const sector of sectors){
+ const {place,x,y,w,h,data}=sector;
+ if([4,6,7,9].includes(place))continue;
+ for(let i=0;i<w*h;i++){
+ if(data[i]!=='T'||i===sector.fountain)continue;
+ if((place===3||place===5)&&W>=27){
+ const k=Math.imul(i^key,0x45d9f3b);
+ if(((k^(k>>>16))>>>0)%10007/10007>=1/3)continue
+ }
+ const n=(y+Math.floor(i/w))*W+x+i%w;
+ if(map[n]==='T')trees.add(n)
+ }
+ }
+ // Multi-source flood through neighbouring trees lets a replacement bot
+ // return to its normal route if a player disconnects in a grove.
+ for(const n of trees){
+ for(const m of [n-1,n+1,n-W,n+W])if(walk(m)&&Math.abs(X(n)-X(m))<=S){
+ treeExit.set(n,m);queue.push(n);break
+ }
+ }
+ for(const n of queue)for(const m of [n-1,n+1,n-W,n+W]){
+ if(trees.has(m)&&!treeExit.has(m)&&Math.abs(X(n)-X(m))<=S){
+ treeExit.set(m,n);queue.push(m)
+ }
+ }
 }
 
 const blueIds=[0,1,5,6,7],redIds=[2,3,4,8,9],isRed=i=>redIds.includes(i);
@@ -1544,7 +1605,21 @@ function driveHuman(p,a,dt){
  p.next=cell(p)
 }
 
-function targetCell(p){if(p.trip||p.lift)return p.next;return p.inside>=0?objects[p.inside].n:cell(p)}
+function targetCell(p){
+ if(p.trip||p.lift)return p.next;
+ if(p.inside>=0)return objects[p.inside].n;
+ let n=cell(p);
+ if(treeExit.has(n)){
+ let best=Infinity,near;
+ for(const m of [n-1,n+1,n-W,n+W])if(walk(m)){
+ const d=(X(m)-p.x)**2+(Y(m)-p.y)**2;
+ if(d<best){best=d;near=m}
+ }
+ if(near!=null)return near;
+ while(treeExit.has(n))n=treeExit.get(n)
+ }
+ return n
+}
 // A centre-line graph independent of the pedestrian graph (no stairs or metro).
 function streetsForBots(){
  const nodes=[],byPoint=new Map();
@@ -1586,6 +1661,7 @@ function seekVehicle(p,dt){
  if(!p.r&&gang.some(a=>!a.auto&&canSee(a,p)&&dist(p,a)<165))return false;
  if(p.r&&objective()&&objects.some(o=>!o.taken&&['key','gem'].includes(o.type)&&dist(p,o)<330))return false;
  const n=cell(p);
+ if(treeExit.has(n))return false;
  if(!p.search||p.search.until<round.transit||round.cars[p.search.id]===true){
  const reach=paths[n];let best=25,choice;
  const runner=!p.r&&gang.find(a=>human(a)&&a.auto&&!a.caught&&!a.hidden&&Math.abs(a.auto.v)>1);
@@ -1740,7 +1816,7 @@ function motorPilot(p,dt){
 }
 function hunt(p,dt){
  const n=cell(p),d=rules.diff,pro=d===2;
- if(!walk(n)){exitPlace(p);return}
+ if(!walk(n)&&!treeExit.has(n)){exitPlace(p);return}
  const rival=net||p.r!==player.r;
  const speed=(rules.kind==='solo9'&&!p.r?1.37:1)*(rival?[98,128,146][d]:120)*(p.r?.97:1)*(p.carry>=0?.89:1);
  if(p.r&&p.charge>0&&!cops.some(a=>dist(p,a)<65))return;
@@ -1750,6 +1826,16 @@ function hunt(p,dt){
  const check=objects.find(o=>dist(o,p)<45&&all.some(a=>a.r!==p.r&&a.inside===o.id));
  if(check&&p.interact<=0&&Math.random()<dt*(pro?2:.72))use(p,check);
  if(!p.r&&target&&near<54&&target.inside<0){move(p,target.x-p.x,target.y-p.y,dt*speed*1.07);p.next=cell(p);return}
+ if(treeExit.has(n)){
+ p.next=treeExit.get(n);
+ const dx=X(p.next)-p.x,dy=Y(p.next)-p.y;
+ const offset=dx*(p.y-Y(n))-dy*(p.x-X(n));
+ if(Math.abs(offset)<9*S&&dx*(p.x-X(n))+dy*(p.y-Y(n))<0){
+ move(p,-dy,dx,dt*speed);return
+ }
+ move(p,dx,dy,dt*speed);return
+ }
+ if(treeExit.has(p.next))p.next=n;
  if(dist(p,point(p.next))>Math.max(3,speed*dt)){
  move(p,X(p.next)-p.x,Y(p.next)-p.y,dt*speed);return
  }
