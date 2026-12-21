@@ -11,7 +11,8 @@ export function breeze(shader,grass=false){
  #ifdef USE_INSTANCING
  vec2 loc=(modelMatrix*instanceMatrix[3]).xz;
  float wave=dot(loc,vec2(.32,.19))-windTime*(1.62+.7*storm);
- float gust=.58+.42*sin(wave*.36);
+ float front107=.5+.5*sin(windTime*.56-loc.x*.049-loc.y*.033);
+ float gust=(.54+.42*sin(wave*.36))*(.79+.58*front107*front107);
  float ripple=sin(wave+.9*position.y)+.41*sin(wave*1.67-windTime+position.x*3.);
  vec2 flow=vec2(.82,.49)*(.39+ripple*gust)*(1.+storm);
  ${grass?`
@@ -33,6 +34,8 @@ export function breeze(shader,grass=false){
  float rain98=storm*(.63+.37*sin(1.8*windTime+loc.x));
  transformed.y-=rain98*flex*.84;
  flow.y+=.22*sin(position.z*4.+wave*2.2);
+ flow.x+=.19*sin(position.x*6.4+wave*2.7)*gust;
+ transformed.y+=.04*sin(wave+position.z)*gust*flex;
  leafTone=.73+.36*smoothstep(1.,6.,position.y)+.082*ripple;
  `}
  vec2 car=loc-wake85.xy;

@@ -68,6 +68,42 @@ for(const [x,z] of [[43,12.69],[105,12.94]]){
  g.step(4);
  for(const frame of g.frames)assert.ok(frame.actors.slice(0,2).every(a=>a.emotion==='Обнять'));
 }
+{
+ const g=setup();
+ Object.assign(g.p,{x:97*16,y:15.62*16});
+ g.step(4);
+ const gates=g.frames[0].round.gates109;
+ assert.ok(Object.keys(gates).length);
+ assert.deepEqual(gates,g.frames[1].round.gates109);
+ g.p.x+=6*16;g.step(55);
+ assert.equal(Object.keys(g.frames[0].round.gates109).length,0);
+}
+{
+ const members=new Map([0,2].map(id=>[id,{profile:{name:'Игрок'+id},conn:{id}}]));
+ const frames=[];
+ const sim=engine({place:10,key:12347,kind:'heist',diff:1,weather:0,public:true,size:'medium'},members,
+ (c,m)=>{if(m.type==='frame')frames[c.id]=structuredClone(m)},()=>{});
+ const p=sim.all[2];
+ Object.assign(p,{x:sim.all[0].x,y:sim.all[0].y});
+ sim.act(2,{type:'act',key:'use'});
+ const c=p.auto;assert.ok(c);
+ Object.assign(c,{x:73,z:96,v:0});p.x=73*16;p.y=96*16;
+ sim.act(2,{type:'act',key:'b'});
+ for(let i=0;i<42;i++)sim.step(1/30);
+ assert.equal(p.hidden,true);
+ assert.equal(frames[0].actors[2].x,-999);
+ assert.equal(frames[0].round.cars[c.id].x,c.x);
+ sim.act(2,{type:'input',x:0,y:-1});sim.step(1/30);assert.ok(!c.hide109&&!p.hidden);
+}
+{
+ const g=setup();g.act('use');const c=g.p.auto;
+ Object.assign(c,{x:28,z:13.13,yaw:0,v:15});
+ g.p.x=c.x*16;g.p.y=c.z*16;
+ g.input(0,-1);g.step(1);
+ assert.ok(c.flat108);assert.equal(c.hp,94);
+ c.panels={0:{depth:43,pos:.2}};g.step(2);assert.ok(c.rack108>50);
+}
+console.log('Gate, concealed car, puncture and rack damage OK');
 const car={x:0,z:0,v:0,yaw:0,model:0};
 const ridge=(x,z)=>x>0&&z>0?.08:0;
 let s=suspension(car,0,null,ridge);

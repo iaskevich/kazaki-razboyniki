@@ -45,6 +45,7 @@ export function makePlace({scene,cam,layout,W,H,settings,box:B,ball,shape,flush,
  for(const {mesh,offset} of templates.get(id))if(mesh.count<mesh.instanceMatrix.count)mesh.setMatrixAt(mesh.count++,temp.multiplyMatrices(matrix,offset))
  }
  const metro=p===9&&layout.includes('R');
+ const doors106=new Map();
  let updateGrass;
  function pave(){
  const paths=new Set(),grass=new Set(),snowy=(settings.weather===3||window.visuals?.seasonView==='2')&&!indoor;
@@ -320,6 +321,8 @@ function outdoor(v){
  if(style){
  if(p!==6){
  for(let i=0;i<4;i++)save('shop85'+i,14,new T.Group().add(cityPart('shop85'+i)));
+ for(const name of ['balcony1060','balcony1061','balcony1062','tuft107','litter107'])
+ save(name,24,new T.Group().add(cityPart(name)));
  save('side85',20,new T.Group().add(cityPart('return85'+(p===0?0:p===1?1:2))));
  const pane=new T.Mesh(new T.PlaneGeometry(1.49,1.92),new T.MeshBasicMaterial({transparent:true,opacity:.165,color:0x8dbacf,depthWrite:false}));
  save('pane85',60,new T.Group().add(pane))
@@ -832,6 +835,14 @@ function outdoor(v){
  continue
  }
  if(!(p===3||p===5)||kind===0){
+ if(style&&p!==6&&(u-pos.x)**2+(v-pos.z)**2<(cam.low75?21:cam.light?64:170)){
+ const t=round.transit,a=hash(n)*6.28,c=cam.wake107;
+ const x0=u+scene.position.x,z0=v+scene.position.z;
+ const gust=c?Math.min(1,Math.abs(c.v)*.085)*Math.max(0,1-((x0-c.x)**2+(z0-c.z)**2)/31):0;
+ const sway=Math.sin(t*1.8+a)*(cam.storm107?.44:.16);
+ stamp('tuft107',u,.009,v,a+sway*.34,Math.min(1,Math.hypot(pos.x-u,pos.z-v)*.93));
+ if(!cam.low75)stamp('litter107',u+Math.cos(a)*(1+gust)+sway,.013+gust*(.39+.34*Math.sin(t*7+a)),v+Math.sin(a)*(1+gust),a+sway+gust*4)
+ }
  if(cam.scatter)cam.scatter(u+scene.position.x,v+scene.position.z);
  if((u-pos.x)**2+(v-pos.z)**2<(cam.low75?36:cam.light?100:289))stamp('undergrowth'+kind,u,.009,v,hash(n)*6.28)
  }
@@ -847,6 +858,8 @@ function outdoor(v){
  if((cam.position.z-v)*dir<2.92)continue;
  const yaw=dir===1?0:Math.PI;
  stamp('shop85'+kind,u,height,v,yaw);
+ if(p!==3&&range<(cam.low75?77:cam.light?193:494))
+ stamp('balcony106'+(p===1?0:p===2?2:Math.floor(hash(n+57)*3)),u,height,v,yaw);
  if(cam.low75)continue;
  const first=settings.sector?(settings.sector.y+y)*settings.atlas.width+settings.sector.x+x:n;
  for(const j of sides)if(!round.broken?.['pane/'+first+'/'+dir+'/'+j])
@@ -871,7 +884,11 @@ function outdoor(v){
  const z=v+side*3.124;
  let distance80=Math.hypot(pos.x-u,pos.z-z);
  if(cam.shoppers80)for(const a of cam.shoppers80)distance80=Math.min(distance80,Math.hypot(a.x-scene.position.x-u,a.z-scene.position.z-z));
- const open=1-T.MathUtils.smoothstep(distance80,.85,2.84);
+ const target106=1-T.MathUtils.smoothstep(distance80,.85,2.84);
+ const key106=n*2+(side>0?1:0),door106=doors106.get(key106);
+ const elapsed106=round.transit-(door106?.time??-10);
+ const open=elapsed106<0||elapsed106>.44?target106:T.MathUtils.damp(door106.open,target106,target106>door106.open?14:4,elapsed106);
+ if(open>.001||target106)doors106.set(key106,{time:round.transit,open});else doors106.delete(key106);
  for(const k of sides)stamp('slider',u+k*(.397+open*.77),height,z,k===1?Math.PI:0)
  }
  const glow=cam.lamps??(night&&!round.black?1:0);

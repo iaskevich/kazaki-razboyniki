@@ -122,7 +122,8 @@ export function finishFrame(renderer){
  base=mix(base,soft*.25,.67);
  }else if(dot(slope,slope)>.014){
  vec2 edge=normalize(slope)*px*mix(.58,.91,smoothstep(12.,46.,z));
- base=mix(base,(texture2D(frame,at+edge).rgb+texture2D(frame,at-edge).rgb)*.5,.39);
+ vec3 aa110=(texture2D(frame,at+edge).rgb+texture2D(frame,at-edge).rgb)*.5;
+ base=mix(base,aa110,mix(.32,.56,smoothstep(9.,39.,z)));
  }
  if(film70.y>0.){
  vec2 grid=at*vec2(26.,16.);

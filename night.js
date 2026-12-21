@@ -54,11 +54,12 @@ export function headlights(root,renderer){
  const tail=tails[i],o=traffic[i];
  if(!o){b.intensity=tail.intensity=0;return}
  const {c,f,d,score}=o,gain=1-T.MathUtils.smoothstep(score,144,400);
- b.position.set(c.x+2.42*f,.831,c.z+2.42*d);
- const steer=(c.rack||0)*.83;
+ const height=c.model===6?1.04:c.model===5?.65:.831;
+ b.position.set(c.x+2.42*f,height,c.z+2.42*d);
+ const steer=(c.rack||0)*1.28+(c.slip||0)*.56;
  b.target.position.set(c.x+10.4*f-steer*d,-.24,c.z+10.4*d+steer*f);
- b.intensity=117*gain;
- tail.position.set(c.x-2.82*f,.53,c.z-2.82*d);tail.intensity=2.28*gain
+ b.intensity=117*gain*(c.panels?.[0]?.depth>29?.64:1);
+ tail.position.set(c.x-2.82*f,.53,c.z-2.82*d);tail.intensity=(c.braking?5.96:2.28)*gain
  })
  }
  return {start,light,car,update}
@@ -69,7 +70,8 @@ export function headlights(root,renderer){
 export function roadMirror(renderer,ground){
  const view=new T.PerspectiveCamera(),dir=new T.Vector3(),res=new T.Vector2();
  const buffer=new T.WebGLRenderTarget(1,1,{colorSpace:T.SRGBColorSpace});
- const uniforms={reflection:{value:buffer.texture},reflectedVP:{value:new T.Matrix4()},
+ // Share the road capture, detaching the sampler while this target is bound.
+ const uniforms={coach110:{value:null},reflection:{value:buffer.texture},reflectedVP:{value:new T.Matrix4()},
  hasMirror:{value:0},wetness:{value:0},dusk:{value:0}};
  const lastPosition=new T.Vector3(),lastFacing=new T.Quaternion();
  let last=-Infinity,wasNight;
@@ -99,10 +101,11 @@ export function roadMirror(renderer,ground){
  if(o===ground||o.isSprite||o.isPoints||o.userData.noMirror){hidden.push(o);o.visible=false}
  });
  try{
+ uniforms.coach110.value=null;
  renderer.setRenderTarget(buffer);renderer.render(scene,view);
  uniforms.hasMirror.value=1
  }finally{
- renderer.setRenderTarget(prev);for(const o of hidden)o.visible=true
+ renderer.setRenderTarget(prev);uniforms.coach110.value=buffer.texture;for(const o of hidden)o.visible=true
  }
  }
  return {uniforms,capture,dispose:()=>buffer.dispose()}

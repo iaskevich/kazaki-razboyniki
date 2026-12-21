@@ -20,7 +20,7 @@ function paving(material,mirror){
  shader.uniforms.grit={value:grit};
  shader.vertexShader='varying vec3 street;\n'+shader.vertexShader.replace('#include <worldpos_vertex>',
  '#include <worldpos_vertex>\n street=(modelMatrix*vec4(transformed,1.)).xyz;');
- shader.fragmentShader='varying vec3 street;uniform sampler2D grit,roadMap,pavers,reflection;uniform mat4 reflectedVP;uniform float snowPack,windTime,hasMirror,wetness,dusk,storm;\n'+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+ shader.fragmentShader='varying vec3 street;uniform sampler2D grit,roadMap,pavers,reflection;uniform mat4 reflectedVP;uniform float snowPack,windTime,hasMirror,wetness,dusk,storm,waterLevel;\n'+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
  #include <roughnessmap_fragment>
  float aggregate=texture2D(grit,street.xz*.184).r;
  roughnessFactor=clamp(mix(.78,.49-.23*wetness,dusk*.62+wetness*(1.-dusk*.62))+.21*(aggregate-.5),.17,.97);
@@ -65,7 +65,7 @@ function paving(material,mirror){
  outgoingLight*=1.-patch100*(.28*cut100+.41*crack100*smoothstep(-.18,.13,wear));
  outgoingLight+=patch100*vec3(.032,.027,.022)*smoothstep(.48,.65,asphalt.r+grain*.44)*(1.-dusk);
  float cloud=texture2D(grit,street.xz*.00013+windTime*vec2(.00034,-.00017)).r;
- outgoingLight*=1.-.22*smoothstep(.43,.76,cloud)*(1.-dusk);
+ outgoingLight*=1.-.24*smoothstep(.43,.76,cloud+.065*sin(dot(street.xz,vec2(.055,.071))-windTime*.24))*(1.-dusk);
  float joint=min(abs(fract(street.x*.77)-.5),abs(fract(street.z*.77)-.5));
  outgoingLight*=1.-.19*(1.-road)*(1.-smoothstep(.001,.016,joint));
  // Keep hard reflections off paint stripes and give wet tarmac a softer shoulder.
@@ -89,7 +89,8 @@ function paving(material,mirror){
  float wet=0.,ring=0.;
  if(wetness>.01){
  float basin=texture2D(grit,street.xz*.0019).r-.5+wear*.39+.055*grain;
- float level=basin-.46+wetness*.51+.105*gutter+.57*hollow95;
+ float level=basin-.46+(.24*wetness+.27*waterLevel)+.105*gutter+.57*hollow95;
+ level+=.037*sin(street.x*2.4+street.z*1.35)*gutter;
  level+=.081*(1.-smoothstep(.10,.26,track))*wetness;
  wet=wetness*smoothstep(-.027,.035,level)*mix(.34,1.,road)*(1.-snow);
  if(wet>.09&&storm>.5&&distance(street,cameraPosition)<23.){
@@ -98,6 +99,7 @@ function paving(material,mirror){
  float age=fract(windTime*(1.03+id)+id*17.);
  float radius=length(fract(cell)-.36-vec2(id,fract(id*23.))*.28);
  ring=(1.-smoothstep(.008,.034,abs(radius-age*.235)))*(1.-age);
+ ring+=.34*(1.-smoothstep(.004,.021,abs(radius-age*.157)))*(1.-age);
  }
  vec3 viewRay=normalize(cameraPosition-street);
  float skyBand=smoothstep(.11,.39,viewRay.y+wear*.25+grain*.045);

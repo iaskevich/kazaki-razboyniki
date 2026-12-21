@@ -181,7 +181,8 @@ export function frontage(style){
  float room=fract(unitSeed.x+unitSeed.y);
  bool shop=type>17.5;
  float phase=hours*.14+room*16.;
- float lit=power*(shop?.94:smoothstep(.25,.38,room+.19*sin(phase)));
+ float evening106=smoothstep(51.,63.,mod(hours,110.))*(1.-smoothstep(82.,105.,mod(hours,110.)));
+ float lit=power*(shop?.94:smoothstep(.33,.43,room+.13*sin(phase)+.18*evening106));
  float frame=min(min(uv.x,1.-uv.x),min(uv.y,1.-uv.y));
  vec3 inside=mix(vec3(.083,.118,.129),vec3(.88,.55,.25),lit);
  if(length(vViewPosition)<32.){
@@ -230,7 +231,9 @@ export function frontage(style){
  inside*=.65+.25*depth;
  }
  // Mullion shadows, a ceiling valance and a second plane of glass.
- inside*=.61+.39*smoothstep(.0,.134,frame);
+ inside*=.55+.45*smoothstep(.0,.144,frame);
+ // Warm reflected light beneath the ceiling and around each recessed display.
+ inside+=vec3(.116,.069,.034)*lit*pow(max(0.,1.-abs(uv.x-.5)*1.7),2.)*smoothstep(.45,1.,uv.y);
  inside+=vec3(.078,.082,.083)*smoothstep(.974,.998,cos(uv.x*4.-uv.y*2.1+slope.x*.76))*(1.-power);
  if(shop&&type==18.&&uv.y>.77)inside*=.75;
  vec2 mid=uv+ray*.51;
@@ -295,7 +298,8 @@ export function frontage(style){
  float relief100=clamp(dFdx(detail.g)-dFdy(detail.r),-.17,.17);
  outgoingLight*=1.+near100*(relief100*.79-.21*mortar100*step(.21,age));
  float drip=smoothstep(.38,.72,detail.r+age*.2)*exp(-abs(site.y-3.)*1.12);
- float grime=exp(-max(site.y-.16,0.)*2.3)*(.31+age*.34)+drip*.21;
+ float drainage106=exp(-abs(abs(site.x)-4.26)*8.)*exp(-abs(site.y-2.8)*.41);
+ float grime=.15*drainage106+.076*near100*smoothstep(.31,.67,detail.g+age*.17)+exp(-max(site.y-.16,0.)*2.3)*(.31+age*.34)+drip*.21;
  outgoingLight*=mix(vec3(.49),vec3(1.59),detail)*(1.-grime)*mix(vec3(.94,.96,.98),vec3(1.11,1.04,.94),age);
  }
  if(type==40.){

@@ -74,13 +74,16 @@ export function citizen(root){
  `).replace('#include <opaque_fragment>',`
  if(length(vViewPosition)<7.){
  float detail85=1.-smoothstep(1.6,6.,length(vViewPosition));
- float fibers=sin(vMapUv.x*2900.+6.*sin(vMapUv.y*91.))*detail85;
+ float weave110=1.-smoothstep(.00031,.0014,max(fwidth(vMapUv.x),fwidth(vMapUv.y)));
+ float fibers=(sin(vMapUv.x*2900.+6.*sin(vMapUv.y*91.))+.53*cos(vMapUv.y*1970.))*detail85*weave110;
  if(region>2.5&&region<5.5)outgoingLight*=1.+.064*fibers;
  if(region>.5&&region<1.5)outgoingLight+=vec3(.058,.047,.035)*detail85*wetFilm*pow(1.-max(0.,dot(normal,normalize(vViewPosition))),2.);
  float rim75=pow(1.-max(0.,dot(normal,normalize(vViewPosition))),3.);
  if((region>2.5&&region<3.5)||(region>4.5&&region<5.5))outgoingLight+=rim75*vec3(.052,.042,.036);
  if(region>5.5||(region<.5&&vMapUv.x<.5&&vMapUv.y<.5)){
-  float warm85=1.-smoothstep(.14,.75,max(0.,dot(normal,normalize(vViewPosition))));
+  float wrap110=clamp(.5+.5*normal.y,0.,1.);
+ outgoingLight+=diffuseColor.rgb*vec3(.083,.034,.021)*detail85*(1.-wrap110);
+ float warm85=1.-smoothstep(.14,.75,max(0.,dot(normal,normalize(vViewPosition))));
  outgoingLight+=diffuseColor.rgb*vec3(.18,.078,.046)*(rim75+.51*warm85*detail85);
  }
  }

@@ -208,7 +208,12 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const d=(b.x-cam.position.x)**2+(b.z-cam.position.z)**2;
  if(d>81&&d<1296&&(b.x-pos.x)**2+(b.z-pos.z)**2>100)masks.push(b)
  }
- drawTraffic(pos,match,under,all.filter(visible),effects,player);
+ let parked109;
+ for(const p of all)if(p.hidden&&p.auto?.hide109&&p.auto.driver===p.id&&!visible(p)){
+ const {id,x,z,yaw,model,paint,hp,kit,panels}=p.auto;
+ (parked109??={...match.cars})[id]={id,x,z,yaw,model,paint,hp,kit,panels,v:0}
+ }
+ drawTraffic(pos,parked109?{...match,cars:parked109}:match,under,all.filter(visible),effects,player);
  for(const [s,v] of cache)v.group.visible=false;
  for(const s of atlas.sectors){
  if((s.place===9)!==under)continue;
@@ -217,12 +222,12 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const reach=cam.userData.low75?24:cam.userData.light?44:53;
  if(dx*dx+dz*dz>reach*reach){
  const c=player.auto;
- if(c&&!pending80&&!cache.has(s)&&!cam.userData.low75&&window.requestIdleCallback){
+ if(c&&!pending80&&!cache.has(s)&&(!cam.userData.low75||Math.abs(c.v)>9)&&window.requestIdleCallback){
  const px=pos.x+Math.sin(c.yaw)*c.v*1.65,pz=pos.z+Math.cos(c.yaw)*c.v*1.65;
  if(Math.hypot(Math.max(0,x-px,px-x-s.w*3),Math.max(0,z-pz,pz-z-s.h*3))<reach){
  pending80=requestIdleCallback(deadline=>{
  pending80=0;
- if(!closed80&&!cache.has(s)&&deadline.timeRemaining()>8)loadSector(s)
+ if(!closed80&&!cache.has(s)&&deadline.timeRemaining()>(cam.userData.low75?13:8))loadSector(s)
  })
  }
  }
@@ -233,6 +238,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const {group,local,update}=cache.get(s);
  group.visible=true;group.main=s===current;
  local.shoppers80=cam.userData.shoppers80;
+ local.wake107=player.auto;local.storm107=cam.userData.storm;
  local.low75=cam.userData.low75;local.scatter=cam.userData.scatter;local.lamps=cam.userData.lamps;local.light=cam.userData.light;local.position.copy(cam.position).sub(group.position);
  const top=room?.top,tx=top%W-s.x,ty=Math.floor(top/W)%H-s.y;
  const localRoom=tx>=0&&tx<s.w&&ty>=0&&ty<s.h?{...room,top:ty*s.w+tx+(room.deck||0)*s.w*s.h}:null;
@@ -429,8 +435,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  function makeProp(o){
  const t=o.type;
  if(t==='roof'){
- for(let s of [-1,1])box(.46*s,2,0,.09,4,.1,'#273b59');
- for(let j=0;j<11;j++)box(0,.23+j*.37,0,1,.08,.12,'#ffc062')
+ // The climbable side is resolved per instance below.
  }else if(t==='tunnel'){
  shape(cylinder,0,.06,0,1,.1,1,'#292942');for(let j=-3;j<=3;j++)box(0,.13,j*.22,1.45,.035,.07,'#80b4c8')
  }else if(t==='key'){
@@ -444,7 +449,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  box(0,h/2,0,1.25,h,1,t==='bin'?'#29826d':t==='power'?'#e79630':'#934d39');
  box(0,h,0,1.38,.17,1.12,'#293c4f');box(0,h*.6,.52,.73,.12,.06,'#ffe8ac')
  }
- const obj=flush(),label=tag(obj);obj.traverse(m=>m.castShadow=false);
+ const obj=flush(),label=tag(obj);
+ if(t==='roof')obj.add(rideMesh('ladder106'));obj.traverse(m=>m.castShadow=false);
  label.position.y=t==='door'||t==='tunnel'?1:t==='gem'||t==='key'?.95:t==='exit'||t==='bank'?3.5:t==='roof'||t==='closet'?2.75:1.84;
  label.print(names[t]+(o.group?' '+o.group:''),'#ffe699');
  return {obj,label}
@@ -609,7 +615,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  for(const obj of activeProps)obj.visible=false;
  activeProps.length=0;
  for(const o of objects){
- if(split&&o.deck!==player.deck||o.taken||hub||themed&&o.type==='roof'&&Math.hypot(o.x-player.x,o.y-player.y)>148)continue;
+ if(split&&o.deck!==player.deck||o.taken||hub||themed&&o.type==='roof'&&Math.hypot(o.x-player.x,o.y-player.y)>(cam.userData.low75?148:305))continue;
  const limit=cam.userData.low75?368:700;
  const dist2=(player.x-o.x)**2+(player.y-o.y)**2;if(dist2>limit*limit)continue;
  const d=Math.sqrt(dist2);
@@ -619,7 +625,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  activeProps.push(obj);obj.visible=true;obj.position.set(o.x/16,level(o)+(loot?1.45+Math.sin(clock*3)*.22:0),o.y/16);
  if(loot)obj.rotation.y=clock*2;
  if(o.type==='roof'){
- obj.position.x+=Math.sign(o.hx-o.x)*1.33;obj.rotation.y=Math.PI/2
+ const side=Math.sign(o.hx-o.x);
+ obj.position.x+=side*1.46;obj.rotation.y=-side*Math.PI/2
  }
  if(rules.kind==='vault'&&loot)label.print('Сейф '+(round.sequence.indexOf(o.id)+1),round.sequence[round.sent]===o.id?'#8dffda':'#ffcf9e');
  label.visible=!window.visuals?.photo&&(d<108||d<390&&(loot||o.type==='exit'||o.type==='bank'));
@@ -818,13 +825,14 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(dynamic){
  const rush=cDrive?T.MathUtils.smoothstep(Math.abs(cDrive.v),4,17):.26*pace;
  driveSpeed=T.MathUtils.damp(driveSpeed,rush,6,dt);
- const leanTarget=cDrive?((cDrive.rack||0)+.61*(cDrive.slip||0))*rush:(runners[player.id]?.turn||0)*pace*.31;
+ const leanTarget=cDrive?((cDrive.rack||0)+.61*(cDrive.slip||0))*rush*(cDrive.model===6?1.17:cDrive.model===5?.78:1):(runners[player.id]?.turn||0)*pace*.31;
  bank=T.MathUtils.damp(bank,leanTarget,6,dt);
  pull=T.MathUtils.damp(pull,cDrive?.braking?-.29:rush*(cDrive?.chasing?.68:.43),8,dt)
  }
  if(dynamic&&(cDrive||player.ride||player.commute)){
  const road=atlas?.surface(player.x/16,player.y/16)||0;
- const target=road*.57+(cDrive?.braking?-.083:0);
+ const judder110=cDrive?.flat108?.013*Math.sin(clock*36)*driveSpeed:0;
+ const target=road*.57+(cDrive?.braking?-.083:0)+judder110;
  const count=Math.max(1,Math.ceil(dt*90)),h=dt/count;
  for(let j=0;j<count;j++){
  rate65+=h*(152*(target-heave)-17*rate65);heave+=h*rate65
@@ -1109,7 +1117,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const adapt95=(shade95-(enclosed?1:shaded?.47:0))*(1-.64*state.dim);
  if(detail<.8&&!photo){
  scene.children[0].intensity*=1+.22*adapt95+.068*shade95;
- }else exposure*=1+.11*adapt95;
+ }else exposure*=1+.15*adapt95+.042*shade95;
  if(!enclosed){
  scene.fog.color.lerp(sun.color,dawn95*.21);
  scene.fog.density+=dawn95*.006;

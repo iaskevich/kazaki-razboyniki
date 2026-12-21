@@ -116,7 +116,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  ground.material.map.dispose();ground.material.dispose();ground.material=new T.MeshStandardMaterial({map:tex,roughness:.9});
  const lights=streetLighting(root,ground,cam,renderer,mirror);
  const templates=new Map(),mat=new T.Matrix4(),axis=new T.Matrix4(),size=new T.Vector3();
- const lacquer=enamel(),wheel=new T.CylinderGeometry(1,1,1,28);
+ const lacquer=enamel(mirror),wheel=new T.CylinderGeometry(1,1,1,28);
  function save(id,count=100,part=null){
  const group=flush(library);if(part)group.add(part);
  if(id.startsWith('tree')){
@@ -153,7 +153,7 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  const spoiler=new T.MeshStandardMaterial({color:0x172839}),neon=new T.MeshBasicMaterial({color:0x55fff7});
  const wiperMat=new T.MeshBasicMaterial({color:0x14181c});
  let sweep80=0;
- const glazing=enamel();
+ const glazing=enamel(mirror);
  glazing.transparent=true;glazing.depthWrite=false;glazing.opacity=.53;glazing.side=T.FrontSide;
  glazing.userData= lacquer.userData;
  const damaged=new Map();
@@ -400,7 +400,7 @@ if(dirt||c.panels){
  save('plate');
  box(0,0,0,.046,.027,.16,'#e4b55d');save('flake');
  const streetPart=frontage('street');
- for(const id of ['lid102','engine102','refuse104','bin104','guitar104','delivery104'])save(id,10,streetPart(id));
+ for(const id of ['lid102','engine102','refuse104','bin104','guitar104','delivery104','grit108'])save(id,10,streetPart(id));
  const facade85=streetPart('edge850').material.userData;
  for(const name of ['repair','poster','paper','cone','kiosk','wicket','hump','bag','coffee','umbrella'])save(name,48,streetPart(name));
  const glass=new T.MeshBasicMaterial({color:0x89cbdf,opacity:.16,transparent:true,depthWrite:false});
@@ -537,7 +537,7 @@ if(dirt||c.panels){
  const block=pedestrians.find(p=>!p.axis&&p.length===105&&Math.abs(p.refuge-z)<.5&&p.origin<x&&p.origin+p.length>x);
  [0,31,7,14].forEach((offset,j)=>pedestrians.push(stopPlan(x,z,mod(n+offset,combinations),j,block)))
  }
- let refresh=-1;
+ let refresh=-1,close110=0;
  const near=(x,z,pos,r=57)=>(x-pos.x)**2+(z-pos.z)**2<r*r;
  function pedestrian(x,z,yaw,i,s,r,time){
  if(!onScreen(x,1,z,3))return;
@@ -578,7 +578,8 @@ if(dirt||c.panels){
  if(!r.pet&&!actor.fall)district.breath(x,z,yaw,(r.sitting?1.11:1.56)*size);
  actor.phase=r.pace;actor.walking=r.walking;actor.run=r.run;actor.turn=r.turn;
  const distance=cam.position.distanceToSquared(actor.root.position);
- const far=distance>(cam.userData.budget105?24:actor.pose80===r&&actor.far105?42:55);
+ const cap110=cam.userData.low75?6:cam.userData.light?14:30;
+ const far=(distance>9&&++close110>cap110)||distance>(cam.userData.budget105?24:actor.pose80===r&&actor.far105?42:55);
  actor.far105=far;
  actor.reduced=distance>(far?196:16);
  const bucket=Math.floor(time*(cam.userData.low75?12:20));
@@ -858,6 +859,13 @@ if(dirt||c.panels){
  const roll=angle*(c.panels?.[2]?.depth>=49?1:-1);
  const height=[1.55,1.57,1.63,1.81,1.8,1.32,2.65][model];
  const drop=pickup?1.04*pickup+(wreck?height:-.17)+.17*Math.sin(pi*pickup):a?T.MathUtils.lerp(a[1],b[1],frame%1)*Math.max(1,height/1.54)-height*.5*Math.cos(roll):wreck?height*(1-Math.cos(roll))*.5+Math.abs(Math.sin(roll))*1.23:hp===0?-.17:detail?tail.heave+(tail.lift90||0):0,pitch=hp===0?.082*(1-pickup)-.245*Math.sin(pi*pickup):.069*jolt*Math.sin(age*31)+(detail?tail.pitch:0);
+ if(c.flat108&&hp>0&&Math.abs(c.v)>2&&!cam.userData.low75){
+ const sn=Math.sin(yaw),cs=Math.cos(yaw),u=c.flat108*.81;
+ for(let j=0;j<3;j++){
+ const t=mod(time*3+j/3,1),v=1.38-t*1.48;
+ stamp('grit108',x+u*cs+v*sn,drop+.028+.17*t*(1-t),z-u*sn+v*cs,yaw+t,.51*(1-t),t*7)
+ }
+ }
  if(detail){
  runningGear.draw(c,tail);
  tyres.car(c,tail)
@@ -892,7 +900,7 @@ if(dirt||c.panels){
  }
  if(!(t>=0&&t<.71))continue;
  const side=+k>1,sign=+k===0||+k===3?1:-1;
- for(let j=0;j<22;j++){
+ for(let j=0;j<(cam.userData.low75?8:22);j++){
  const angle=j*2.4,len=t*(2+j%7*.72),height=1.45+(1.4+j%5)*t-11*t*t;
  if(height<=0)continue;
  const dx=(side?sign:panel.pos)+Math.sin(angle)*len,dz=(side?panel.pos:sign*1.12)+Math.cos(angle)*len;
@@ -909,11 +917,11 @@ if(dirt||c.panels){
  }
  lights.beacon(fx,1.1,fz,0xff6924)
  }
- const density=hp===0?(age>14?2:9):hp<35?7:4;
+ const density=cam.userData.budget105?3:hp===0?(age>14?2:9):hp<35?7:4;
  for(let i=0;i<density;i++){
  const f=mod(time*(hp===0?.71:.97)+i/density,1),angle=i*3.81+c.id;
- const a=x+Math.sin(yaw)*1.72+Math.sin(angle+f*4)*(.19+f*.27)+f*.56;
- const b=z+Math.cos(yaw)*1.72+Math.cos(angle+f*4)*.26;
+ const a=x+Math.sin(yaw)*1.72+Math.sin(angle+f*4)*(.19+f*.27)+f*(.49+.23*Math.sin(time*.86)-Math.sin(yaw)*c.v*.095);
+ const b=z+Math.cos(yaw)*1.72+Math.cos(angle+f*4)*.26-f*Math.cos(yaw)*c.v*.095;
  stamp('soot'+(hp===0?2:hp<35?1:0),a,1.28+f*(hp===0?3.4:1.9),b,angle+time,(.36+Math.sin(f*pi)*.72)*(1-f*f)*(hp===0?1.32:.72))
  }
  }
@@ -921,6 +929,7 @@ if(dirt||c.panels){
  let debris;
  cam.userData.releaseDebris=()=>debris?.dispose();
  return function drawStreets(pos,match,below,actors,effects,player){
+ close110=0;
  const time=match.transit,hazards=[];
  for(const v of passing90)v.w=999;
  root.visible=!below;
@@ -948,7 +957,7 @@ if(dirt||c.panels){
  if(c.driver!==p.id)continue;
  if(near(c.x,c.z,pos,65)){
  if(!cam.userData.cabin||player.auto?.id!==c.id)vehicle(c,time,actors.filter(q=>q.auto?.id===c.id).length);else lights.car(c);
- if(!window.visuals?.photo)stamp(player.auto?.id===c.id?'driver':p.r===player.r?'ally':'other',c.x,2.88+.09*Math.sin(time*4),c.z,time*2);
+ if(!window.visuals?.photo&&!c.hide109)stamp(player.auto?.id===c.id?'driver':p.r===player.r?'ally':'other',c.x,2.88+.09*Math.sin(time*4),c.z,time*2);
  if(c.chasing){
  const side=Math.floor(time*5)%2;
  stamp('beacon'+side,c.x+(side-.5)*.77*Math.cos(c.yaw),[1.5,1.79,1.56,1.5,1.56,1.5,2.12][c.model],c.z-(side-.5)*.77*Math.sin(c.yaw),c.yaw)
@@ -969,7 +978,7 @@ if(dirt||c.panels){
  window.physicsLoading=true;
  startImpacts()
  }
- if(!debris&&window.createDebris70&&effects.some(e=>e.type==='crash'))debris=window.createDebris70(cam.userData.light?8:20);
+ if(!debris&&window.createDebris70&&effects.some(e=>e.type==='crash'))debris=window.createDebris70(cam.userData.low75?8:cam.userData.light?24:window.visuals?.quality==="ultra"?64:28);
  debris?.(time,effects,pos,stamp);
  for(const e of effects)if(e.type==='crash'){
  const t=e.dur-e.life;
@@ -1132,8 +1141,10 @@ if(dirt||c.panels){
  }
  if(item.id==='kiosk'&&near(item.x,item.z,pos,23))stamp('glazing',item.x,.96,item.z,item.yaw);
  if(item.id==='wicket'){
- const d=Math.hypot(item.x-pos.x,item.z-pos.z);
- const open=1-T.MathUtils.smoothstep(d,.83,2.34);
+ const gate=match.gates109?.[item.key];
+ const age=gate?Math.max(0,time-gate[0]):0,release=gate?Math.max(0,time-gate[1]-.24):0;
+ const swing=1-Math.exp(-age*10)*(Math.cos(age*10)+Math.sin(age*10));
+ const open=gate?gate[2]*swing*Math.exp(-release*3.9)*(Math.cos(6*release)+.65*Math.sin(6*release)):0;
  stamp('wicket',item.x,0,item.z,item.yaw+open*1.46);continue
  }
  if(item.id==='paper'){

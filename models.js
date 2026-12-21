@@ -173,13 +173,16 @@ export function vehicleShape(model,paint){
  for(let i=0;i<surface.count;i++)if(surface.getX(i)===1)color.setXYZ(i,body.r,body.g,body.b);
  return g
 }
-export function enamel(){
+export function enamel(mirror){
  const m=new T.MeshStandardMaterial({vertexColors:true,metalness:.21,roughness:.265,side:T.DoubleSide});
  m.userData.dark={value:0};m.userData.wet={value:0};
  m.onBeforeCompile=s=>{
+ s.uniforms.coach110=mirror?.uniforms.coach110??{value:null};
+ s.uniforms.mirrorVP110=mirror?.uniforms.reflectedVP??{value:new T.Matrix4()};
+ s.uniforms.live110=mirror?.uniforms.hasMirror??{value:0};
  s.uniforms.snow85=air.snowPack;s.uniforms.dark=m.userData.dark;s.uniforms.wet=m.userData.wet;s.uniforms.rubber={value:texture('asphalt_02')};s.uniforms.streetView={value:texture('env')};
  s.vertexShader='attribute float surface; varying float finish; varying vec3 local;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfinish=surface;local=position;');
- s.fragmentShader='uniform float dark,wet,snow85;uniform sampler2D streetView,rubber;varying float finish;varying vec3 local;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+ s.fragmentShader='uniform sampler2D coach110;uniform mat4 mirrorVP110;uniform float live110,dark,wet,snow85;uniform sampler2D streetView,rubber;varying float finish;varying vec3 local;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
  if(finish>.5&&finish<2.5){
  vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
  vec2 st=equirectUv(ray);st.y=1.-st.y;
@@ -197,6 +200,14 @@ export function enamel(){
  env=mix(env,env*vec3(.041,.071,.12)+vec3(.006,.013,.029)*max(ray.y,0.),dark);
  env+=block*coverage*trim.x*trim.y*step(.63,room)*mix(vec3(.065,.082,.1),vec3(.41,.25,.124),dark);
  float fres=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+ if(live110>.5&&length(vViewPosition)<22.&&ray.y>-.21){
+ vec3 P110=cameraPosition-inverseTransformDirection(normalize(vViewPosition),viewMatrix)*length(vViewPosition);
+ vec4 clip110=mirrorVP110*vec4(P110+ray*8.,1.);
+ vec2 uv110=clip110.xy/max(.001,clip110.w)*.5+.5;
+ vec2 edge110=min(uv110,1.-uv110);
+ float blend110=smoothstep(0.,.14,min(edge110.x,edge110.y))*(1.-smoothstep(13.,22.,length(vViewPosition)));
+ if(blend110>.0)env=mix(env,texture2D(coach110,uv110).rgb,blend110*(.28+.46*fres));
+ }
  if(finish<1.5&&local.y<.69){
  float dirt=smoothstep(.18,.66,texture2D(rubber,local.xz*1.1+local.y).r);
  outgoingLight=mix(outgoingLight,vec3(.109,.078,.049)*(1.-.83*dark),.38*dirt*(1.-smoothstep(.19,.69,local.y)));
