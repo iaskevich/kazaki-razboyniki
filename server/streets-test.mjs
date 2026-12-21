@@ -55,6 +55,19 @@ for(const [x,z] of [[43,12.69],[105,12.94]]){
  assert.ok(Object.keys(g.frames[0].round.broken).length);
  assert.deepEqual(g.frames[0].round.broken,g.frames[1].round.broken)
 }
+{
+ const g=setup();
+ Object.assign(g.p,{x:47.4*16,y:7.2*16,travelX:0,travelY:-1,strideSpeed:1,energy:1});
+ g.input(0,-1);g.act('jump');
+ assert.equal(g.p.hood103,true);
+ g.step(4);
+ assert.equal(g.frames[0].actors[0].hood103,true);
+ g.step(8);assert.ok(g.p.land103>0);
+ g.step(16);assert.ok(!g.p.land103);
+ for(const id of [0,1])g.game.act(id,{type:'signal',j:7});
+ g.step(4);
+ for(const frame of g.frames)assert.ok(frame.actors.slice(0,2).every(a=>a.emotion==='Обнять'));
+}
 const car={x:0,z:0,v:0,yaw:0,model:0};
 const ridge=(x,z)=>x>0&&z>0?.08:0;
 let s=suspension(car,0,null,ridge);

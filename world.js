@@ -242,7 +242,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  skyline80.count=0;
  if(!under)for(const {x,z,sector:s,n} of facades){
  const d=(x-pos.x)**2+(z-pos.z)**2;
- if(d>10000||!onScreen(x,7,z,17))continue;
+ if(d>cam.userData.reach105**2||!onScreen(x,7,z,17))continue;
  const span=cam.userData.low75?9:18;
  if(cache.get(s)?.group.visible&&d<=2600&&Math.abs(Math.floor(pos.x/3)-s.x-n%s.w)<=span&&Math.abs(Math.floor(pos.z/3)-s.y-Math.floor(n/s.w))<=span)continue;
  const k=Math.imul(n^settings.key,0x45d9f3b),v=Math.floor(((k^(k>>>16))>>>0)%10007/10007*4);
@@ -790,6 +790,8 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(fastFrames>=105){quality=Math.min(1,quality+.075);fastFrames=0}
  const budget=eco?430000:light?900000:ultra?4100000:2200000;
  const pixel=Math.min(devicePixelRatio,eco?1:light?1.32:ultra?2:1.55,ultra?2560/w:1800/w,Math.sqrt(budget/(w*h)))*(active&&!photo?quality:1);
+ cam.userData.budget105=eco&&!photo;
+ cam.userData.reach105=photo?150:eco?35:light?70:ultra?150:95;
  cam.userData.low75=!photo&&(eco||quality<=.63||light&&limit95);
  const detail=eco?.58:light?Math.min(.77,quality):quality;
  cam.userData.light=!photo&&(light||quality<.8);
@@ -856,7 +858,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
 
  const snap=p.trip||p.lift||p.commute||Math.hypot(x-q.position.x,z-q.position.z)>3||!active;
  if(!p.auto&&!r.car&&!r.transfer)travel(r,p,x,z,dt,snap,hero,clock);
- q.position.y=level(p)+(p.trip?.52:0)+(p.roof?6.02-Math.abs(p.y/16-objects[p.inside].hy/16)*.54:p.jump&&p.vault?.93*Math.sin(p.jump/.39*Math.PI):p.jump?1.5*Math.sin(p.jump/.55*Math.PI):0);
+ q.position.y=level(p)+(p.trip?.52:0)+(p.roof?6.02-Math.abs(p.y/16-objects[p.inside].hy/16)*.54:p.jump&&p.vault?(p.hood103?1.24:.93)*Math.sin(p.jump/.39*Math.PI):p.jump?1.5*Math.sin(p.jump/.55*Math.PI):0);
  if(p.over96&&p.jump){
  const u=T.MathUtils.smoothstep(1-p.jump/.39,0,1);
  q.position.x=T.MathUtils.lerp(p.over96.x/16,x,u);
@@ -874,6 +876,28 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  r.rollPhase=p.drop65?T.MathUtils.clamp((round.transit-climb.start-.88)/.42,0,1):0;
  r.cast.visible=false
  }else r.rollPhase=0;
+ r.greet101=0;r.hug101=false;r.look95=0;
+ if(!menu&&!p.auto&&!p.fall&&!p.jump&&!p.ride&&!p.moving&&!p.slide&&!climb){
+ let best=54;
+ for(const other of all){
+ if(other===p||other.r!==p.r||other.auto||other.inside!==p.inside||other.caught||!other.emote||!!other.deck!==!!p.deck)continue;
+ const dx=other.x-p.x,dz=other.y-p.y,d=Math.hypot(dx,dz);
+ if(d>=best||d<1)continue;
+ best=d;
+ const face=Math.atan2(dx,dz);
+ r.look95=Math.sin(face-q.rotation.y);
+ const hug=p.emotion==='Обнять';
+ if(p.emote&&other.emotion===p.emotion&&(hug||p.emotion==='Привет!')&&d<=(hug?16:23)&&!other.moving){
+ const age=3.5-Math.min(other.emote,p.emote);
+ const t=T.MathUtils.smoothstep(age,0,.33)*(1-T.MathUtils.smoothstep(age,1.34,1.88));
+ r.greet101=t;r.hug101=hug;
+ q.rotation.y+=Math.atan2(Math.sin(face-q.rotation.y),Math.cos(face-q.rotation.y))*t;
+ const step=T.MathUtils.clamp((d/16-(hug?.44:.91))*.5,-.24,.24)*t;
+ q.position.x+=dx/d*step;q.position.z+=dz/d*step;
+ break
+ }
+ }
+ }
  q.rotation.z=p.ride?p.lean65||0:0;
  r.dye.set(p.camo?'#468c67':p.r?'#ea3120':'#1266f7');
  r.hat.color.copy(r.dye).multiplyScalar(.56);const style=p.gear?.style||0;
@@ -904,9 +928,9 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  const heading=insideVenue?.84:Math.atan2(Math.cos(state.angle),.44+.41*state.height);
  const reach=insideVenue?.47:1.29-.88*state.height;
  r.cast.rotation.y=heading;
- r.cast.scale.y=reach*1.21;
+ r.cast.scale.y=reach*(1.21-.45*(p.land103||0))*(p.jump?.82:1);
  r.cast.position.set(q.position.x+Math.sin(heading)*reach,.024+level(p),q.position.z+Math.cos(heading)*reach);
- r.cast.material.opacity=useShadows?.07:insideVenue||inShade(p)?.16:(.18+.27*state.height)*(state.rain?.54:1);
+ r.cast.material.opacity=useShadows?.07:insideVenue||inShade(p)?.16:(.18+.27*state.height)*(state.rain?.54:1)*(p.jump?.52:1);
  r.ring.material.color.set(p.hidden?'#64ffc0':'#fff373');
  r.ring.visible=active&&p===player;
  if(p.ride===3)r.torso.rotation.y=.63;
@@ -1081,6 +1105,7 @@ window.makeWorld=function(canvas,terrain,layout,W,H,settings){
  if(!enclosed){
  scene.fog.color.lerp(sun.color,dawn95*.21);
  scene.fog.density+=dawn95*.006;
+ if(!insideVenue&&cam.userData.budget105)scene.fog.density=Math.max(.054,scene.fog.density);
  sun.intensity*=1-.18*dawn95
  }
  }

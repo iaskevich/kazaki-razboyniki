@@ -22,7 +22,7 @@ export function trafficLevels(templates,root,model,source){
 }
 
 export function responseScene({atlas,save,stamp,part,cam,onScreen,lights,pedestrian}){
- for(const id of ['engine90','patrol90','repair90','span90','access95','crane90','swing90','bus90','fence900','fence901','fence902'])save(id,12,part(id));
+ for(const id of ['engine90','patrol90','repair90','span90','access95','crane90','jib104','swing90','bus90','fence900','fence901','fence902'])save(id,12,part(id));
  for(const [name,color] of [['fire90',0xff6b19],['gold90',0xffce55],['red90',0xff182e],['spray90',0xbadeea]]){
  const mesh=new T.Mesh(new T.IcosahedronGeometry(1,0),new T.MeshBasicMaterial({color}));
  if(name==='fire90')mesh.geometry.scale(.53,1.63,.48);
@@ -58,7 +58,10 @@ export function responseScene({atlas,save,stamp,part,cam,onScreen,lights,pedestr
  const t=match.transit,low=cam.userData.low75;
  for(const [id,x,z,angle] of spots){
  const crane=id==='crane90',reach=crane?78:low?25:49;
- if((x-pos.x)**2+(z-pos.z)**2<reach*reach&&onScreen(x,crane?9:3,z,crane?16:9))stamp(id,x,0,z,angle)
+ if((x-pos.x)**2+(z-pos.z)**2<reach*reach&&onScreen(x,crane?9:3,z,crane?16:9)){
+ stamp(id,x,0,z,angle);
+ if(crane)stamp('jib104',x,0,z,1.36*Math.sin(Math.min(55,t%110)*Math.PI/13.75))
+ }
  }
  for(let row=0;row<4;row++)for(const offset of [0,26]){
  const bus=atlas.bus(row,t,offset);

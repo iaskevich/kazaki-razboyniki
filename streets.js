@@ -193,7 +193,8 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  if(c.hp===0&&c.panels){
  for(let j=0;j<2;j++)if(c.panels[j+2]?.depth>31&&c.panels[j+2].depth<49)open[j]=.57
  }
- const key=Number(!!c.repair)+':'+Number(c.hp===0)+':'+Number(detail)+':'+c.model+(c.paint||"")+":"+c.kit+JSON.stringify(c.panels)+open.map(Boolean).join();
+ const dirt=Math.floor(c.dirt102||0);
+ const key=dirt+':'+Number(!!c.repair)+':'+Number(c.hp===0)+':'+Number(detail)+':'+c.model+(c.paint||"")+":"+c.kit+JSON.stringify(c.panels)+open.map(Boolean).join();
  let entry=damaged.get(c.id);
  if(entry?.key!==key){
  if(entry)discard(c.id,entry);
@@ -222,7 +223,19 @@ export function streets({onScreen,doors,scene,ground,atlas,settings,box,ball,sha
  geo.setIndex(kept)
  }
  }
-group.add(new T.Mesh(geo,lacquer));root.add(group);
+if(dirt||c.panels){
+ const {position:v,color:rgb,surface}=geo.attributes;
+ for(let i=0;i<v.count;i++){
+ if(surface.getX(i)===2||v.getY(i)>1.09)continue;
+ const x=v.getX(i),y=v.getY(i),z=v.getZ(i);
+ const grit=Math.sin(z*51+x*74+y*29);
+ const stain=dirt*.084*Math.max(0,1-y+.19*grit);
+ const scrape=c.panels?.[x>0?3:2];
+ const scratch=scrape&&Math.abs(z-scrape.pos)<.81&&Math.abs(x)>.83&&Math.abs(y-.54)<.094?.31:0;
+ rgb.setXYZ(i,...[rgb.getX(i),rgb.getY(i),rgb.getZ(i)].map((c,k)=>c*(1-stain)+stain*[.19,.124,.072][k]+scratch))
+ }
+ }
+ group.add(new T.Mesh(geo,lacquer));root.add(group);
  for(const m of group.children){
  if(c.panels)crush(m,c.panels);m.castShadow=!m.material.isMeshBasicMaterial;m.receiveShadow=true
  }
@@ -387,6 +400,7 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  save('plate');
  box(0,0,0,.046,.027,.16,'#e4b55d');save('flake');
  const streetPart=frontage('street');
+ for(const id of ['lid102','engine102','refuse104','bin104','guitar104','delivery104'])save(id,10,streetPart(id));
  const facade85=streetPart('edge850').material.userData;
  for(const name of ['repair','poster','paper','cone','kiosk','wicket','hump','bag','coffee','umbrella'])save(name,48,streetPart(name));
  const glass=new T.MeshBasicMaterial({color:0x89cbdf,opacity:.16,transparent:true,depthWrite:false});
@@ -536,6 +550,7 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  const size=person.height*s*.98;
  actor.root.visible=true;actor.root.position.set(x,0,z);
  actor.root.rotation.y=yaw;actor.root.scale.set(size,size,size);
+ actor.guitar104=!!r.guitar104;
  actor.uniform90=r.uniform90;
  actor.look95=time<r.until?Math.sin((r.threat95??yaw)-yaw):0;
  actor.startle95=Math.min(1,Math.max(0,((r.warn||0)-time)*2));
@@ -551,14 +566,20 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  const b=atlas.surface(x-.146*cs-sn*stride,z+.146*sn-cs*stride);
  const sole=Math.max(0,Math.min(l,b));
  actor.root.position.y=sole;actor.leftStep=l-sole;actor.rightStep=b-sole;
+ if(r.guitar104||r.courier){
+ const d=(r.guitar104?.29:-.287)*size;
+ stamp(r.guitar104?'guitar104':'delivery104',x+sn*d,sole+size*(r.guitar104?.84:.94),z+cs*d,yaw,size)
+ }
  actor.sitting=!!r.sitting;actor.chat=!!r.chat;actor.phone=!!r.phone&&!actor.alert;
  if(r.walking>.4&&cam.userData.splash&&cam.position.distanceToSquared(actor.root.position)<115)
  cam.userData.splash(r,x,z,yaw,r.pace);
- const accessory=!actor.phone&&!actor.sitting&&!actor.alert&&!r.courier&&!r.pet&&actor.fall===0&&cam.position.distanceToSquared(actor.root.position)<(cam.userData.light?81:210);
+ const accessory=!r.guitar104&&!actor.phone&&!actor.sitting&&!actor.alert&&!r.courier&&!r.pet&&actor.fall===0&&cam.position.distanceToSquared(actor.root.position)<(cam.userData.light?81:210);
  actor.held=accessory?(cam.userData.storm?'umbrella':r.chat?'coffee':i%4===0?'coffee':i%4===2?'bag':null):null;
  if(!r.pet&&!actor.fall)district.breath(x,z,yaw,(r.sitting?1.11:1.56)*size);
  actor.phase=r.pace;actor.walking=r.walking;actor.run=r.run;actor.turn=r.turn;
- const distance=cam.position.distanceToSquared(actor.root.position),far=distance>49;
+ const distance=cam.position.distanceToSquared(actor.root.position);
+ const far=distance>(cam.userData.budget105?24:actor.pose80===r&&actor.far105?42:55);
+ actor.far105=far;
  actor.reduced=distance>(far?196:16);
  const bucket=Math.floor(time*(cam.userData.low75?12:20));
  if(!far||!cam.userData.light||actor.pose80!==r||actor.tick80!==bucket){
@@ -598,6 +619,10 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  // Keep each walker on its own pavement or crossing. Remember the retreat
  // target briefly so the walker does not oscillate when the danger passes.
  const walkers=new Map();
+ const stages104=pedestrians.filter((p,i)=>!p.axis&&i%27===0).map(p=>({
+ x:p.origin+p.length*.41,z:p.refuge,dir:Math.sign(p.side-p.refuge),
+ people:Array.from({length:4},(_,i)=>({walking:0,run:0,turn:0,pace:0,guitar104:i===0,chat:i>0}))
+ }));
  const motorists=new Map(),errands=[],shoppers80=cam.userData.shoppers80=[];
  // Find actual shop entrances with a clear approach on both sides of a trip.
  for(const s of atlas.sectors){
@@ -808,6 +833,18 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  }
  district.vehicle(c,age,crew);
  const detail=(c.driver!=null||crew>0)&&hp>0&&Math.hypot(cam.position.x-x,cam.position.z-z)<(cam.userData.light?18:30);
+ if(hp>0&&(c.repair||c.boot102>time)&&Math.abs(c.v)<1){
+ const repair=!!c.repair,left=repair?c.repair:c.boot102-time;
+ const up=T.MathUtils.smoothstep(Math.min(left,(repair?3:7)-left),0,.37);
+ const dir=repair?1:-1,base=[.925,.97,.998,1.07,1.09,.826,1.21][model];
+ const hinge=repair?1.23:model===6?2.21:model===4?2.04:1.48;
+ const lift=repair?base+.04:model===6?1.84:[2,3].includes(model)?base+.58:base+.06;
+ const a=x+dir*hinge*Math.sin(yaw),b=z+dir*hinge*Math.cos(yaw),angle=yaw+(repair?0:pi);
+ if(up>.01){
+ stamp('lid102',a,lift,b,angle,1,-up*1.22);
+ if(repair&&up>.25)stamp('engine102',a,lift-.016,b,angle)
+ }
+ }
  const tail=suspension(c,time,history.get(c.id),detail?atlas.surface:null);
  if(!hp&&age<18)for(const side of [-1,1]){
  const panel=c.panels?.[side>0?3:2];
@@ -825,6 +862,7 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  runningGear.draw(c,tail);
  tyres.car(c,tail)
  }
+ const previous105=history.get(c.id)?.lod105;
  history.set(c.id,tail);
  if(!wreck&&(tail.stop>time||tail.blink>time||hp===0)){
  for(const k of [-1,1]){
@@ -838,7 +876,11 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  }
  if(detail||c.paint||c.kit||c.panels||doors.has(c.id))bentCar(c,drop,pitch,detail?tail.roll:roll,detail);else{
  const distance=Math.hypot(cam.position.x-x,cam.position.z-z)*(cam.userData.low75?1.47:1);
- const id=distance<10?'car':distance<23?'lod0':distance<40?'lod1':'lod2';
+ const band=distance<10?0:distance<23?1:distance<40?2:3;
+ const old=previous105;
+ const level=old!=null&&Math.abs(band-old)===1&&Math.abs(distance-[10,23,40][Math.min(old,band)])<1.65?old:band;
+ tail.lod105=level;
+ const id=['car','lod0','lod1','lod2'][level];
  stamp(id+model,x,drop,z,yaw,1,pitch)
  }
  for(const k in c.panels){
@@ -962,7 +1004,7 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  }
  for(const base of fleet){
  const car=match.cars?.[base.id]??base;
- if(car===true||!near(car.x,car.z,pos,cam.userData.low75?26:cam.userData.light?46:68))continue;
+ if(car===true||!near(car.x,car.z,pos,cam.userData.low75?26:Math.min(cam.userData.reach105||68,cam.userData.light?46:68)))continue;
  const {x,z,yaw,model}=car;
  if(x<0||z<0||x>w||z>h)continue;
  if(car.v>5)hazards.push({x,z,radius:2.4,speed:car.v,contact:true});
@@ -970,13 +1012,25 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  for(const s of [-1,1])stamp('red90',x-1.89*Math.sin(yaw)+s*.69*Math.cos(yaw),.69,z-1.89*Math.cos(yaw)-s*.69*Math.sin(yaw),yaw,.063)
  }
  if(car.v>1)hazards.push({x:x+Math.sin(yaw)*car.v*.58,z:z+Math.cos(yaw)*car.v*.58,radius:4.35})
- if(!onScreen(x,1,z,6)&&!near(x,z,pos,14))continue;
+ if(!onScreen(x,1,z,5)&&!near(x,z,pos,cam.userData.budget105?6:14))continue;
  if(Math.hypot(x-cam.position.x,z-cam.position.z)<2.1&&cam.position.y<2.7)continue;
  if(car.medic){
  stamp('medic65',x,0,z,yaw);
  const k=Math.sin(time*17)>.12?.54:-.54;
  stamp('blue65',x+Math.cos(yaw)*k+Math.sin(yaw)*1.84,2.65,z+Math.cos(yaw)*1.84-Math.sin(yaw)*k,yaw);
  lights.car(car);continue
+ }
+ // Morning collection follows the same stop phases and collision body as the van.
+ if(model===6&&car===base&&car.route&&time%DAY<31){
+ const sn=Math.sin(yaw),cs=Math.cos(yaw);
+ stamp('refuse104',x,0,z,yaw);
+ if(Math.abs(car.v)<.15){
+ const peak=Math.max(0,1-Math.min(Math.abs(time%DAY-11),Math.abs(time%DAY-55))/12);
+ const phase=mod(time-car.route.axis*9-car.route.j*(.54+peak*.51)-(car.id*37%13)/13*.14,26);
+ const lift=Math.sin(pi*T.MathUtils.smoothstep(phase,15,24));
+ const d=2.92-lift*.43;
+ stamp('bin104',x-sn*d,.02+1.75*lift,z-cs*d,yaw,1,-lift*2.12)
+ }
  }
  // Meet the same parked car as it manoeuvres on the shared 68 s schedule.
  let boarded=false;
@@ -1129,12 +1183,21 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  }
  }}
  for(const p of pedestrians){
- const radius=cam.userData.low75?12:cam.userData.light?25:38;
+ const radius=cam.userData.budget105?10:cam.userData.low75?12:cam.userData.light?25:38;
  const along=p.axis?pos.z:pos.x,across=p.axis?pos.x:pos.z;
  if(Math.abs(across-p.side)>radius+12||along<p.origin-radius||along>p.origin+p.length+radius||!sample(p,time))continue;
  const x=p.axis?p.b:p.u,z=p.axis?p.u:p.b;
  if(near(x,z,pos,radius))
  react(p,x,z,p.angle,p.model,p.size,(time*p.speed+(p.phase||0))*4,p.moving?1:0,p.axis,p.origin,p.origin+p.length,p.refuge,false,time,hazards)
+ }
+ const hour104=mod(time,DAY);
+ if(hour104>43&&hour104<78&&!cam.userData.storm)for(const {x,z,dir,people} of stages104){
+ if(!near(x,z,pos,cam.userData.low75?10:22)||!onScreen(x,1,z,4))continue;
+ pedestrian(x,z,dir>0?0:pi,3,1,people[0],time);
+ for(let i=1;i<=(cam.userData.low75?1:3);i++){
+ const u=(i-2)*1.13,v=dir*(i===2?2.25:1.72);
+ pedestrian(x+u,z+v,Math.atan2(-u,-v),i*5,1,people[i],time)
+ }
  }
  shoppers80.length=0;
  for(const resident of errands){
@@ -1146,6 +1209,10 @@ group.add(new T.Mesh(geo,lacquer));root.add(group);
  const out=t<6,walk=Math.min(t,12-t,4);
  if(walk<1.73)shoppers80.push({x,z:z+dir*(1.96+1.55*walk)});
  if(walk<.61)continue;
+ if(!courier&&walk===4&&!cam.userData.low75&&near(x,z,pos,14)){
+ const line=resident.line104??=Array.from({length:2},()=>({pace:0,walking:0,turn:0,run:0,phone:true}));
+ for(let i=0;i<2;i++)pedestrian(x+.12*i,z+dir*(6.85-i*1.21),dir>0?pi:0,5+i,1,line[i],time)
+ }
  resident.pace=(out?walk:8-walk)*5.1;resident.walking=walk<4?1:0;
  resident.courier=out&&courier;resident.phone=!resident.walking&&!courier;
  pedestrian(x,z+dir*(1.96+1.55*walk),out===(dir>0)?0:pi,courier?3+12*(seed%8):seed%combinations,1,resident,time)

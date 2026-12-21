@@ -9,8 +9,19 @@ const models={...original,...surfaces};
 const maps=new Map(),geometries=new Map();
 export function texture(id){
  if(!maps.has(id)){
- const t=new T.TextureLoader().load((id==='leaves'||id==='shrub'?'data:image/webp;base64,':'data:image/jpeg;base64,')+(models[id].tex||models[id]));
- t.flipY=false;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;
+ const t=new T.TextureLoader().load((id==='leaves'||id==='shrub'?'data:image/webp;base64,':'data:image/jpeg;base64,')+(models[id].tex||models[id]),map=>{
+ const {width,height}=map.image,scale=limit/Math.max(width,height);
+ if(scale>=1)return;
+ const canvas=document.createElement('canvas');
+ canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale);
+ const ctx=canvas.getContext('2d');ctx.imageSmoothingQuality='high';
+ ctx.drawImage(map.image,0,0,canvas.width,canvas.height);
+ map.image=canvas;map.needsUpdate=true
+ });
+ t.flipY=false;t.wrapS=t.wrapT=T.RepeatWrapping;const preset=window.visuals?.quality;
+ const limit=preset==='eco'?512:preset==='ultra'?2048:1024;
+ t.anisotropy=preset==='eco'?2:preset==='ultra'?8:4;
+ t.addEventListener('dispose',()=>maps.delete(id));
  if(models[id].tex||id==='env')t.colorSpace=T.SRGBColorSpace;
  maps.set(id,t)
  }
@@ -176,9 +187,15 @@ export function enamel(){
  float skyline=floor(st.x*94.);
  float roofline=.051+.27*fract(sin(skyline*93.42)*872.8);
  float block=(1.-smoothstep(roofline-.018,roofline+.018,ray.y))*smoothstep(-.12,-.03,ray.y);
- env*=1.-.31*block;
+ // Reflect a staggered strip of lit windows, filtering the pattern at a distance.
+ vec2 panes=vec2(st.x*311.,ray.y*29.);
+ float coverage=1.-smoothstep(.25,.78,max(fwidth(panes.x),fwidth(panes.y)));
+ float room=fract(sin(dot(floor(panes),vec2(17.1,81.3)))*1142.);
+ vec2 trim=smoothstep(vec2(.18),vec2(.28),fract(panes))*(1.-smoothstep(vec2(.79),vec2(.92),fract(panes)));
+ env*=1.-.37*block;
  env+=dark*block*vec3(.72,.52,.24)*step(.62,fract(st.x*340.))*step(.65,fract(ray.y*21.));
  env=mix(env,env*vec3(.041,.071,.12)+vec3(.006,.013,.029)*max(ray.y,0.),dark);
+ env+=block*coverage*trim.x*trim.y*step(.63,room)*mix(vec3(.065,.082,.1),vec3(.41,.25,.124),dark);
  float fres=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
  if(finish<1.5&&local.y<.69){
  float dirt=smoothstep(.18,.66,texture2D(rubber,local.xz*1.1+local.y).r);

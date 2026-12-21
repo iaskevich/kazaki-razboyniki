@@ -188,7 +188,10 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  if(sprint)root.y+=run*(sprint[0]-.028);
  if(!seat&&!p.ride&&!p.jump&&!r.sitting&&!brace){
  const load=Math.cos(phase)*moving;
- const shift=.023*load*(1.-.45*run);
+ const shift=(id===1?.019:id===2?.029:.023)*load*(1.-.45*run);
+ const tired=fatigue*moving;
+ rotate(1,X,.135*tired);rotate(2,X,.064*tired+.026*breath*tired);
+ root.y-=.023*tired;
  root.y+=.012*moving*Math.sin(2*phase-.6);
  rotate(0,Y,.036*load);rotate(1,Y,-.063*load);
  root.x+=shift;rotate(1,Z,-.042*load-.058*turn);
@@ -267,6 +270,25 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  }else if(r.sitting){
  rotate(arm,X,-.25);rotate(arm+1,X,-.89);rotate(arm+2,X,-.95)
  }
+ if(r.guitar104){
+ const strum=Math.sin(clock*15)*.17;
+ rotate(arm,X,s>0?-.55:-.26);rotate(arm+1,X,s>0?-1.62:-1.19+strum);
+ rotate(arm+1,Z,-s*(s>0?.18:.72));rotate(2,X,.071*Math.sin(clock*3))
+ }
+ if(r.greet101&&(r.hug101||s<0)){
+ const t=r.greet101;
+ rotate(arm,X,-t*(r.hug101?1.46:.8));rotate(arm+1,X,-t*(r.hug101?1.65:1.35+.14*Math.sin(clock*12)));
+ rotate(arm,Z,s*t*(r.hug101?.36:-.32));rotate(arm+1,Y,s*t*(r.hug101?.87:.16));
+ rotate(2,Z,t*(r.hug101?.12:.04))
+ }else if(!r.greet101&&p.emote>1.65&&p.emotion==='Привет!'&&s<0&&!seat&&!p.jump){
+ const t=Math.min(1,(3.5-p.emote)*4,(p.emote-1.65)*4);
+ rotate(arm,X,-.91*t);rotate(arm+1,X,-2.56*t);rotate(arm+1,Z,.38*t*Math.sin(clock*13))
+ }
+ if(p.land103&&!seat&&!p.jump){
+ const weight=p.land103;
+ root.y-=.074*weight;rotate(leg,X,-.53*weight);rotate(leg+1,X,.53*weight);
+ rotate(arm,X,-.38*weight);rotate(1,X,.14*weight)
+ }
  if(seat||p.ride||p.jump||p.slide){
  const tuck=p.jump&&p.vault?Math.sin(Math.PI*Math.min(1,p.jump/.39)):0;
  if(tuck){rotate(1,X,.18*tuck);rotate(leg,Z,s*.29*tuck)}
@@ -298,7 +320,10 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  }
  if(r.throw70>0)rotate(3,X,-2.17*Math.sin(r.throw70*6.54));
  if(p.climbing){
- const wave=Math.cos((r.climbPhase||0)*18.85);
+ const u=r.climbPhase||0,pull=Math.sin(Math.PI*Math.max(0,(u-.68)/.32));
+ const wave=Math.cos(u*18.85)*(1-pull);
+ rotate(1,X,.61*pull);rotate(9,X,-1.1*pull);rotate(10,X,.82*pull);
+ for(const j of [3,4,6,7])rotate(j,X,1.32*pull);
  for(let i=0;i<2;i++){
  const phase=i?wave:-wave;
  rotate(3+i*3,X,-2.42+phase*.49);rotate(4+i*3,X,-2.77+phase*.3);
@@ -324,6 +349,10 @@ export function animateCitizen(r,p,clock,far=false,seat=false){
  const impulse=Math.min(1,p.fallForce?p.fallForce/6:r.strength95??.5);
  // Blend the baked joint simulation with the direction of this collision.
  const rock=brace*impulse;
+ // Outside hand reaches down first, then pushes back as balance returns.
+ const catchArm=side>0?3:6,reach=brace*Math.min(1,remaining*4)*impulse;
+ rotate(catchArm,Z,-side*.84*reach);rotate(catchArm+1,X,.83*reach);
+ rotate(2,Y,side*.37*reach);
  rotate(0,Z,-.54*rock*Math.sin(dir));rotate(0,X,.43*rock*Math.cos(dir));
  rotate(1,Y,.31*side*rock);rotate(2,X,-.28*rock*Math.cos(dir));
  root.x+=.135*rock*Math.sin(dir);root.z+=.16*rock*Math.cos(dir);

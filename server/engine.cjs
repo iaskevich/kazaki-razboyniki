@@ -659,6 +659,7 @@ function repairStep(p,a,dt){
  }
  c.v=0;c.repair=Math.max(0,c.repair-dt);
  if(!c.repair){
+ delete c.dirt102;
  c.hp=100;delete c.panels;delete c.hit;delete c.stun;
  c.fixed=round.transit;effect('service',p,1.8,36,'Ремонт завершён')
  }
@@ -1007,6 +1008,8 @@ function driveCar(p,a,dt){
  c.horn=Math.max(0,c.horn-dt);
  if(c.hp===0)return;
  repairStep(p,a,dt);
+ if(c.boot102&&(Math.abs(c.v)>=1||round.transit>=c.boot102))delete c.boot102;
+ if(Math.abs(c.v)>1)c.dirt102=Math.min(8,(c.dirt102||0)+dt*Math.abs(c.v)*.012);
  if(Math.abs(c.v)>1&&!heard(p))p.engineTrail={x:c.x,z:c.z,until:round.transit+6};
  const stunned=c.stun>round.transit;
  const flat=(c.panels?.[2]?.depth>=28?1:0)-(c.panels?.[3]?.depth>=28?1:0);
@@ -1214,9 +1217,19 @@ function stunt(p,key){
  if(key==='jump'){
  if(p.jump&&!(p.r&&p.job===1&&!p.double))return;
  if(p.inside>=0&&!p.roof)return;
- if(!p.jump)p.double=false;else p.double=true;
+ if(!p.jump)p.double=false;else {p.double=true;delete p.hood103}
  if(p.energy<.09)return;
  p.energy-=.09;p.jump=.55;p.vault=false;
+ if(!p.double&&atlas&&!p.ride&&!p.slide&&!p.deck&&p.inside<0&&p.strideSpeed>.4){
+ const x=p.x/16,z=p.y/16;
+ for(const base of atlas.fleet(round,all)){
+ const c=round.cars[base.id]??base;
+ if(!c||c===true||c.driver!=null||c.model===6||c.hp===0||Math.abs(c.v)>.12||Math.abs(x-c.x)>4||Math.abs(z-c.z)>4)continue;
+ const s=Math.sin(c.yaw),k=Math.cos(c.yaw),u=(x-c.x)*k-(z-c.z)*s,v=(x-c.x)*s+(z-c.z)*k;
+ if(v<1.18||v>2.19||Math.abs(u)<.86||Math.abs(u)>1.93||!(Math.sign(u)*(p.travelX*k-p.travelY*s)<-.66))continue;
+ p.jump=.39;p.vault=true;p.hood103=true;p.noise=.8;return
+ }
+ }
  const o=context(p);if(o?.type==='vault')use(p,o);
  if(p.roof){const a=objects[p.inside],b=objects.filter(o=>o.type==='roof'&&o!==a&&dist(o,a)<490).sort((u,v)=>dist(p,u)-dist(p,v))[0];if(b){p.leap={x:p.x,y:p.y,start:round.transit};p.inside=b.id;p.x=b.hx;p.y=b.hy;p.locked=10}}
  }else if(key==='slide'&&!p.slide&&p.energy>.27){p.slide=.53;p.energy-=.27}
@@ -1584,7 +1597,10 @@ function action(p,key){
  }
  if(key==='d'){
  const c=p.auto;
- if(!c.repair&&c.hp>0&&c.hp<100&&Math.abs(c.v)<1&&garageAt(c)){c.v=0;c.repair=3}
+ if(!c.repair&&c.hp>0&&c.hp<100&&Math.abs(c.v)<1&&garageAt(c)) {c.v=0;c.repair=3;delete c.boot102}
+ else if(!c.repair&&c.hp>0&&Math.abs(c.v)<1){
+ if(c.boot102)delete c.boot102;else c.boot102=round.transit+7
+ }
  return
  }
  if(key==='b'){p.auto.v=0;p.auto.slip=0;p.auto.braking=true}
@@ -1637,7 +1653,7 @@ function signal(p,j){
  p.privateCall=j<4;p.emotion=calls[j];p.emote=3.5;
  effect('call',p,5,46,p.emotion,j<4?p.r:null)
 }
-const calls=['Ко мне!','Нужна помощь','За мной','Опасность','Привет!','Отлично!','Спасибо!','★'];
+const calls=['Ко мне!','Нужна помощь','За мной','Опасность','Привет!','Отлично!','Спасибо!','Обнять'];
 function shiftRoom(p,a,dt){
  const o=objects[p.inside];if(!o)return;
  if(!o.hx)return;
@@ -1669,7 +1685,7 @@ function slide96(p,px,py){
  if(push>0){dx+=nx*push;dz+=nz*push}
  }
  for(const o of atlas.around(x,z)||[]){
- if(round.broken[o.key]||o.id==='wicket'||o.id==='bin'||o.id==='cone')continue;
+ if(round.broken[o.key]||o.id==='wicket'||p.slide&&o.id==='rail'||o.id==='bin'||o.id==='cone')continue;
  if(Math.abs(o.x-x)>3||Math.abs(o.z-z)>3)continue;
  // At running speed balance() resolves a stumble or an automatic vault.
  if(p.dashing&&!p.safe&&p.strideSpeed>.5&&!p.ride)continue;
@@ -2072,8 +2088,11 @@ function tick(dt){
  })
  }
  for(const p of all){
+ const airborne103=p.jump;
  for(const k of ['scan','safe','scope','flash','camo','noise','interact','jump','emote','memory','locked'])p[k]=Math.max(0,(p[k]||0)-dt);
- if(!p.jump&&p.vault){delete p.vault;delete p.over96}
+ if(airborne103&&!p.jump&&!p.ride)p.land103=p.hood103?.83:p.vault?.57:1;
+ if(p.land103){p.land103*=Math.exp(-dt*10);if(p.land103<.025)delete p.land103}
+ if(!p.jump&&p.vault){delete p.vault;delete p.over96;delete p.hood103}
  p.cd=p.cd.map(t=>Math.max(0,t-dt));
  if(p.caught||(!p.r&&round.wait>0)||p.auto?.hp===0)continue;
  if(p.climbing&&round.transit-p.climbing.start>=1.62)delete p.climbing;
@@ -2091,7 +2110,15 @@ function tick(dt){
  if(p.fall>0){
  p.fall=Math.max(0,p.fall-dt);
  const push=Math.max(0,(p.fall-.43)/.35);
- if(push)move(p,p.pushX,p.pushZ,16*Math.hypot(p.pushX,p.pushZ)*dt*push);
+ if(push){
+ const ox=p.x,oy=p.y;
+ move(p,p.pushX,p.pushZ,16*Math.hypot(p.pushX,p.pushZ)*dt*push);
+ slide96(p,ox,oy);
+ // Lose momentum when a shoulder hits a wall during a fall.
+ if(Math.hypot(p.x-ox,p.y-oy)<dt*push*8*Math.hypot(p.pushX,p.pushZ)){
+ p.pushX*=-.18;p.pushZ*=-.18;p.fallForce*=.72
+ }
+ }
  p.next=cell(p)
  }else if(member||!net&&p===player){
  let a=member?.conn?(performance.now()-member.last<650?member.input:null):input();

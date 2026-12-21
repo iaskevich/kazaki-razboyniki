@@ -121,15 +121,18 @@ export function finishFrame(renderer){
  texture2D(frame,at+vec2(r.x,-r.y)).rgb+texture2D(frame,at+vec2(-r.x,r.y)).rgb;
  base=mix(base,soft*.25,.67);
  }else if(dot(slope,slope)>.014){
- vec2 edge=normalize(slope)*px*.62;
+ vec2 edge=normalize(slope)*px*mix(.58,.91,smoothstep(12.,46.,z));
  base=mix(base,(texture2D(frame,at+edge).rgb+texture2D(frame,at-edge).rgb)*.5,.39);
  }
  if(film70.y>0.){
  vec2 grid=at*vec2(26.,16.);
- grid.y+=film70.y*.81;
+ float lane105=fract(sin(floor(grid.x)*71.22)*317.);
+ grid.y+=film70.y*(.31+lane105*.82)+.11*sin(film70.y*2.+lane105*17.);
  float seed=fract(sin(dot(floor(grid),vec2(42.31,77.77)))*196.11);
  vec2 d=fract(grid)-.5;
- d.x+=.31*(seed-.5);d.y*=.63;
+ d.x+=.31*(seed-.5)+.014*sin(grid.y*9.);d.y*=.54+.21*seed;
+ float trail105=(1.-smoothstep(.005,.026,abs(d.x)))*smoothstep(.02,.08,d.y)*(1.-smoothstep(.09,.23,d.y))*step(.895,seed);
+ base+=vec3(.027,.031,.035)*trail105;
  float bead=(1.-smoothstep(.042,.077,length(d)))*step(.895,seed)*smoothstep(.08,.32,distance(at,vec2(.5)));
  if(bead>0.)base=mix(base,texture2D(frame,at+d*.13).rgb+.11+.94*d.y,.59*bead);
  }
@@ -180,7 +183,7 @@ export function finishFrame(renderer){
  for(int i=0;i<7;i++){
  vec2 sampleUV=at+delta*(float(i)+spin*.2)*.116;
  float clear=smoothstep(.997,.9999,texture2D(depthMap,sampleUV).r);
- trans+=clear*weight;weight*=.76+.23*clear;
+ trans+=clear*weight;weight*=.71+.28*clear;
  }
  base+=vec3(.041,.029,.016)*trans*sunAt.z*(1.-smoothstep(.02,.68,radius))*smoothstep(2.,24.,z);
  }

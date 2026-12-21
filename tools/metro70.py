@@ -63,7 +63,12 @@ for model in range(7):
   for i,(sx,sz) in enumerate([(-1,-1),(1,-1),(1,1),(-1,1)]):
    for j in range(5):
     angle=pi+i*pi/2+j*pi/8
-    points.append((sx*(a-cut)+cut*cos(angle),y,(l if sz<0 else t)-sz*cut+cut*sin(angle)))
+    u=sx*(a-cut)+cut*cos(angle)
+    v=(l if sz<0 else t)-sz*cut+cut*sin(angle)
+    # Rolled shoulders, arched roof header and a lower leading edge on the coupe.
+    k=max(0,min(1,(y-.47)/.34))
+    crown=(1-(u/a)**2)*(.052 if y>belt else .022)
+    points.append((u,y+k*(crown-max(0,v-1.48)*(.085 if sport else .04)),v))
   return points
  def band(low,high,c):
   for k in range(len(low)):
@@ -164,6 +169,14 @@ for model in range(7):
   for s in (-1,1):
    box(.51*s,top+.064,(front+back)/2,.054,.069,(front-back)*.59,15)
    for d in [-1,1]:box(.51*s,top+.008,(front+back)/2+d*(front-back)*.276,.066,.12,.121,7)
+ for s in [-1,1]:
+  # Swept running lights and polished lower sill.
+  quad([(s*.29,belt-.121,2.226),(s*.29,belt-.103,2.226),(s*.791,belt-.065,2.156),(s*.81,belt-.094,2.156)],45)
+  quad([(s*w,.33,-.89),(s*w,.354,-.89),(s*(w+.013),.313,.94),(s*(w+.013),.305,.94)],33)
+  if not truck:
+   for j in range(3):
+    x=s*(.35+j*.156)
+    panel(x,belt-.129,-2.21,.116,.027,46,-1)
  module('motor70'+str(model))
 for s in [-1,1]:
  spoke(0,.31,s*.731,.31,.093,.092,7,22)
